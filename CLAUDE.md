@@ -20,6 +20,7 @@ The task description is in `docs/135.md`.
 - Frontend is node.js. The student hs experience with Streamlit, but very little with node.js. Make sure to keep frontend simple and well explained. 
 - Keep `docs/TASKS.md` up to date with the status of the core and optional tasks from `docs/135.md`, in the same style: every task listed, a sub-bullet saying what is done (file and function) and what is missing.
 - The end goal is to connect to different tools, mostly via MCP plus middleware: Canva, Drive, Wordpress and iCal are straightforward. For Instagram or Hetzner email, we may need to build our own tooling.
+- Langgraph shall be used. Node edges (normal/conditional), "Command", "Literal" should be used when sensible.
 - The solution should be hosted with the possibility of persistingly storing user data, email drafts, agent state, and other information.
 
 ## Functionality
