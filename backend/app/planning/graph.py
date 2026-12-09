@@ -61,6 +61,7 @@ from langgraph.types import RetryPolicy
 from app.config import CASES_DB
 from app.planning import nodes
 from app.planning.state import CaseState
+from app.settings import get
 
 CHECKS = ["check_values", "check_calendar", "check_infrastructure"]
 DRAFTERS = ["draft_confirmation", "draft_questions", "draft_decline"]
@@ -72,8 +73,9 @@ def build_graph(checkpointer=None):
     Without an argument, the state of every case is saved to the local SQLite
     file `CASES_DB`, so cases survive a restart of the program.
     """
-    # Nodes that call a model are tried up to three times (network hiccups).
-    retry = RetryPolicy(max_attempts=3)
+    # Nodes that call a model are tried several times (network hiccups). The
+    # number is a setting; the graph is built again when it changes (api.py).
+    retry = RetryPolicy(max_attempts=get("retry_attempts"))
 
     builder = StateGraph(CaseState)
     builder.add_node("classify_email", nodes.classify_email, retry_policy=retry)
@@ -241,6 +243,27 @@ def graph_diagram(graph) -> str:
         lines.append("\tend")
     lines += [line for name, line in nodes.items() if name not in box_of]
     lines += edges
+    lines += [
+        f"\t{agent} -.- {tool_id};"
+        for tool_id, (_tool, agents) in DIAGRAM_TOOLS.items()
+        for agent in agents
+    ]
+    return "\n".join(lines) + "\n"
+
+
+def graph_diagram_detailed(graph) -> str:
+    """Return the whole graph as Mermaid text, for the admin page.
+
+    Unlike `graph_diagram`, nothing is packed into boxes: every node and every
+    edge as LangGraph knows them (dotted arrows are conditional edges and
+    `Command` routes), plus the tools next to the agents that use them.
+    """
+    lines = [
+        line
+        for line in graph.get_graph().draw_mermaid().splitlines()
+        if "classDef" not in line  # the interface sets its own colours
+    ]
+    lines += [f'\t{tool_id}[["{tool} (tool)"]]' for tool_id, (tool, _agents) in DIAGRAM_TOOLS.items()]
     lines += [
         f"\t{agent} -.- {tool_id};"
         for tool_id, (_tool, agents) in DIAGRAM_TOOLS.items()

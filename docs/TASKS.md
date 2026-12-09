@@ -38,10 +38,11 @@ Legend: ✅ done · 🟡 partly done · ⬜ not started
 2. ⬜ **Agent personality**
    - Missing: everything.
 3. ⬜ **User can choose from a list of LLMs**
-   - Groundwork: the model is a setting (`TRIAGE_MODEL` in `.env`, read in `backend/app/config.py`), but not selectable by the user.
-   - Missing: a choice in the interface.
-4. ⬜ **Model settings as sliders/fields** (temperature, max tokens, ...)
-   - Missing: everything.
+   - Done: the triage model and the agent model are set on the admin page (`frontend/src/components/AdminPage.jsx`; `backend/app/settings.py`, `triage_model`, `agent_model`; used in `llm.py`, `get_model`, and `triage.py`, `build_triage_model`).
+   - Missing: a list to choose from (it is a text field for any OpenRouter model id).
+4. 🟡 **Model settings as sliders/fields** (temperature, max tokens, ...)
+   - Done: fields on the admin page for attempts per step, the step limit of an agent, days per calendar lookup, characters per message when matching and the confidence threshold, and every prompt (`AdminPage.jsx`; `backend/app/settings.py`, `SETTINGS`, checked by `save`).
+   - Missing: temperature and max tokens.
 5. ⬜ **Interactive help feature**
    - Missing: everything.
 
@@ -63,11 +64,11 @@ Legend: ✅ done · 🟡 partly done · ⬜ not started
 6. ⬜ **Five tools, UI to enable/disable them, plugin system**
    - Missing: everything.
 7. ⬜ **Multi-model support**
-   - Groundwork: any OpenRouter model can be set in `.env`.
+   - Groundwork: two models, one for triage and one for every other step, set on the admin page (`backend/app/settings.py`).
    - Missing: selection per user or per step.
 8. 🟡 **Security guard; developer settings separate from user experience**
-   - Done: email text is passed as untrusted content in `<email>` tags (`backend/app/triage.py`, `SYSTEM_PROMPT` and `classify_email`); model and keys live in `.env`, away from users.
-   - Done: the same guard in every prompt of the graph (`planning/nodes.py`, `GUARD`); no reply joins the conversation without a volunteer's approval (`planning/nodes.py`, `human_review`).
+   - Done: email text is passed as untrusted content in `<email>` tags (`backend/app/settings.py`, prompt `triage_system`; `backend/app/triage.py`, `classify_email`); keys live in `.env`, away from users; models, limits and prompts are on a separate admin page (`AdminPage.jsx`), apart from the daily work.
+   - Done: the same guard in every prompt of the graph (`backend/app/settings.py`, prompt `guard`, added in `planning/nodes.py`); no reply joins the conversation without a volunteer's approval (`planning/nodes.py`, `human_review`).
    - Missing: permission middleware (who may approve).
 
 ### Hard

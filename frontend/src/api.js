@@ -23,7 +23,8 @@ function post(path, body = {}, method = "POST") {
 
 export const api = {
   emails: () => request("/emails"),
-  graph: () => request("/graph"),
+  // The graph as Mermaid text; detailed = every node and edge (admin page).
+  graph: (detailed = false) => request(`/graph${detailed ? "?detailed=true" : ""}`),
   getCase: (id) => request(`/cases/${id}`),
   start: (id) => post(`/cases/${id}/start`),
   // answer = { action: "approve" | "edit" | "revise" | "reject", text }
@@ -40,6 +41,9 @@ export const api = {
   // The events in the calendar: [{ id, date, start, end, title, case_id }]
   calendar: () => request("/calendar"),
   saveCalendar: (events) => post("/calendar", events, "PUT"),
+  // Admin page: [{ name, group, label, help, type, value, default, min, max, placeholders }]
+  settings: () => request("/settings"),
+  saveSettings: (values) => post("/settings", values, "PUT"), // { name: new value, ... }
   retry: (id) => post(`/cases/${id}/retry`),
   reset: (id) => request(`/cases/${id}`, { method: "DELETE" }),
   resetAll: () => request("/cases", { method: "DELETE" }), // every case at once

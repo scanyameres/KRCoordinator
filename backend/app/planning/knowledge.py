@@ -22,8 +22,7 @@ from langgraph.config import get_stream_writer
 
 from app import calendar_store
 from app.config import KNOWLEDGE_DIR
-
-MAX_CALENDAR_DAYS = 62  # longest period one calendar lookup may cover
+from app.settings import get
 
 LEARNED_FILE = KNOWLEDGE_DIR / "learned_information.md"
 TEMPORARY_FILE = KNOWLEDGE_DIR / "temporary_information.md"
@@ -166,8 +165,8 @@ def get_calendar(start_date: str, end_date: str) -> str:
     """Show the Kulturraum calendar day by day, with the weekday of each date.
 
     Each line is one day and says "free" or lists the events booked that day,
-    each with its id. Dates are written as YYYY-MM-DD. One lookup covers at
-    most 62 days.
+    each with its id. Dates are written as YYYY-MM-DD. One lookup covers a
+    limited number of days; a longer period answers with the limit.
     """
     # The docstring above is what the model reads. Errors are returned as text
     # instead of raised, so the model can correct its input and try again.
@@ -178,8 +177,9 @@ def get_calendar(start_date: str, end_date: str) -> str:
         return "Error: dates must be written as YYYY-MM-DD, for example 2027-01-15."
     if end < start:
         return "Error: end_date is before start_date."
-    if (end - start).days >= MAX_CALENDAR_DAYS:
-        return f"Error: ask for at most {MAX_CALENDAR_DAYS} days at a time."
+    max_days = get("calendar_max_days")  # a setting on the admin page
+    if (end - start).days >= max_days:
+        return f"Error: ask for at most {max_days} days at a time."
 
     events_by_day: dict[str, list[str]] = {}
     for event in calendar_store.load_events():

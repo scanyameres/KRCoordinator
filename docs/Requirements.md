@@ -102,3 +102,11 @@ Newspaper: an email to the local newspaper can be drafted, with a list of upcomi
 - In the change request field of a draft, the Enter key asks for the rewrite.
 - "Start over" next to the "Emails" title forgets the work on all emails at
   once (after a confirmation), as "Start over" does for a single case.
+- An "Admin" button in the header opens an admin page with the whole graph
+  (every step and every connection, coloured for the selected case) and the
+  settings: the models, limits (attempts per step, step limit of an agent,
+  days per calendar lookup, length of the messages used for matching), the
+  confidence threshold and every prompt. Changes are saved with "Save" and
+  apply to the next step; each changed setting can be reset to its default.
+  A value outside its range, or an unknown placeholder in a prompt, is
+  refused with an explanation.

@@ -16,6 +16,10 @@
 // and down (SplitColumn); the strips marked ‹ and › hide the side columns
 // or show them again (SideToggle).
 //
+// The "Admin" button in the header switches to the admin page
+// (components/AdminPage.jsx: the whole graph and the settings) and back. The
+// email columns are only hidden meanwhile, so nothing typed there is lost.
+//
 // For readers coming from Streamlit: `useState` is like st.session_state.
 // When a value set with useState changes, React redraws what depends on it.
 
@@ -29,6 +33,7 @@ import CaseInfo from "./components/CaseInfo.jsx";
 import TemporaryInfo from "./components/TemporaryInfo.jsx";
 import { SideToggle, SplitColumn } from "./components/Layout.jsx";
 import Login from "./components/Login.jsx";
+import AdminPage from "./components/AdminPage.jsx";
 
 const REFRESH_MS = 600; // how often the page asks the API for fresh data
 const USER_KEY = "krc_user"; // where the browser remembers who signed in
@@ -52,6 +57,7 @@ export default function App() {
   const [leftOpen, setLeftOpen] = useState(true); // the side columns can be hidden
   const [rightOpen, setRightOpen] = useState(true);
   const [diagramSize, setDiagramSize] = useState("full"); // "full", "small" or "closed"
+  const [view, setView] = useState("cases"); // "cases" (the main page) or "admin"
 
   // t("key") returns a text in the chosen language.
   const t = (key) => STRINGS[language][key] ?? key;
@@ -186,6 +192,9 @@ export default function App() {
           <span className="muted">{t("demoNote")}</span>
         </div>
         <div className="header-right">
+          <button className="link" onClick={() => setView(view === "admin" ? "cases" : "admin")}>
+            {t(view === "admin" ? "backToCases" : "admin")}
+          </button>
           {LOGIN_ENABLED && (
             <>
               <span className="muted">
@@ -208,7 +217,9 @@ export default function App() {
 
       {/* A hidden column is only made invisible (`hidden`), not removed, so
           an edit in progress (e.g. temporary information) is kept. */}
-      <main className="columns">
+      {view === "admin" && <AdminPage caseData={caseData} t={t} />}
+
+      <main className="columns" hidden={view !== "cases"}>
         <div className="left" hidden={!leftOpen}>
           <SplitColumn initialShare={0.65} t={t}>
             <EmailList

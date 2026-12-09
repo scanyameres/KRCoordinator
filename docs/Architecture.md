@@ -49,7 +49,7 @@ sample_data/fake_emails.json
 | Part | File | What it does |
 |---|---|---|
 | Database | `docker-compose.yml` | Starts Postgres (with pgvector) in a Docker container on this computer |
-| Settings | `backend/app/config.py` | Reads `.env`: OpenRouter key, model name, database address |
+| Configuration | `backend/app/config.py` | Reads `.env`: OpenRouter key, database address; paths of the data files |
 | Storage | `backend/app/db.py` | The `emails` table and the SQL to read and write it |
 | Fake data | `backend/sample_data/fake_emails.json`, `backend/app/seed.py` | Nine invented emails, loaded into the table |
 | Triage | `backend/app/triage.py` | One structured-output LLM call: the kind of request (`event_planning`, `participation`, `accessibility`, `equipment`, `financing`, `flyer`, `other`), plus a reason. Also the first node of the graph (block 2) |
@@ -90,9 +90,10 @@ saved state gives it the whole conversation.
 | State | `backend/app/planning/state.py` | `CaseState` (TypedDict with two reducers); `EventDetails`, `CheckResult` and `GeneralAnswer` (Pydantic, validate model output); `MANDATORY_DETAILS`, `missing_details`, `detail_status` (confirmed / in discussion / missing) |
 | Knowledge | `backend/app/planning/knowledge.py` | `load_info`: loads the chosen Kulturraum topic files; tools `get_calendar`, `change_calendar` (add / update / delete an event) and `read_document` (one topic file); `save_temporary` (edited list of temporary facts) |
 | Calendar | `backend/app/calendar_store.py` | The calendar as a local file, `backend/data/calendar.json`, copied from the sample calendar on first use: `load_events`, `save_events`, `add_event`, `update_event`, `delete_event`, `event_of_case` |
-| Nodes | `backend/app/planning/nodes.py` | The prompts and one function per node; routers `route_by_category`, `route_by_decision` and `route_after_sending` |
+| Nodes | `backend/app/planning/nodes.py` | One function per node (prompts come from the settings); routers `route_by_category`, `route_by_decision` and `route_after_sending`; `agent_limit` (step limit of the three agents) |
+| Settings | `backend/app/settings.py` | `SETTINGS`: every prompt, the two models, limits (attempts per step, agent step limit, days per calendar lookup, characters per message when matching) and the confidence threshold, each with default, label and explanation. `get`, `prompt` (fills in the placeholders), `all_settings`, `save` (checks ranges and placeholders). Changes from the admin page are stored in `backend/data/settings.json` (only values that differ from the default) |
 | Graph | `backend/app/planning/graph.py` | `build_graph`: nodes, edges, retry policy, SQLite checkpointer |
-| Model | `backend/app/llm.py` | `get_model`: the chat model through OpenRouter |
+| Model | `backend/app/llm.py` | `get_model`: the agent model chosen in the settings, through OpenRouter |
 | Cases | `backend/app/planning/cases.py` | Start a case, answer a review, add a reply, add a later email to a case (`attach_email`); runs the graph in a background thread and records which nodes are running (`launch`, `case_view`) |
 | Matching | `backend/app/planning/matching.py` | `find_related_case`: does a new email continue an open case? Two cheap hints (same sender, same subject) plus one model call; only a suggestion |
 | Learned facts | `backend/knowledge/learned_information.md`, `temporary_information.md`; `planning/knowledge.py`, `add_learned_entry`, `list_temporary` | Facts the team confirmed: lasting ones, and ones with an end date (ignored after that day) |
@@ -181,12 +182,12 @@ the checks and the steps (right, whole height).
 
 | Part | File | What it does |
 |---|---|---|
-| API | `backend/app/api.py` | One function per web address: list emails, read a case, start, review, review of facts (`/knowledge`), related case and attach, temporary facts and calendar events (read, and replace with an edited list), reply, retry, reset (one case, or all cases at once with `DELETE /api/cases`), graph diagram. Addresses use the email id; an attached email leads to its case |
-| Diagram | `backend/app/planning/graph.py`, `graph_diagram` | The graph as Mermaid text, taken from LangGraph, plus the tools (`DIAGRAM_TOOLS`) |
+| API | `backend/app/api.py` | One function per web address: list emails, read a case, start, review, review of facts (`/knowledge`), related case and attach, temporary facts and calendar events (read, and replace with an edited list), reply, retry, reset (one case, or all cases at once with `DELETE /api/cases`), graph diagram (compact, or detailed with `?detailed=true`), settings (read, and save changed values). Addresses use the email id; an attached email leads to its case |
+| Diagram | `backend/app/planning/graph.py`, `graph_diagram`, `graph_diagram_detailed` | The graph as Mermaid text, taken from LangGraph, plus the tools (`DIAGRAM_TOOLS`): packed into boxes for the main page, every node and edge for the admin page |
 | Page | `frontend/src/App.jsx` | Keeps the data, refreshes it, lays out the page |
 | API calls | `frontend/src/api.js` | Every call to the API in one place |
 | Texts | `frontend/src/strings.js` | All interface texts in English and German |
-| Parts of the page | `frontend/src/components/` | `EmailList`, `GraphDiagram`, `CasePanel`, `DraftReview`, `KnowledgeReview` (keep / update / discard facts), `RelatedCase` (add to a case or start new), `TemporaryInfo` (list of temporary facts, editable), `CaseInfo` (kind of request, details, checks cut to two lines until expanded, warning when sources disagree), `CalendarPreview` (month view, opened from the calendar check, editable), `Login` (demo sign-in page) |
+| Parts of the page | `frontend/src/components/` | `EmailList`, `GraphDiagram`, `CasePanel`, `DraftReview`, `KnowledgeReview` (keep / update / discard facts), `RelatedCase` (add to a case or start new), `TemporaryInfo` (list of temporary facts, editable), `CaseInfo` (kind of request, details, checks cut to two lines until expanded, warning when sources disagree), `CalendarPreview` (month view, opened from the calendar check, editable), `Login` (demo sign-in page), `AdminPage` ("Admin" button in the header: the whole graph, and all settings with Save, Discard and Reset to default) |
 | Layout | `frontend/src/components/Layout.jsx` | `SplitColumn` (two panels on top of each other, the bar between them can be dragged; sizes kept as shares of the height) and `SideToggle` (strip that hides a side column or shows it again). The sizes are not stored: a reload starts with the default layout |
 
 ## Decisions
@@ -197,6 +198,7 @@ the checks and the steps (right, whole height).
 | Triage is one LLM call with structured output, not an agent | A classification needs no tools and no loop |
 | Structured output through function calling | Supported by more models on OpenRouter than JSON-schema mode; shows the function-calling concept directly |
 | Models through OpenRouter with `ChatOpenAI` and a custom base URL | Same setup as the course material; model name is a setting |
+| Prompts, models, limits and thresholds as settings with defaults in code (`app/settings.py`) and changes in `backend/data/settings.json` | One place to read and tune every prompt; volunteers can change them on the admin page without a restart, and "Reset to default" always works because the defaults are never overwritten. Prompt placeholders are checked on save, so an edit cannot break a node at run time. The descriptions of structured-output fields stay in code: they define the data the code relies on |
 | One Postgres database (pgvector image) for everything | App data now; agent state, long-term memory and email embeddings later, in one service |
 | Docker only for the database, for now | Backend and frontend run directly on the computer while developing |
 | Plain SQL with psycopg, no ORM | One table; the SQL stays visible and easy to follow |

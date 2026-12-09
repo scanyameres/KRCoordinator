@@ -68,8 +68,10 @@ function colourLines(caseData) {
 }
 
 // `size` is one of DIAGRAM_SIZES; App.jsx keeps it, because the column
-// around the panel changes with it. `onSize` chooses another size.
-export default function GraphDiagram({ source, caseData, size, onSize, t }) {
+// around the panel changes with it. `onSize` chooses another size. Without
+// `onSize` (the admin page) the panel is always full size, with no size
+// buttons. `title` replaces the usual title.
+export default function GraphDiagram({ source, caseData, size = "full", onSize, title, t }) {
   const box = useRef(null); // the page element the drawing is put into
   const [large, setLarge] = useState(false); // true: shown across the whole page
 
@@ -98,7 +100,7 @@ export default function GraphDiagram({ source, caseData, size, onSize, t }) {
   return (
     <section className={`panel diagram diagram-${shown}${large ? " diagram-large" : ""}`}>
       <div className="diagram-head">
-        <h2>{t("diagram")}</h2>
+        <h2>{title ?? t("diagram")}</h2>
         <span className="legend">
           <i className="dot dot-running" /> {t("legendRunning")}
           <i className="dot dot-done" /> {t("legendDone")}
@@ -106,7 +108,7 @@ export default function GraphDiagram({ source, caseData, size, onSize, t }) {
           <button className="link diagram-toggle" onClick={() => setLarge(!large)}>
             {t(large ? "diagramSmaller" : "diagramLarger")}
           </button>
-          {!large && (
+          {!large && onSize && (
             <span className="diagram-sizes">
               {DIAGRAM_SIZES.map((option) => (
                 <button

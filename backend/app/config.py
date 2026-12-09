@@ -23,11 +23,8 @@ DATABASE_URL = os.getenv(
 OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1"
 OPENROUTER_API_KEY = os.getenv("OPENROUTER_API_KEY", "")
 
-# Model that labels incoming emails
-TRIAGE_MODEL = os.getenv("TRIAGE_MODEL", "openai/gpt-6-luna")
-
-# Model used by the event-planning graph (checks and drafts)
-AGENT_MODEL = os.getenv("AGENT_MODEL", "openai/gpt-6-luna")
+# The models, prompts and limits are not here: they are settings a volunteer
+# can change on the admin page (`app/settings.py`).
 
 # Input data for the local demo: invented emails, real calendar events
 SAMPLE_DIR = REPO_ROOT / "backend" / "sample_data"
@@ -52,6 +49,11 @@ SENT_EMAILS = REPO_ROOT / "backend" / "data" / "sent_emails.json"
 # use; the assistant adds confirmed events and volunteers can edit it. Ignored
 # by git. Delete the file to go back to the sample calendar.
 CALENDAR = REPO_ROOT / "backend" / "data" / "calendar.json"
+
+# What a volunteer changed on the admin page (models, limits, prompts). Only
+# the changed values; the defaults are in `app/settings.py`. Ignored by git.
+# Delete the file to go back to all defaults.
+SETTINGS_FILE = REPO_ROOT / "backend" / "data" / "settings.json"
 
 # The real Kulturraum calendar (public Google calendar, iCal format). Not used
 # by the code yet: `sample_data/sample_calendar.json` was copied from it once.

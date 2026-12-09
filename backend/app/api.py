@@ -21,9 +21,10 @@ from typing import Literal
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel, Field
 
+from app import settings
 from app.emails import get_email, load_emails
 from app.planning import cases
-from app.planning.graph import graph_diagram
+from app.planning.graph import graph_diagram, graph_diagram_detailed
 from app.calendar_store import load_events, save_events
 from app.planning.knowledge import list_temporary, save_temporary
 from app.planning.matching import find_related_case
@@ -158,9 +159,35 @@ def edit_calendar(events: list[CalendarEvent]) -> dict:
 
 
 @app.get("/api/graph")
-def get_graph_diagram() -> dict:
-    """The graph as Mermaid text, for the diagram in the interface."""
-    return {"mermaid": graph_diagram(cases.get_graph())}
+def get_graph_diagram(detailed: bool = False) -> dict:
+    """The graph as Mermaid text: compact for the main page, every node and
+    edge with `?detailed=true` (admin page)."""
+    draw = graph_diagram_detailed if detailed else graph_diagram
+    return {"mermaid": draw(cases.get_graph())}
+
+
+# --- Admin page --------------------------------------------------------------
+@app.get("/api/settings")
+def list_settings() -> list[dict]:
+    """Every setting (models, limits, thresholds, prompts) with value and default."""
+    return settings.all_settings()
+
+
+@app.put("/api/settings")
+def edit_settings(values: dict[str, str | int | float]) -> dict:
+    """Store changed settings, e.g. {"agent_model": "...", "retry_attempts": 2}.
+
+    All values are checked first; if one is wrong, nothing is stored (422).
+    """
+    try:
+        settings.save(values)
+    except ValueError as error:
+        raise HTTPException(status_code=422, detail=str(error))
+    if "retry_attempts" in values:
+        # The number of attempts is fixed when the graph is built: build it
+        # again. A run already going on finishes with the old graph.
+        cases.get_graph.cache_clear()
+    return {"ok": True}
 
 
 @app.get("/api/cases/{email_id}")

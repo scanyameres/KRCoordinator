@@ -95,7 +95,8 @@ pre {
 
 /* A hidden side column. Needed because `display: flex` above would
    otherwise win over the `hidden` attribute. */
-.columns [hidden] {
+.columns [hidden],
+.columns[hidden] {
   display: none;
 }
 
@@ -249,7 +250,8 @@ input[type="text"] {
 }
 
 input[type="date"],
-input[type="time"] {
+input[type="time"],
+input[type="number"] {
   font: inherit;
   padding: 3px 4px;
   border: 1px solid #cbd2d9;
@@ -792,4 +794,61 @@ input[type="time"] {
 
 .login-box p {
   margin: 0;
+}
+
+/* ---------- admin page (components/AdminPage.jsx) ---------- */
+
+/* The whole graph on the left, the settings on the right; each scrolls on its own. */
+.admin {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  gap: 10px;
+}
+
+.admin-diagram {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+}
+
+.admin-diagram > .panel {
+  flex: 1;
+}
+
+.admin-settings {
+  width: 560px;
+  flex: none;
+}
+
+/* The title with Save stays visible while the settings scroll below it. */
+.admin-settings > .panel-head {
+  position: sticky;
+  top: -12px; /* the panel's padding */
+  margin: -12px -12px 0;
+  padding: 12px;
+  background: white;
+  border-bottom: 1px solid #e4e7eb;
+  z-index: 1;
+}
+
+.admin-settings h3 {
+  margin-top: 18px;
+}
+
+.setting {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-bottom: 14px;
+}
+
+.setting-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.setting input[type="number"] {
+  width: 110px;
 }
