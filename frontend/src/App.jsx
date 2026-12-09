@@ -4,12 +4,12 @@
 //
 //   +---------------------------------------------------------------+
 //   | header                                                        |
-//   | GraphDiagram: the assistant's steps, the running one lit up   |
 //   +------------+---------------------------+----------------------+
-//   | EmailList  | CasePanel                 | CaseInfo             |
-//   | (choose)   | (conversation, draft,     | (event details,      |
-//   | Temporary- |  buttons)                 |  checks, steps)      |
-//   | Info       |                           |                      |
+//   | EmailList  | GraphDiagram: the steps,  | CaseInfo             |
+//   | (choose)   | the running one lit up    | (event details,      |
+//   |            +---------------------------+  checks, steps)      |
+//   | Temporary- | CasePanel (conversation,  |                      |
+//   | Info       | draft, buttons)           |                      |
 //   +------------+---------------------------+----------------------+
 //
 // For readers coming from Streamlit: `useState` is like st.session_state.
@@ -133,21 +133,22 @@ export default function App() {
         </div>
       )}
 
-      <GraphDiagram source={diagram} caseData={caseData} t={t} />
-
       <main className="columns">
         <div className="left">
           <EmailList emails={emails} selectedId={selectedId} onSelect={select} t={t} />
           <TemporaryInfo entries={temporary} t={t} />
         </div>
-        <CasePanel
-          email={selectedEmail}
-          caseData={caseData}
-          actions={actions}
-          busy={busy}
-          actionError={actionError}
-          t={t}
-        />
+        <div className="centre">
+          <GraphDiagram source={diagram} caseData={caseData} t={t} />
+          <CasePanel
+            email={selectedEmail}
+            caseData={caseData}
+            actions={actions}
+            busy={busy}
+            actionError={actionError}
+            t={t}
+          />
+        </div>
         <CaseInfo caseData={caseData} t={t} />
       </main>
     </div>

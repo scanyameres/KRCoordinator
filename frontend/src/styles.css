@@ -66,6 +66,20 @@ pre {
   gap: 10px;
 }
 
+/* Middle column: the diagram above, the case below. The left and right
+   columns use the whole height. */
+.centre {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 0;
+  min-width: 0; /* the wide diagram must not stretch the column */
+}
+
+.centre .panel:last-child {
+  flex: 1;
+}
+
 /* Left column: the emails above, the temporary information below. */
 .left {
   display: flex;
@@ -150,6 +164,7 @@ input[type="text"] {
 
 .diagram {
   overflow: visible;
+  flex-shrink: 0;
 }
 
 .diagram-head {
@@ -157,13 +172,31 @@ input[type="text"] {
   justify-content: space-between;
 }
 
+.diagram-toggle {
+  margin-left: 14px;
+}
+
+/* Mermaid makes the drawing as wide as its box, so it shrinks to the column. */
 .diagram-box {
-  overflow-x: auto;
   text-align: center;
 }
 
 .diagram-box svg {
-  max-height: 230px;
+  max-height: 200px;
+}
+
+/* "Enlarge": the same panel, laid over the page below the header. */
+.diagram-large {
+  position: fixed;
+  top: 60px;
+  left: 10px;
+  right: 10px;
+  z-index: 10;
+  box-shadow: 0 8px 30px rgba(0, 0, 0, 0.25);
+}
+
+.diagram-large .diagram-box svg {
+  max-height: 70vh;
 }
 
 /* The running node pulses. Mermaid puts the class name on the node. */

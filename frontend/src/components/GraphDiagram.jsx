@@ -1,11 +1,12 @@
-// The strip under the header: the assistant's graph, with the nodes coloured
-// by what they are doing for the selected case.
+// Top of the middle column: the assistant's graph, with the nodes coloured
+// by what they are doing for the selected case. The drawing is scaled to fit
+// the column; "Enlarge" shows it across the whole page.
 //
 // The API sends the graph as Mermaid text (a small language for diagrams).
 // This component adds a few lines that colour the nodes, and lets the Mermaid
 // library turn the text into a drawing (SVG).
 
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import mermaid from "mermaid";
 
 mermaid.initialize({ startOnLoad: false, theme: "neutral" });
@@ -56,6 +57,7 @@ function colourLines(caseData) {
 
 export default function GraphDiagram({ source, caseData, t }) {
   const box = useRef(null); // the page element the drawing is put into
+  const [large, setLarge] = useState(false); // true: shown across the whole page
 
   // The full Mermaid text. It only changes when a node changes colour.
   const text = useMemo(
@@ -77,13 +79,16 @@ export default function GraphDiagram({ source, caseData, t }) {
   }, [text]);
 
   return (
-    <section className="panel diagram">
+    <section className={large ? "panel diagram diagram-large" : "panel diagram"}>
       <div className="diagram-head">
         <h2>{t("diagram")}</h2>
         <span className="legend">
           <i className="dot dot-running" /> {t("legendRunning")}
           <i className="dot dot-done" /> {t("legendDone")}
           <i className="dot dot-waiting" /> {t("legendWaiting")}
+          <button className="link diagram-toggle" onClick={() => setLarge(!large)}>
+            {t(large ? "diagramSmaller" : "diagramLarger")}
+          </button>
         </span>
       </div>
       <div className="diagram-box" ref={box} />
