@@ -8,7 +8,8 @@
 //   +------------+---------------------------+----------------------+
 //   | EmailList  | CasePanel                 | CaseInfo             |
 //   | (choose)   | (conversation, draft,     | (event details,      |
-//   |            |  buttons)                 |  checks, steps)      |
+//   | Temporary- |  buttons)                 |  checks, steps)      |
+//   | Info       |                           |                      |
 //   +------------+---------------------------+----------------------+
 //
 // For readers coming from Streamlit: `useState` is like st.session_state.
@@ -21,6 +22,7 @@ import EmailList from "./components/EmailList.jsx";
 import GraphDiagram from "./components/GraphDiagram.jsx";
 import CasePanel from "./components/CasePanel.jsx";
 import CaseInfo from "./components/CaseInfo.jsx";
+import TemporaryInfo from "./components/TemporaryInfo.jsx";
 
 const REFRESH_MS = 600; // how often the page asks the API for fresh data
 
@@ -30,6 +32,7 @@ export default function App() {
   const [selectedId, setSelectedId] = useState(null);
   const [caseData, setCaseData] = useState(null); // the selected case, from the API
   const [diagram, setDiagram] = useState(""); // the graph as Mermaid text
+  const [temporary, setTemporary] = useState([]); // facts with an end date
   const [apiReachable, setApiReachable] = useState(true);
   const [actionError, setActionError] = useState("");
   const [busy, setBusy] = useState(false); // true while a button's request is on its way
@@ -53,8 +56,10 @@ export default function App() {
       try {
         const list = await api.emails();
         const current = selectedId ? await api.getCase(selectedId) : null;
+        const facts = await api.temporary();
         if (cancelled) return;
         setEmails(list);
+        setTemporary(facts);
         setCaseData(current);
         setApiReachable(true);
       } catch {
@@ -93,6 +98,8 @@ export default function App() {
   const actions = {
     start: () => act(() => api.start(selectedId)),
     review: (answer) => act(() => api.review(selectedId, answer)),
+    knowledge: (answer) => act(() => api.knowledge(selectedId, answer)),
+    attach: (caseId) => act(() => api.attach(selectedId, caseId)),
     reply: (text) => act(() => api.reply(selectedId, text)),
     retry: () => act(() => api.retry(selectedId)),
     reset: () => act(() => api.reset(selectedId)),
@@ -129,7 +136,10 @@ export default function App() {
       <GraphDiagram source={diagram} caseData={caseData} t={t} />
 
       <main className="columns">
-        <EmailList emails={emails} selectedId={selectedId} onSelect={select} t={t} />
+        <div className="left">
+          <EmailList emails={emails} selectedId={selectedId} onSelect={select} t={t} />
+          <TemporaryInfo entries={temporary} t={t} />
+        </div>
         <CasePanel
           email={selectedEmail}
           caseData={caseData}

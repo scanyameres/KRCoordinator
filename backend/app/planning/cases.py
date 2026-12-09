@@ -5,6 +5,9 @@ This is the layer between the graph and whoever uses it (the API in
 
 A case is identified by the id of its first email, which is also the graph's
 thread_id. Everything about a case is read from the state the graph saved.
+A later email can be linked to an existing case (`attach_email`): it is then
+shown with that case and runs on its thread. The links are kept in a small
+JSON file, `EMAIL_LINKS`.
 
 Runs happen in the background: `launch` starts the graph in its own thread
 and returns at once, and `case_view` can be asked at any moment what the case
@@ -12,12 +15,15 @@ looks like and which nodes are running. That is how the interface shows the
 graph working, step by step.
 """
 
+import json
 import threading
 from functools import lru_cache
 
 from langchain_core.messages import HumanMessage
 from langgraph.types import Command
 
+from app.config import EMAIL_LINKS
+from app.emails import load_emails
 from app.planning.graph import build_graph
 from app.planning.state import MANDATORY_DETAILS, EventDetails
 
@@ -34,6 +40,31 @@ def get_graph():
 def config_for(case_id: str) -> dict:
     """Every run on the graph must say which thread (case) it belongs to."""
     return {"configurable": {"thread_id": case_id}}
+
+
+# ---------------------------------------------------------------------------
+# Emails that belong to an existing case
+# ---------------------------------------------------------------------------
+def _load_links() -> dict[str, str]:
+    """Which email belongs to which case: {email_id: case_id}."""
+    if not EMAIL_LINKS.exists():
+        return {}
+    return json.loads(EMAIL_LINKS.read_text(encoding="utf-8"))
+
+
+def _save_links(links: dict[str, str]) -> None:
+    EMAIL_LINKS.parent.mkdir(exist_ok=True)
+    EMAIL_LINKS.write_text(json.dumps(links, indent=2), encoding="utf-8")
+
+
+def case_for_email(email_id: str) -> str:
+    """The case an email belongs to: a linked case, or the email's own case."""
+    return _load_links().get(email_id, email_id)
+
+
+def email_text(email: dict) -> str:
+    """An email as the graph receives it: sender and subject, then the text."""
+    return f"From: {email['sender']}\nSubject: {email['subject']}\n\n{email['body']}"
 
 
 # ---------------------------------------------------------------------------
@@ -119,7 +150,8 @@ def case_status(case_id: str) -> str:
     new                 nothing has happened yet
     running             the assistant is working
     error               the last run stopped with an error
-    waiting_for_review  a draft is waiting for a volunteer
+    waiting_for_review  a draft, or facts found in a volunteer's review
+                        input, are waiting for a volunteer (see `review_type`)
     reply_approved      a reply was approved; waiting for the organiser
     handled_manually    a volunteer rejected the draft and took over
     """
@@ -136,6 +168,15 @@ def case_status(case_id: str) -> str:
     if snapshot.next:  # the graph stopped in the middle without a review
         return "error"
     return snapshot.values.get("status") or "new"
+
+
+def review_type(case_id: str) -> str | None:
+    """What a paused case waits for: "draft" (human_review), "knowledge"
+    (review_knowledge), or None if it is not paused."""
+    snapshot = get_graph().get_state(config_for(case_id))
+    if not snapshot.interrupts:
+        return None
+    return snapshot.interrupts[0].value.get("type", "draft")
 
 
 def case_view(case_id: str) -> dict:
@@ -172,9 +213,16 @@ def case_view(case_id: str) -> dict:
             "calendar": state.get("calendar_check"),
             "infrastructure": state.get("infrastructure_check"),
         },
+        "conflicts": [
+            conflict
+            for name in ("values_check", "calendar_check", "infrastructure_check")
+            for conflict in (state.get(name) or {}).get("conflicts", [])
+        ],
         "decision": state.get("decision"),
         "uncertain": state.get("uncertain", False),
         "draft": state.get("draft"),
+        "review_type": review_type(case_id),
+        "knowledge_notes": state.get("knowledge_notes") or [],
         "steps": state.get("steps", []),
     }
 
@@ -192,14 +240,59 @@ def _require(case_id: str, *allowed: str) -> None:
 def start(case_id: str, email: dict) -> None:
     """Start a case: feed its first email into the graph."""
     _require(case_id, "new")
-    text = f"From: {email['sender']}\nSubject: {email['subject']}\n\n{email['body']}"
-    launch(case_id, {"messages": [HumanMessage(text)]}, new_email=True)
+    launch(case_id, {"messages": [HumanMessage(email_text(email))]}, new_email=True)
 
 
-def answer_review(case_id: str, answer: dict) -> None:
-    """Continue a paused case: `interrupt()` in human_review returns `answer`."""
+def attach_email(email: dict, case_id: str) -> None:
+    """Add an email to an existing case, as the organiser's next message.
+
+    Used for an email that continues a conversation although it was written
+    as a new email. From then on the email is shown with that case.
+    """
+    if case_id == email["id"] or case_for_email(email["id"]) != email["id"]:
+        raise CaseError("This email already belongs to a case.")
+    if case_status(email["id"]) != "new":
+        raise CaseError("This email has already started a case of its own.")
+    _require(case_id, "reply_approved", "handled_manually")
+    links = _load_links()
+    links[email["id"]] = case_id
+    _save_links(links)
+    launch(case_id, {"messages": [HumanMessage(email_text(email))]}, new_email=True)
+
+
+def answer_review(case_id: str, answer: dict, kind: str = "draft") -> None:
+    """Continue a paused case: `interrupt()` returns `answer` inside the node.
+
+    `kind` says which pause the answer is for: "draft" (human_review) or
+    "knowledge" (review_knowledge).
+    """
     _require(case_id, "waiting_for_review")
+    if review_type(case_id) != kind:
+        raise CaseError("The case is waiting for a different kind of review.")
     launch(case_id, Command(resume=answer), new_email=False)
+
+
+def open_cases() -> list[dict]:
+    """The cases that have started, with what is needed to recognise them."""
+    result = []
+    for email in load_emails():
+        case_id = email["id"]
+        if case_for_email(case_id) != case_id:
+            continue  # an email added to another case, not a case of its own
+        state = get_graph().get_state(config_for(case_id)).values
+        if not state:
+            continue
+        result.append(
+            {
+                "id": case_id,
+                "sender": email["sender"],
+                "subject": email["subject"],
+                "status": case_status(case_id),
+                "event": state.get("event") or {},
+                "messages": [m.content for m in state.get("messages", [])],
+            }
+        )
+    return result
 
 
 def add_reply(case_id: str, text: str) -> None:
@@ -221,3 +314,5 @@ def reset(case_id: str) -> None:
     get_graph().checkpointer.delete_thread(case_id)
     with _lock:
         _progress.pop(case_id, None)
+    # Emails added to this case become independent emails again.
+    _save_links({e: c for e, c in _load_links().items() if c != case_id})

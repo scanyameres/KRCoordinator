@@ -68,8 +68,11 @@ START -> acknowledge -> extract_event_details
               +-> check_calendar -------+-> decide -(conditional edge)-+-> draft_confirmation -+
               +-> check_infrastructure -+                              +-> draft_questions ----+-> human_review -> END
                                                                        +-> draft_decline ------+     |   ^
-                                                                                                     v   |
-                                                                                                 revise_draft
+                                                                                                     |   |
+             approve / reject: END        edit / revise: check_reviewer_input -> (facts found) review_knowledge
+                                                                   |                                  |
+                                                       nothing found: revise_draft or END    revise_draft, END,
+                                                                                             or back to human_review
 ```
 
 One run of the graph handles one incoming email and stops at `human_review`.
@@ -83,15 +86,35 @@ saved state gives it the whole conversation.
 | Nodes | `backend/app/planning/nodes.py` | The prompts and one function per node; `route_by_decision` router |
 | Graph | `backend/app/planning/graph.py` | `build_graph`: nodes, edges, retry policy, SQLite checkpointer |
 | Model | `backend/app/llm.py` | `get_model`: the chat model through OpenRouter |
-| Cases | `backend/app/planning/cases.py` | Start a case, answer a review, add a reply; runs the graph in a background thread and records which nodes are running (`launch`, `case_view`) |
+| Cases | `backend/app/planning/cases.py` | Start a case, answer a review, add a reply, add a later email to a case (`attach_email`); runs the graph in a background thread and records which nodes are running (`launch`, `case_view`) |
+| Matching | `backend/app/planning/matching.py` | `find_related_case`: does a new email continue an open case? Two cheap hints (same sender, same subject) plus one model call; only a suggestion |
+| Learned facts | `backend/knowledge/learned_information.md`, `temporary_information.md`; `planning/knowledge.py`, `add_learned_entry`, `list_temporary` | Facts the team confirmed: lasting ones, and ones with an end date (ignored after that day) |
 | Emails | `backend/app/emails.py` | `load_emails`, `get_email`: the incoming emails, from the JSON file for now |
 | Runner | `backend/app/run_case.py` | Terminal menu: pick an email, review the draft, add the organiser's answer |
 | Data | `backend/sample_data/` | `fake_emails.json`, `fake_calendar.json` (invented); `kulturraum/` (real documents, one file per topic) |
 
 How each node works: `acknowledge`, `extract_event_details`, `check_values`,
-`check_infrastructure`, the three drafters and `revise_draft` are one model
-call each; `check_calendar` is a `create_agent` agent that calls the calendar
-tool; `decide` and `human_review` are plain Python.
+`check_infrastructure`, the three drafters, `revise_draft` and
+`check_reviewer_input` are one model call each; `check_calendar` is a
+`create_agent` agent that calls the calendar tool; `decide`, `human_review`
+and `review_knowledge` are plain Python.
+
+**Learning from the review.** When a volunteer edits a draft or asks for a
+rewrite, `check_reviewer_input` looks for facts about the Kulturraum in their
+words: `new`, `temporary` (with an end date) or `conflict` (contradicts a
+document, quoted). If it finds any, the graph pauses a second time in
+`review_knowledge`, before the reply is sent or rewritten. Per fact the
+volunteer chooses keep, update (change text or end date) or discard, or goes
+back to the draft because their own input was wrong.
+
+**Sources that disagree.** Each check lists disagreements between documents
+in `CheckResult.conflicts`. The draft does not rely on either version, the
+draft is flagged as uncertain, and the interface shows a warning.
+
+**A new email that continues a case.** Before a volunteer starts an email as
+a new case, `matching.find_related_case` suggests an open case it may belong
+to. The volunteer adds it to that case (or another one), or starts a new case.
+Links are stored in `backend/data/email_links.json`.
 
 ## What exists today (block 3: API and web interface)
 
@@ -112,12 +135,12 @@ graph in which the running node is highlighted (top).
 
 | Part | File | What it does |
 |---|---|---|
-| API | `backend/app/api.py` | One function per web address: list emails, read a case, start, review, reply, retry, reset, graph diagram |
+| API | `backend/app/api.py` | One function per web address: list emails, read a case, start, review, review of facts (`/knowledge`), related case and attach, temporary facts, reply, retry, reset, graph diagram. Addresses use the email id; an attached email leads to its case |
 | Diagram | `backend/app/planning/graph.py`, `graph_diagram` | The graph as Mermaid text, taken from LangGraph, plus the calendar tool |
 | Page | `frontend/src/App.jsx` | Keeps the data, refreshes it, lays out the page |
 | API calls | `frontend/src/api.js` | Every call to the API in one place |
 | Texts | `frontend/src/strings.js` | All interface texts in English and German |
-| Parts of the page | `frontend/src/components/` | `EmailList`, `GraphDiagram`, `CasePanel`, `DraftReview`, `CaseInfo` |
+| Parts of the page | `frontend/src/components/` | `EmailList`, `GraphDiagram`, `CasePanel`, `DraftReview`, `KnowledgeReview` (keep / update / discard facts), `RelatedCase` (add to a case or start new), `TemporaryInfo` (list of temporary facts), `CaseInfo` (with the warning when sources disagree) |
 
 ## Decisions
 
@@ -141,7 +164,8 @@ graph in which the running node is highlighted (top).
 | RAG with a multilingual embedding model; the search query is translated into the other language only if tests show missed matches | German and English texts share one vector space; translating one query is far cheaper than translating the whole collection |
 | Kulturraum documents compiled into one English Markdown file per topic (`backend/knowledge/`), German official terms in brackets | Small focused files are easy to load as context now and to split into RAG chunks later. Each file names its sources and its audience (shareable with organisers, or staff only) |
 | Each check reads only the topic files it needs (`VALUES_DOCS`, `CALENDAR_DOCS`, `INFRASTRUCTURE_DOCS` in `planning/nodes.py`) | Shorter prompts and fewer mix-ups than giving every check everything. The internal email guide is not used yet: the graph only handles event proposals |
-| Real Kulturraum documents (`docs/Kulturraum_originals/`) and real emails (`docs/KR_emails/`) are gitignored; in the topic files, the names of the Kulturraum's public contacts are real, their email and phone are placeholders | Personal data stays off the repository, which reviewers can see. The contacts' names are public anyway, since they are the faces of the Kulturraum |
+| Real Kulturraum documents (`docs/Kulturraum_originals/`) and real emails (`docs/KR_emails/`) are gitignored; the topic files keep the names of the Kulturraum's public contacts and the team's public address (hallo@kulturraum-lindau.de), but no personal phone numbers | Personal data stays off the repository, which reviewers can see. The contacts' names and the team address are public anyway |
+| `open_to_everyone` and `free_entry` default to True and are not mandatory details | Kulturraum rule: every event is open and free unless the organiser says otherwise, so the assistant never asks about it. A fee or a set donation goes to staff through the values check |
 | What the team learns in practice goes into its own file, `learned_information.md`, not into the official topic files. One dated bullet per fact, with its source (`staff` or `email`) | Learned facts can be newer than the (sometimes old) official documents, but also wrong or ambiguous. Kept apart, they are easy to review, correct or remove, and the model can name which kind of source it used. If they disagree with an official document, the model says so in its notes for staff |
 | Key codes and other access secrets are never stored in the knowledge files | They would end up in prompts and could leak into drafts. The key-box code is only in the gitignored originals folder |
 | Interface in English and German; mock data about half German, half English | Development happens in English, but most real users (volunteers, organisers) will work in German |
@@ -158,6 +182,14 @@ graph in which the running node is highlighted (top).
 | The conversation is the `messages` list: organiser emails are human messages, approved replies are AI messages | Same pattern as a chat with memory; a follow-up email is a new run on the same `thread_id` |
 | Case state is saved with the SQLite checkpointer for now | Persistent without Docker. Switching to the Postgres checkpointer later changes one line in `build_graph` |
 | The local demo reads emails from the JSON file, not from Postgres | Runs without Docker. The database joins when the API is built |
+| Whether an email continues a case is judged by a model, with sender and subject only as hints, and confirmed by a volunteer | Subjects change, different events share subjects, and one person may organise several similar events. A wrong link would mix two conversations |
+| Matching runs before the graph, not as a node | The graph always works on one known case; choosing the case comes first |
+| Email-to-case links in a small JSON file | Enough for the local demo; moves to Postgres with the rest |
+| Facts in a volunteer's review input are checked before the reply is sent, with a second `interrupt()` | The volunteer may be wrong. A contradiction is shown while it can still be corrected, not after sending |
+| Nothing is added to the knowledge files without a volunteer's click; the official topic files are never changed by the app | A wrong "lesson" would reach every later prompt |
+| Temporary facts in their own file, one line each with an end date; `load_info` drops expired ones | "Only 10 chairs this week" is useful to other cases this week, and must not be believed next month. No clean-up needed |
+| A temporary limit is not a conflict | It does not make the documents wrong; only a lasting contradiction needs a decision |
+| `review_knowledge` has no retry policy | It writes to the knowledge files; a retry would write twice |
 
 ## Planned (agreed, not built)
 

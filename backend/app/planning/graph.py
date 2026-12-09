@@ -17,9 +17,18 @@
       draft_confirmation   draft_questions    draft_decline
               +------------------+------------------+
                                  v
-                           human_review  <---- revise_draft
-                             |      |               ^
-                            END     +---------------+   Command
+                           human_review  <----------- revise_draft
+                             |    |                         ^
+                approve/reject    | edit / revise           |
+                            END   v                         |
+                        check_reviewer_input ---------------+  or END  (nothing found)
+                                  |
+                                  v  facts found: new, temporary or contradicting
+                          review_knowledge -------> revise_draft, END,
+                                                    or back to human_review
+
+human_review, check_reviewer_input and review_knowledge route themselves with
+`Command`; their possible next steps are named in their return types.
 
 One run of the graph handles one incoming email. When the organiser answers,
 the graph runs again on the same thread_id, and the saved state gives it the
@@ -61,6 +70,9 @@ def build_graph(checkpointer=None):
     builder.add_node("draft_decline", nodes.draft_decline, retry_policy=retry)
     builder.add_node("human_review", nodes.human_review)
     builder.add_node("revise_draft", nodes.revise_draft, retry_policy=retry)
+    builder.add_node("check_reviewer_input", nodes.check_reviewer_input, retry_policy=retry)
+    # No retry here: this node writes to the knowledge files after the pause.
+    builder.add_node("review_knowledge", nodes.review_knowledge)
 
     builder.add_edge(START, "acknowledge")
     builder.add_edge("acknowledge", "extract_event_details")
@@ -78,8 +90,9 @@ def build_graph(checkpointer=None):
     for drafter in DRAFTERS:
         builder.add_edge(drafter, "human_review")
 
-    # human_review has no outgoing edge here: it routes itself with Command,
-    # either to END or to revise_draft, which leads back to the review.
+    # human_review, check_reviewer_input and review_knowledge have no outgoing
+    # edges here: they route themselves with Command. revise_draft leads back
+    # to the review.
     builder.add_edge("revise_draft", "human_review")
 
     if checkpointer is None:

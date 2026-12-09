@@ -1,15 +1,19 @@
 // Middle column: the conversation, and below it whatever the volunteer can
 // do next. What is shown depends on the status of the case:
 //
-//   new                 the email and a start button
+//   new                 the email, and whether it belongs to an open case
+//                       (RelatedCase: add it there, or start a new case)
 //   running             a note that the assistant is working
-//   waiting_for_review  the draft with approve / rewrite / reject (DraftReview)
+//   waiting_for_review  the draft with approve / rewrite / reject (DraftReview),
+//                       or the facts found in the volunteer's input (KnowledgeReview)
 //   reply_approved,
 //   handled_manually    a box to type in the organiser's answer
 //   error               the error and a retry button
 
 import { useState } from "react";
 import DraftReview from "./DraftReview.jsx";
+import KnowledgeReview from "./KnowledgeReview.jsx";
+import RelatedCase from "./RelatedCase.jsx";
 
 export default function CasePanel({ email, caseData, actions, busy, actionError, t }) {
   if (!email || !caseData) {
@@ -58,9 +62,7 @@ export default function CasePanel({ email, caseData, actions, busy, actionError,
       {actionError && <div className="banner banner-error">{actionError}</div>}
 
       {status === "new" && (
-        <button className="primary" disabled={busy} onClick={actions.start}>
-          {t("start")}
-        </button>
+        <RelatedCase email={email} onStart={actions.start} onAttach={actions.attach} busy={busy} t={t} />
       )}
 
       {status === "running" && <div className="banner banner-working">{t("working")}</div>}
@@ -79,8 +81,12 @@ export default function CasePanel({ email, caseData, actions, busy, actionError,
         </div>
       )}
 
-      {status === "waiting_for_review" && (
+      {status === "waiting_for_review" && caseData.review_type === "draft" && (
         <DraftReview caseData={caseData} onAnswer={actions.review} busy={busy} t={t} />
+      )}
+
+      {status === "waiting_for_review" && caseData.review_type === "knowledge" && (
+        <KnowledgeReview caseData={caseData} onAnswer={actions.knowledge} busy={busy} t={t} />
       )}
 
       {(status === "reply_approved" || status === "handled_manually") && (

@@ -27,7 +27,13 @@ export const api = {
   start: (id) => post(`/cases/${id}/start`),
   // answer = { action: "approve" | "edit" | "revise" | "reject", text }
   review: (id, answer) => post(`/cases/${id}/review`, answer),
+  // answer = { choices: [{ action: "keep" | "update" | "discard", fact, until }], back_to_draft }
+  knowledge: (id, answer) => post(`/cases/${id}/knowledge`, answer),
   reply: (id, text) => post(`/cases/${id}/reply`, { text }),
+  // Does a new email continue an open case? A suggestion from the model.
+  related: (id) => request(`/emails/${id}/related`),
+  attach: (id, caseId) => post(`/emails/${id}/attach`, { case_id: caseId }),
+  temporary: () => request("/knowledge/temporary"),
   retry: (id) => post(`/cases/${id}/retry`),
   reset: (id) => request(`/cases/${id}`, { method: "DELETE" }),
 };

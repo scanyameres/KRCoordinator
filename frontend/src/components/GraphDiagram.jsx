@@ -27,7 +27,11 @@ function colourLines(caseData) {
   const done = new Set(caseData.done);
   const waiting = new Set();
 
-  if (caseData.status === "waiting_for_review") waiting.add("human_review");
+  // The graph pauses in one of two nodes: the draft review, or the review of
+  // facts found in the volunteer's input.
+  if (caseData.status === "waiting_for_review") {
+    waiting.add(caseData.review_type === "knowledge" ? "review_knowledge" : "human_review");
+  }
   if (running.size || done.size) done.add("__start__");
   if (done.size && ["reply_approved", "handled_manually"].includes(caseData.status)) {
     done.add("__end__");

@@ -39,13 +39,26 @@ class CheckResult(BaseModel):
         le=1.0,
         description="How sure you are, from 0.0 to 1.0. Use a low value if the email is vague.",
     )
+    conflicts: list[str] = Field(
+        default_factory=list,
+        description=(
+            "Places where two sources of Kulturraum information disagree on "
+            "something that matters for this case. One item per disagreement, "
+            "in English, naming both documents and what each says, e.g. "
+            "'room_and_equipment says 22 chairs; learned_information says only "
+            "10 chairs this week.' Empty if the sources agree."
+        ),
+    )
 
 
 class EventDetails(BaseModel):
     """The facts about the proposed event, collected from the conversation.
 
     Every field starts empty (None) and is only filled with what the organiser
-    actually wrote. The field descriptions are sent to the model.
+    actually wrote. Two exceptions follow the Kulturraum's rule that an event
+    is open to everyone and free unless the organiser says otherwise:
+    `open_to_everyone` and `free_entry` start as True. The field descriptions
+    are sent to the model.
     """
 
     title: str | None = Field(None, description="Short name or type of the event, e.g. 'Reading with discussion'.")
@@ -63,16 +76,29 @@ class EventDetails(BaseModel):
     start_time: str | None = Field(None, description="Start time as HH:MM (24 hours).")
     end_time: str | None = Field(None, description="End time as HH:MM (24 hours).")
     expected_people: str | None = Field(None, description="Expected number of people, e.g. '30' or '20 to 30'.")
-    open_to_everyone: bool | None = Field(
-        None, description="True if the event is public, False if it is for invited guests only. Empty if not said."
+    open_to_everyone: bool = Field(
+        True,
+        description=(
+            "False only if the emails say the event is for invited guests only. "
+            "Otherwise True: events are open to everyone unless said otherwise. "
+            "Signing up in advance still counts as open."
+        ),
     )
-    free_entry: bool | None = Field(None, description="True if entry is free, False if it costs money. Empty if not said.")
+    free_entry: bool = Field(
+        True,
+        description=(
+            "False only if the emails say participants must pay or are expected "
+            "to give a set donation. Otherwise True: events are free unless said "
+            "otherwise. A voluntary donation box still counts as free."
+        ),
+    )
     equipment: str | None = Field(None, description="Furniture and technology the organiser asked for.")
     recurrence: str | None = Field(None, description="How often the event should take place, e.g. 'once' or 'monthly'.")
 
 
 # The details that must be known before an event can be confirmed. The other
-# fields of EventDetails (equipment, recurrence) are optional.
+# fields of EventDetails are optional (equipment, recurrence) or have a default
+# (open_to_everyone, free_entry: True unless the organiser says otherwise).
 MANDATORY_DETAILS = [
     "title",
     "description",
@@ -82,8 +108,6 @@ MANDATORY_DETAILS = [
     "start_time",
     "end_time",
     "expected_people",
-    "open_to_everyone",
-    "free_entry",
 ]
 
 
@@ -91,6 +115,54 @@ def missing_details(event: dict | None) -> list[str]:
     """Return the names of the mandatory details that are still empty."""
     event = event or {}
     return [name for name in MANDATORY_DETAILS if event.get(name) is None]
+
+
+class KnowledgeNote(BaseModel):
+    """One piece of Kulturraum information found in a volunteer's review input.
+
+    Written by `check_reviewer_input`; the volunteer then keeps, updates or
+    discards it. The field descriptions are sent to the model.
+    """
+
+    kind: Literal["new", "temporary", "conflict"] = Field(
+        description=(
+            "'new': a lasting fact the documents do not contain yet. "
+            "'temporary': true only for a limited time (this week, until a "
+            "date, currently). 'conflict': contradicts what a document says."
+        )
+    )
+    topic: str = Field(
+        description="The heading in learned_information it belongs under, e.g. 'Room and capacity'."
+    )
+    fact: str = Field(
+        description=(
+            "What the volunteer says, as one short sentence in English, ready "
+            "to store. For a conflict, the volunteer's version, not the document's."
+        )
+    )
+    until: str | None = Field(
+        None,
+        description="For 'temporary': the last day it is valid, as YYYY-MM-DD. Otherwise empty.",
+    )
+    source_document: str | None = Field(
+        None, description="For 'conflict': the name of the document it contradicts."
+    )
+    source_quote: str | None = Field(
+        None, description="For 'conflict': the exact sentence of that document."
+    )
+    question: str | None = Field(
+        None,
+        description=(
+            "For 'conflict': one short question to the volunteer, e.g. 'Is this "
+            "a permanent change or only an exception for this event?'"
+        ),
+    )
+
+
+class KnowledgeNotes(BaseModel):
+    """All notes found in one review input; usually none."""
+
+    notes: list[KnowledgeNote] = Field(default_factory=list)
 
 
 Decision = Literal["confirm", "ask_back", "decline"]
@@ -124,6 +196,12 @@ class CaseState(TypedDict):
     # The reply waiting for review, and the reviewer's change request, if any.
     draft: str | None
     feedback: str | None
+
+    # The volunteer's last "edit" or "revise" answer, kept while it is checked
+    # against the Kulturraum information, and the notes that check found
+    # (KnowledgeNote dicts). Both are cleared when the review continues.
+    review_answer: dict | None
+    knowledge_notes: list[dict] | None
 
     # Where the case stands: "in_review", "reply_approved" or "handled_manually".
     status: str | None

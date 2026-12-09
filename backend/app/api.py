@@ -11,6 +11,9 @@ see and try every address in the browser.
 The actions (start, review, reply) return immediately, while the graph keeps
 working in the background. The interface then asks `GET /api/cases/{id}`
 about twice a second to show the progress.
+
+The interface always uses the id of the selected email. An email that was
+added to an existing case leads to that case (`cases.case_for_email`).
 """
 
 from typing import Literal
@@ -21,6 +24,8 @@ from pydantic import BaseModel
 from app.emails import get_email, load_emails
 from app.planning import cases
 from app.planning.graph import graph_diagram
+from app.planning.knowledge import list_temporary
+from app.planning.matching import find_related_case
 
 app = FastAPI(title="KRCoordinator")
 
@@ -35,12 +40,33 @@ class OrganiserReply(BaseModel):
     text: str
 
 
-def find_email(case_id: str) -> dict:
-    """Return the email that started this case, or answer 404 (not found)."""
-    email = get_email(case_id)
+class KnowledgeChoice(BaseModel):
+    action: Literal["keep", "update", "discard"]
+    fact: str = ""  # the fact as it should be stored (possibly changed: "update")
+    until: str | None = None  # YYYY-MM-DD for a temporary fact
+
+
+class KnowledgeAnswer(BaseModel):
+    choices: list[KnowledgeChoice]  # one per note, in the same order
+    back_to_draft: bool = False  # the volunteer was mistaken: back to the draft
+
+
+class AttachRequest(BaseModel):
+    case_id: str  # the case the email belongs to
+
+
+def find_email(email_id: str) -> dict:
+    """Return the email, or answer 404 (not found)."""
+    email = get_email(email_id)
     if email is None:
         raise HTTPException(status_code=404, detail="There is no such email.")
     return email
+
+
+def find_case(email_id: str) -> str:
+    """Return the id of the case the email belongs to."""
+    find_email(email_id)
+    return cases.case_for_email(email_id)
 
 
 def perform(action, *args) -> dict:
@@ -55,8 +81,32 @@ def perform(action, *args) -> dict:
 # --- Reading ---------------------------------------------------------------
 @app.get("/api/emails")
 def list_emails() -> list[dict]:
-    """All emails, each with the status of its case."""
-    return [{**email, "status": cases.case_status(email["id"])} for email in load_emails()]
+    """All emails, each with its case and the status of that case."""
+    result = []
+    for email in load_emails():
+        case_id = cases.case_for_email(email["id"])
+        result.append({**email, "case_id": case_id, "status": cases.case_status(case_id)})
+    return result
+
+
+@app.get("/api/emails/{email_id}/related")
+def related_case(email_id: str) -> dict:
+    """Ask the model whether a new email continues an open case (a suggestion)."""
+    return find_related_case(find_email(email_id))
+
+
+@app.post("/api/emails/{email_id}/attach")
+def attach_email(email_id: str, request: AttachRequest) -> dict:
+    """Add the email to an existing case and let the assistant work on it."""
+    email = find_email(email_id)
+    find_email(request.case_id)
+    return perform(cases.attach_email, email, request.case_id)
+
+
+@app.get("/api/knowledge/temporary")
+def temporary_information() -> list[dict]:
+    """The temporary facts (with an end date), newest end date first."""
+    return list_temporary()
 
 
 @app.get("/api/graph")
@@ -65,47 +115,56 @@ def get_graph_diagram() -> dict:
     return {"mermaid": graph_diagram(cases.get_graph())}
 
 
-@app.get("/api/cases/{case_id}")
-def get_case(case_id: str) -> dict:
+@app.get("/api/cases/{email_id}")
+def get_case(email_id: str) -> dict:
     """Everything about one case: conversation, details, checks, draft, progress."""
-    find_email(case_id)
-    return cases.case_view(case_id)
+    return cases.case_view(find_case(email_id))
 
 
 # --- Actions ---------------------------------------------------------------
-@app.post("/api/cases/{case_id}/start")
-def start_case(case_id: str) -> dict:
-    """Let the assistant work on the email."""
-    return perform(cases.start, case_id, find_email(case_id))
+@app.post("/api/cases/{email_id}/start")
+def start_case(email_id: str) -> dict:
+    """Let the assistant work on the email, as a new case."""
+    return perform(cases.start, find_case(email_id), find_email(email_id))
 
 
-@app.post("/api/cases/{case_id}/review")
-def review_case(case_id: str, answer: ReviewAnswer) -> dict:
+@app.post("/api/cases/{email_id}/review")
+def review_case(email_id: str, answer: ReviewAnswer) -> dict:
     """Pass the volunteer's decision about the draft to the waiting graph."""
-    find_email(case_id)
+    case_id = find_case(email_id)
     if answer.action in ("edit", "revise") and not answer.text.strip():
         raise HTTPException(status_code=422, detail="This action needs a text.")
-    return perform(cases.answer_review, case_id, answer.model_dump())
+    return perform(cases.answer_review, case_id, answer.model_dump(), "draft")
 
 
-@app.post("/api/cases/{case_id}/reply")
-def reply_to_case(case_id: str, reply: OrganiserReply) -> dict:
+@app.post("/api/cases/{email_id}/knowledge")
+def review_knowledge(email_id: str, answer: KnowledgeAnswer) -> dict:
+    """Pass the volunteer's decisions about the facts found in their input."""
+    case_id = find_case(email_id)
+    for choice in answer.choices:
+        if choice.action != "discard" and not choice.fact.strip():
+            raise HTTPException(status_code=422, detail="A kept fact cannot be empty.")
+    return perform(cases.answer_review, case_id, answer.model_dump(), "knowledge")
+
+
+@app.post("/api/cases/{email_id}/reply")
+def reply_to_case(email_id: str, reply: OrganiserReply) -> dict:
     """Add the organiser's answer (typed in by hand for now) and run again."""
-    find_email(case_id)
+    case_id = find_case(email_id)
     if not reply.text.strip():
         raise HTTPException(status_code=422, detail="The answer is empty.")
     return perform(cases.add_reply, case_id, reply.text.strip())
 
 
-@app.post("/api/cases/{case_id}/retry")
-def retry_case(case_id: str) -> dict:
+@app.post("/api/cases/{email_id}/retry")
+def retry_case(email_id: str) -> dict:
     """Continue after an error, from the last saved step."""
-    find_email(case_id)
+    case_id = find_case(email_id)
     return perform(cases.retry, case_id)
 
 
-@app.delete("/api/cases/{case_id}")
-def reset_case(case_id: str) -> dict:
-    """Forget the case, so the email can be started from scratch."""
-    find_email(case_id)
+@app.delete("/api/cases/{email_id}")
+def reset_case(email_id: str) -> dict:
+    """Forget the case, so its emails can be started from scratch."""
+    case_id = find_case(email_id)
     return perform(cases.reset, case_id)

@@ -1,6 +1,6 @@
 // Right column: what the assistant knows about the case.
 //   - the event details, with the mandatory ones that are still missing marked
-//   - the results of the three checks
+//   - the results of the three checks, and a warning if sources disagree
 //   - the trail of steps taken so far
 
 const CHECKS = ["values", "calendar", "infrastructure"];
@@ -47,6 +47,18 @@ export default function CaseInfo({ caseData, t }) {
           </div>
         );
       })}
+
+      {caseData.conflicts.length > 0 && (
+        <div className="banner banner-warning">
+          <strong>{t("conflictsTitle")}</strong>
+          <ul>
+            {caseData.conflicts.map((conflict, index) => (
+              <li key={index}>{conflict}</li>
+            ))}
+          </ul>
+          <p className="muted">{t("conflictsHint")}</p>
+        </div>
+      )}
 
       <h2>{t("steps")}</h2>
       <ol className="steps">

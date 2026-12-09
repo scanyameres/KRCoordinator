@@ -12,7 +12,11 @@ interpretation.
 official document, say so in the notes for staff and name both sources. If an
 entry is unclear for the case at hand, ask staff instead of guessing.
 
-**How to add an entry:** one fact per bullet, under the matching topic, in the
+Facts that are only true for a limited time go to `temporary_information.md`
+instead, with an end date.
+
+**How to add an entry:** the assistant adds entries when a volunteer keeps a
+fact during a review. By hand: one fact per bullet, under the matching topic, in the
 form `**YYYY-MM-DD · source:** fact`. The source is `staff` (told by a team
 member) or `email` (from a reply a volunteer approved). Only facts, no
 assumptions taken from an enquiry, and **no access secrets** such as key codes.

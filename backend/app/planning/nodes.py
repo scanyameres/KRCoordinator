@@ -11,6 +11,10 @@ wants to change. What happens inside differs per node:
     decide                plain Python rules, no model
     draft_...             one model call each
     human_review          no model: pauses the graph and waits for a volunteer
+    check_reviewer_input  one model call with structured output: does the
+                          volunteer's input contain new or contradicting facts?
+    review_knowledge      no model: pauses again so the volunteer keeps,
+                          updates or discards those facts
     revise_draft          one model call
 
 The models produce data and text; the path through the graph is decided by
@@ -28,8 +32,14 @@ from langgraph.graph import END
 from langgraph.types import Command, interrupt
 
 from app.llm import get_model
-from app.planning.knowledge import get_calendar, load_info
-from app.planning.state import CaseState, CheckResult, EventDetails, missing_details
+from app.planning.knowledge import add_learned_entry, get_calendar, learned_topics, load_info
+from app.planning.state import (
+    CaseState,
+    CheckResult,
+    EventDetails,
+    KnowledgeNotes,
+    missing_details,
+)
 
 CONFIDENCE_THRESHOLD = 0.7  # below this, the draft is flagged as uncertain
 
@@ -37,8 +47,11 @@ CONFIDENCE_THRESHOLD = 0.7  # below this, the draft is flagged as uncertain
 # reads. Each check only gets what it needs: shorter prompts, fewer mix-ups.
 # `learned_information` holds what the team learned in practice, kept apart
 # from the official documents because it may be newer, or less certain.
-VALUES_DOCS = ("about", "values", "usage_agreement", "inclusion_tips", "learned_information")
-CALENDAR_DOCS = ("event_request_form",)  # e.g. a series has at most 6 dates
+# `temporary_information` holds facts with an end date (expired ones are
+# left out by `load_info`). Every check reads both.
+LEARNED_DOCS = ("learned_information", "temporary_information")
+VALUES_DOCS = ("about", "values", "usage_agreement", "inclusion_tips", *LEARNED_DOCS)
+CALENDAR_DOCS = ("event_request_form", *LEARNED_DOCS)  # e.g. a series has at most 6 dates
 INFRASTRUCTURE_DOCS = (
     "about",
     "room_and_equipment",
@@ -46,8 +59,10 @@ INFRASTRUCTURE_DOCS = (
     "event_request_form",
     "usage_agreement",
     "event_day_guide",
-    "learned_information",
+    *LEARNED_DOCS,
 )
+# What the volunteer's review input is compared with: everything above, once.
+REVIEW_DOCS = tuple(dict.fromkeys(VALUES_DOCS + INFRASTRUCTURE_DOCS + CALENDAR_DOCS))
 
 
 # ---------------------------------------------------------------------------
@@ -64,7 +79,12 @@ CHECK_INTRO = (
     "email first. Judge the proposal as it stands after the latest email. "
     "The two documents for organisers are sent together with the "
     "confirmation, so documents that are not filled in yet are never a reason "
-    "for 'missing_info'. Today is {today}."
+    "for 'missing_info'. "
+    "If two documents disagree on something that matters for this case, "
+    "list it under 'conflicts' and do not rely on either. An entry in "
+    "temporary_information that limits something for a period (e.g. fewer "
+    "chairs this week) is not a conflict: it applies until its end date. "
+    "Today is {today}."
 )
 
 EXTRACT_SYSTEM = (
@@ -80,10 +100,13 @@ EXTRACT_SYSTEM = (
 VALUES_TASK = (
     "Your check: does the event fit the rules and values of the Kulturraum? "
     "Look at the content, the target audience and who the organiser is. Use "
-    "only the rules in the Kulturraum information. Choose 'problem' only if a "
-    "rule is clearly broken, and 'missing_info' if, for example, it is unclear "
-    "whether the event is open to everyone or what participants pay. Do not "
-    "judge dates or equipment."
+    "only the rules in the Kulturraum information. An event is open to "
+    "everyone and free unless the emails say otherwise; never ask about that. "
+    "Choose 'problem' only if a rule is clearly broken, and 'missing_info' if "
+    "something the rules depend on is unclear, for example what happens at "
+    "the event. If participants must pay or are expected to give a set "
+    "donation, choose 'missing_info' and say in the notes that staff need to "
+    "discuss it. Do not judge dates or equipment."
 )
 
 INFRASTRUCTURE_TASK = (
@@ -129,6 +152,27 @@ ASK_BACK_TASK = (
     "the calendar check lists them."
 )
 
+REVIEW_INPUT_SYSTEM = (
+    "A volunteer of the Kulturraum reviewed a draft reply to an event "
+    "organiser. Find statements in the volunteer's input about the Kulturraum "
+    "itself (room, equipment, furniture, rules, costs, access, availability) "
+    "that would matter for future cases, and compare them with the Kulturraum "
+    "information below.\n"
+    "- Leave out: anything only about this event or this organiser; changes of "
+    "wording, tone or politeness; facts the documents already state.\n"
+    "- 'temporary': the volunteer says it is limited in time ('this week', "
+    "'until March', 'at the moment'). Set 'until' to its last day. A temporary "
+    "limit is not a conflict.\n"
+    "- 'conflict': it contradicts a document and is not said to be temporary. "
+    "Quote the document's sentence exactly. The volunteer may be mistaken, it "
+    "may be a lasting change, or a one-off exception, so ask.\n"
+    "- 'new': any other lasting fact.\n"
+    "Never include key codes, passwords or other access secrets. Most reviews "
+    "contain nothing of this kind: then return an empty list.\n"
+    "Pick the topic from these headings, or name a new one: {topics}.\n"
+    "Today is {today}, a {weekday}."
+)
+
 DECLINE_TASK = (
     "The event does not fit the rules of the Kulturraum. Decline kindly, name "
     "the rule concretely, and say what kind of event would be welcome."
@@ -172,7 +216,20 @@ def checks_text(state: CaseState) -> str:
     for name in ("values_check", "calendar_check", "infrastructure_check"):
         check = state[name]
         lines.append(f"{name} ({check['status']}): {check['notes']}")
+    conflicts = all_conflicts(state)
+    if conflicts:
+        lines.append(
+            "Sources that disagree (do not state either version as a fact; "
+            "staff will clarify): " + " | ".join(conflicts)
+        )
     return "\n".join(lines)
+
+
+def all_conflicts(state: CaseState) -> list[str]:
+    """The disagreements between sources that the three checks found."""
+    names = ("values_check", "calendar_check", "infrastructure_check")
+    # .get: cases saved before this field existed have no "conflicts" key.
+    return [c for name in names for c in (state.get(name) or {}).get("conflicts", [])]
 
 
 def write_draft(task: str, state: CaseState) -> str:
@@ -301,6 +358,8 @@ def decide(state: CaseState) -> dict:
       - decline   if the values check found a problem;
       - ask back  if a mandatory detail is missing or any check is not "ok";
       - confirm   otherwise.
+    The draft is flagged as uncertain if a check had low confidence or found
+    sources that disagree.
     """
     checks = [state["values_check"], state["calendar_check"], state["infrastructure_check"]]
 
@@ -311,7 +370,9 @@ def decide(state: CaseState) -> dict:
     else:
         decision = "confirm"
 
+    # Uncertain: a check is not sure, or the sources disagree with each other.
     uncertain = any(check["confidence"] < CONFIDENCE_THRESHOLD for check in checks)
+    uncertain = uncertain or bool(all_conflicts(state))
     return {
         "decision": decision,
         "uncertain": uncertain,
@@ -357,7 +418,9 @@ def draft_decline(state: CaseState) -> dict:
     }
 
 
-def human_review(state: CaseState) -> Command[Literal["revise_draft", END]]:
+def human_review(
+    state: CaseState,
+) -> Command[Literal["check_reviewer_input", END]]:
     """Step 5: pause until a volunteer has looked at the draft.
 
     `interrupt()` stops the graph and hands its argument to the caller. The
@@ -370,11 +433,16 @@ def human_review(state: CaseState) -> Command[Literal["revise_draft", END]]:
         {"action": "revise", "text": "feedback"}   let the model rewrite it
         {"action": "reject"}                       the volunteer takes over
 
+    An "edit" or "revise" contains the volunteer's own words, which may hold
+    facts about the Kulturraum. They are checked first (`check_reviewer_input`)
+    before anything is sent or rewritten.
+
     This node uses `Command` because the next step depends on the answer, which
     only exists inside this function. A conditional edge could not see it.
     """
     answer = interrupt(
         {
+            "type": "draft",
             "draft": state["draft"],
             "decision": state["decision"],
             "uncertain": state["uncertain"],
@@ -382,25 +450,14 @@ def human_review(state: CaseState) -> Command[Literal["revise_draft", END]]:
     )
     action = answer["action"]
 
-    if action == "revise":
+    if action in ("edit", "revise"):
         return Command(
-            update={"feedback": answer["text"], "steps": ["human_review: asked for changes"]},
-            goto="revise_draft",
+            update={"review_answer": answer, "steps": [f"human_review: {action}"]},
+            goto="check_reviewer_input",
         )
 
-    if action in ("approve", "edit"):
-        final_text = answer["text"] if action == "edit" else state["draft"]
-        return Command(
-            update={
-                # The approved reply joins the conversation as our message.
-                "messages": [AIMessage(final_text)],
-                "draft": None,
-                "feedback": None,
-                "status": "reply_approved",
-                "steps": [f"human_review: reply approved ({action})"],
-            },
-            goto=END,
-        )
+    if action == "approve":
+        return continue_review(state, answer, "human_review: reply approved (approve)")
 
     return Command(
         update={
@@ -411,6 +468,125 @@ def human_review(state: CaseState) -> Command[Literal["revise_draft", END]]:
         },
         goto=END,
     )
+
+
+def continue_review(state: CaseState, answer: dict, step: str) -> Command:
+    """Carry out an approve, edit or revise answer. Used by the three review nodes.
+
+    approve / edit   the reply joins the conversation, the run ends
+    revise           the model rewrites the draft, then it is reviewed again
+    """
+    done = {"review_answer": None, "knowledge_notes": None}  # the review step is over
+
+    if answer["action"] == "revise":
+        return Command(
+            update={**done, "feedback": answer["text"], "steps": [step]},
+            goto="revise_draft",
+        )
+
+    final_text = answer["text"] if answer["action"] == "edit" else state["draft"]
+    return Command(
+        update={
+            **done,
+            # The approved reply joins the conversation as our message.
+            "messages": [AIMessage(final_text)],
+            "draft": None,
+            "feedback": None,
+            "status": "reply_approved",
+            "steps": [step],
+        },
+        goto=END,
+    )
+
+
+def check_reviewer_input(
+    state: CaseState,
+) -> Command[Literal["review_knowledge", "revise_draft", END]]:
+    """Look for Kulturraum facts in the volunteer's edit or change request.
+
+    Facts that are new, temporary, or contradict the documents go to
+    `review_knowledge`, where the volunteer decides about each of them. The
+    volunteer may also be mistaken: a contradiction is shown before the reply
+    is sent. If nothing is found, the review simply continues.
+    """
+    answer = state["review_answer"]
+    if answer["action"] == "edit":
+        volunteer_input = (
+            f"Draft written by the assistant:\n{state['draft']}\n\n"
+            f"The volunteer's version, to be sent instead:\n{answer['text']}"
+        )
+    else:
+        volunteer_input = (
+            f"Draft written by the assistant:\n{state['draft']}\n\n"
+            f"The volunteer's change request:\n{answer['text']}"
+        )
+
+    today = date.today()
+    system = REVIEW_INPUT_SYSTEM.format(
+        topics=", ".join(learned_topics()), today=today.isoformat(), weekday=f"{today:%A}"
+    )
+    model = get_model().with_structured_output(KnowledgeNotes, method="function_calling")
+    notes = model.invoke(
+        [
+            {
+                "role": "system",
+                "content": f"{system}\n\n{GUARD}\n\n<kulturraum_info>\n{load_info(*REVIEW_DOCS)}\n</kulturraum_info>",
+            },
+            {
+                "role": "user",
+                "content": f"Conversation so far:\n{conversation_text(state)}\n\n{volunteer_input}",
+            },
+        ]
+    ).notes
+
+    if not notes:
+        return continue_review(state, answer, "check_reviewer_input: no new facts")
+
+    kinds = ", ".join(note.kind for note in notes)
+    return Command(
+        update={
+            "knowledge_notes": [note.model_dump() for note in notes],
+            "steps": [f"check_reviewer_input: found {len(notes)} ({kinds})"],
+        },
+        goto="review_knowledge",
+    )
+
+
+def review_knowledge(
+    state: CaseState,
+) -> Command[Literal["human_review", "revise_draft", END]]:
+    """Pause again: the volunteer decides about each fact found in their input.
+
+    The answer is a dict:
+
+        {
+            "choices": [  # one per note, in the same order
+                {"action": "keep" | "update" | "discard", "fact": "...", "until": "YYYY-MM-DD" or None},
+            ],
+            "back_to_draft": False,  # True: "I was wrong", go back to the draft
+        }
+
+    "update" means the volunteer changed the fact's wording or end date before
+    keeping it. Kept facts with an end date go to `temporary_information.md`,
+    the others to `learned_information.md`.
+    """
+    notes = state["knowledge_notes"]
+    answer = interrupt({"type": "knowledge", "notes": notes})
+
+    kept = 0
+    for note, choice in zip(notes, answer["choices"]):
+        if choice["action"] in ("keep", "update"):
+            add_learned_entry(note["topic"], choice["fact"], choice.get("until") or None)
+            kept += 1
+    step = f"review_knowledge: kept {kept} of {len(notes)}"
+
+    if answer.get("back_to_draft"):
+        # The volunteer's input was wrong: forget it and show the draft again.
+        return Command(
+            update={"review_answer": None, "knowledge_notes": None, "steps": [f"{step}, back to the draft"]},
+            goto="human_review",
+        )
+    return continue_review(state, state["review_answer"], step)
 
 
 def revise_draft(state: CaseState) -> dict:

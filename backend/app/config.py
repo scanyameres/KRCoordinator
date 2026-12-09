@@ -39,3 +39,7 @@ KNOWLEDGE_DIR = REPO_ROOT / "backend" / "knowledge"
 # Local file where the graph saves the state of every case (SQLite, no Docker
 # needed). Ignored by git. Delete the file to start all cases from scratch.
 CASES_DB = REPO_ROOT / "backend" / "data" / "cases.sqlite"
+
+# Which later email belongs to which case (when an organiser wrote a new email
+# instead of answering). A small JSON file next to the case database.
+EMAIL_LINKS = REPO_ROOT / "backend" / "data" / "email_links.json"

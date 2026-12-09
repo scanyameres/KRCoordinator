@@ -14,6 +14,12 @@ export default function EmailList({ emails, selectedId, onSelect, t }) {
               <span className="email-subject">{email.subject}</span>
               <span className="muted">{email.sender.split("<")[0].trim()}</span>
               <span className={`status status-${email.status}`}>{t(`status_${email.status}`)}</span>
+              {/* An email that was added to the case of an earlier email */}
+              {email.case_id !== email.id && (
+                <span className="muted">
+                  {t("partOf")} {emails.find((other) => other.id === email.case_id)?.subject}
+                </span>
+              )}
             </button>
           </li>
         ))}

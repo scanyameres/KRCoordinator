@@ -12,9 +12,11 @@ Legend: ✅ done · 🟡 partly done · ⬜ not started
    - Done: email triage (`backend/app/triage.py`, `classify_email`), run from the terminal (`backend/app/run_triage.py`, `main`).
    - Done: the event-planning graph (`backend/app/planning/graph.py`, `build_graph`): first short reply, three parallel checks, decision, draft, human review with approve / edit / revise / reject (`backend/app/planning/nodes.py`), follow-up emails on the same case, used from the terminal (`backend/app/run_case.py`, `main`). Invented data only.
    - Done: event details collected into a fixed form, and missing mandatory details worked out by code (`planning/nodes.py`, `extract_event_details`; `planning/state.py`, `missing_details`).
+   - Done: an email that continues a case although written as a new email: the model suggests the case (`planning/matching.py`, `find_related_case`), the volunteer adds it (`planning/cases.py`, `attach_email`).
+   - Done: facts in the volunteer's review input are checked and kept, updated or discarded before the reply is sent (`planning/nodes.py`, `check_reviewer_input`, `review_knowledge`); temporary facts with an end date (`planning/knowledge.py`, `add_learned_entry`, `load_info`); disagreements between documents reported by the checks (`planning/state.py`, `CheckResult.conflicts`; `nodes.py`, `decide`).
    - Missing: automatic triage in front of the graph (postponed on purpose: a volunteer starts each email by hand), search over past emails, modifications and cancellations, flyer and calendar entries, the communications flow (newsletter, newspaper).
 3. 🟡 **User Interface**
-   - Done: web interface (`frontend/src/App.jsx`) on top of the API (`backend/app/api.py`): email list with case status (`EmailList.jsx`), conversation and draft review (`CasePanel.jsx`, `DraftReview.jsx`), event details with missing mandatory ones marked, checks and steps (`CaseInfo.jsx`), live diagram of the graph (`GraphDiagram.jsx`), English and German (`strings.js`).
+   - Done: web interface (`frontend/src/App.jsx`) on top of the API (`backend/app/api.py`): email list with case status (`EmailList.jsx`), conversation and draft review (`CasePanel.jsx`, `DraftReview.jsx`), review of facts from the volunteer's input (`KnowledgeReview.jsx`), suggestion of a related case (`RelatedCase.jsx`), list of temporary information (`TemporaryInfo.jsx`), warning when sources disagree (`CaseInfo.jsx`), event details with missing mandatory ones marked, checks and steps (`CaseInfo.jsx`), live diagram of the graph (`GraphDiagram.jsx`), English and German (`strings.js`).
    - Missing: filters, calendar preview, communications flow, sign-in.
 4. 🟡 **Technical Implementation**
    - Done: readable errors for a missing key (`triage.py`, `build_triage_model`; `llm.py`, `get_model`) and an unreachable database (`db.py`, `connect`); one failing email does not stop the others (`run_triage.py`, `main`).
@@ -74,8 +76,8 @@ Legend: ✅ done · 🟡 partly done · ⬜ not started
    - Missing: everything.
 3. ⬜ **Evaluation report** (Ragas or DeepEval)
    - Missing: everything.
-4. ⬜ **Agent that learns from user feedback**
-   - Groundwork: `backend/knowledge/learned_information.md` collects facts learned from staff and approved replies, one dated entry per fact with its source; the checks read it (`planning/nodes.py`, `VALUES_DOCS`, `INFRASTRUCTURE_DOCS`). Entries are added by hand for now.
-   - Missing: the app proposing new entries from approved replies or volunteer feedback, with a person confirming them.
+4. 🟡 **Agent that learns from user feedback**
+   - Done: the volunteer's edits and change requests are checked for new, temporary or contradicting facts (`planning/nodes.py`, `check_reviewer_input`); the volunteer keeps, updates or discards each one (`review_knowledge`, `KnowledgeReview.jsx`), and kept facts are stored in `backend/knowledge/learned_information.md` or `temporary_information.md` (`planning/knowledge.py`, `add_learned_entry`). Every check reads both files.
+   - Missing: learning from the organisers' replies; a page to correct or remove stored facts (for now by editing the files).
 5. ⬜ **Integration with external data sources**
    - Missing: everything. Planned: Hetzner mail, calendar, Drive.

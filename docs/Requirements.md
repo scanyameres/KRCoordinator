@@ -30,6 +30,26 @@ Eventually, answers will come back from the organiser and will be shown as any o
 7. If all the information is ready and correct and calendar is agreed, confirm and send the participation documents "Terms and conditions" (the usage agreement, *Nutzungsvereinbarung*) and "Organizer form" (the event request form, *Datenblatt für Veranstaltungsanmeldungen*). Together they hold the mandatory information about the event; the organiser fills them in, signs, and returns them.
 8. Create flyer on if necessary; add event in iCal and Wordpress if necessary
 
+An organiser may also write a new email instead of answering. Before a new
+case is started, the assistant suggests whether the email continues an open
+case; it must not rely on the subject or the sender alone, since one person
+may organise several similar events. The volunteer confirms the suggestion.
+
+When a volunteer edits a draft or asks for a rewrite, their words may contain
+information about the Kulturraum. Before the reply is sent, the assistant
+lists it, and the volunteer keeps, updates or discards each item:
+
+- new lasting facts go to the learned information;
+- facts that are only true for a while ("this week only 10 chairs") are kept
+  with an end date, in a visible list of temporary information, and ignored
+  afterwards;
+- information that contradicts the documents ("we have no chairs") is shown
+  as a warning with the document's text: is it a permanent change, a
+  temporary exception, or a mistake (then back to the draft)?
+
+If two documents disagree on something that matters for a case, the assistant
+does not rely on either, marks the draft as uncertain and shows a warning.
+
 Alternatively, for an existing event there can also be modifications:
 
 9. Request to modify text, flyer, date, etc.

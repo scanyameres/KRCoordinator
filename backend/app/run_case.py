@@ -9,7 +9,8 @@ Run from the `backend` folder:
     uv run python -m app.run_case --graph    # print the graph as a Mermaid diagram
 
 The emails come from `sample_data/fake_emails.json`; nothing is sent anywhere.
-Each email starts a case. The state of every case is saved in
+Each email starts a case. (Adding an email to an existing case is only
+possible in the web interface.) The state of every case is saved in
 `backend/data/cases.sqlite`, so you can stop the program and continue later.
 """
 
@@ -83,6 +84,8 @@ def show_case(graph, config: dict) -> None:
             check = state[name]
             print(f"- {name}: {check['status']} (confidence {check['confidence']:.2f})")
             print(f"    {check['notes']}")
+            for conflict in check.get("conflicts", []):
+                print(f"    SOURCES DISAGREE: {conflict}")
 
         flag = "UNCERTAIN, please read carefully" if state["uncertain"] else "ready"
         print(f"\nDECISION: {state['decision']}   DRAFT IS: {flag}")
@@ -103,9 +106,43 @@ def start_case(graph, email: dict, config: dict) -> None:
     run(graph, {"messages": [HumanMessage(text)]}, config)
 
 
+def review_knowledge(graph, config: dict, notes: list[dict]) -> dict | None:
+    """Ask about each fact found in the volunteer's input. None means "later"."""
+    print(f"\n{LINE}\nYOUR INPUT CONTAINS FACTS ABOUT THE KULTURRAUM")
+    choices = []
+    for note in notes:
+        print(f"\n[{note['kind']}] {note['fact']}" + (f"  (until {note['until']})" if note["until"] else ""))
+        if note["kind"] == "conflict":
+            print(f"  WARNING: {note['source_document']} says: {note['source_quote']}")
+            print(f"  {note['question']}")
+        choice = input("  [k]eep  [u]pdate  [d]iscard  [b]ack to the draft, I was wrong  [l]ater > ").strip().lower()
+        if choice == "l":
+            return None
+        if choice == "b":
+            return {"choices": [{"action": "discard"} for _ in notes], "back_to_draft": True}
+        if choice == "u":
+            fact = input("  New text (empty = keep the text) > ").strip() or note["fact"]
+            until = input("  Valid until YYYY-MM-DD (empty = permanent) > ").strip() or None
+            choices.append({"action": "update", "fact": fact, "until": until})
+        elif choice == "k":
+            choices.append({"action": "keep", "fact": note["fact"], "until": note["until"]})
+        else:
+            choices.append({"action": "discard"})
+    return {"choices": choices, "back_to_draft": False}
+
+
 def review(graph, config: dict) -> None:
     """Show the draft and pass the volunteer's answer back into the graph."""
     while case_status(graph, config) == "waiting for review":
+        interrupt_value = graph.get_state(config).interrupts[0].value
+        if interrupt_value.get("type") == "knowledge":
+            answer = review_knowledge(graph, config, interrupt_value["notes"])
+            if answer is None:
+                print("Left waiting for review.")
+                return
+            run(graph, Command(resume=answer), config)
+            continue
+
         show_case(graph, config)
         choice = input(
             "[a]pprove  [e]dit yourself  [r]evise with feedback  re[j]ect  [l]ater > "

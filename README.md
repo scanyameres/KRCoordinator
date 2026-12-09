@@ -16,8 +16,8 @@ It helps volunteers handle event proposals that arrive by email.
 - **Block 3, web interface:** select an email, start the assistant, watch the
   graph work, and review the draft in the browser.
 
-Emails and calendar are invented, contact details in the Kulturraum documents
-are placeholders, and nothing is sent anywhere. Blocks 2 and 3 run without Docker.
+Emails and calendar are invented, the Kulturraum documents are real (without
+personal phone numbers), and nothing is sent anywhere. Blocks 2 and 3 run without Docker.
 
 ## Setup
 

@@ -16,13 +16,10 @@
 
 ## Contact for organisers
 
-- **Mona Sautier**, Stiftung Liebenau. She helps organisers plan their event
-  and signs the usage agreement for the Kulturraum.
-- Email: contact@example.org
-- Phone: +49 000 1234567
-
-(The email address and phone number are placeholders for development. The real
-ones are in the original documents, which are kept out of the repository.)
+- Email for the whole Kulturraum team: **hallo@kulturraum-lindau.de**
+- **Mona Sautier**, Stiftung Liebenau, helps organisers plan their event and
+  signs the usage agreement for the Kulturraum. She is reached at the same
+  address.
 
 ## Documents for organisers
 
