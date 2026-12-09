@@ -4,6 +4,8 @@
       |
     acknowledge                    (only writes something for a new case)
       |
+    extract_event_details          (fills in the event details, lists what is missing)
+      |
       +--> check_values ---------+
       +--> check_calendar -------+   the three checks run in parallel
       +--> check_infrastructure -+
@@ -49,6 +51,7 @@ def build_graph(checkpointer=None):
 
     builder = StateGraph(CaseState)
     builder.add_node("acknowledge", nodes.acknowledge, retry_policy=retry)
+    builder.add_node("extract_event_details", nodes.extract_event_details, retry_policy=retry)
     builder.add_node("check_values", nodes.check_values, retry_policy=retry)
     builder.add_node("check_calendar", nodes.check_calendar, retry_policy=retry)
     builder.add_node("check_infrastructure", nodes.check_infrastructure, retry_policy=retry)
@@ -60,10 +63,11 @@ def build_graph(checkpointer=None):
     builder.add_node("revise_draft", nodes.revise_draft, retry_policy=retry)
 
     builder.add_edge(START, "acknowledge")
+    builder.add_edge("acknowledge", "extract_event_details")
 
     # Fan-out: three edges from the same node start the checks in parallel.
     for check in CHECKS:
-        builder.add_edge("acknowledge", check)
+        builder.add_edge("extract_event_details", check)
 
     # Fan-in: a list of sources means "decide" waits until all of them are done.
     builder.add_edge(CHECKS, "decide")
@@ -84,3 +88,18 @@ def build_graph(checkpointer=None):
         checkpointer = SqliteSaver(sqlite3.connect(CASES_DB, check_same_thread=False))
 
     return builder.compile(checkpointer=checkpointer)
+
+
+def graph_diagram(graph) -> str:
+    """Return the graph as Mermaid text, drawn left to right, for the interface.
+
+    LangGraph draws the nodes and edges itself, so the diagram always matches
+    the real graph. Two things are added by hand: the direction, and the
+    calendar tool, which lives inside the `check_calendar` agent and is
+    therefore not a node of this graph.
+    """
+    lines = graph.get_graph().draw_mermaid().splitlines()
+    # Drop LangGraph's colours; the interface sets its own.
+    lines = [line for line in lines if "classDef" not in line]
+    text = "\n".join(lines).replace("graph TD;", "graph LR;")
+    return text + '\n\tcheck_calendar -.- get_calendar[["get_calendar (tool)"]];\n'

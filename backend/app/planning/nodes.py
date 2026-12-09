@@ -4,6 +4,7 @@ A node is a plain function: it receives the case state and returns the keys it
 wants to change. What happens inside differs per node:
 
     acknowledge           one model call
+    extract_event_details one model call with structured output
     check_values          one model call with structured output
     check_calendar        an agent: the model calls the calendar tool in a loop
     check_infrastructure  one model call with structured output
@@ -28,9 +29,25 @@ from langgraph.types import Command, interrupt
 
 from app.llm import get_model
 from app.planning.knowledge import get_calendar, load_info
-from app.planning.state import CaseState, CheckResult
+from app.planning.state import CaseState, CheckResult, EventDetails, missing_details
 
 CONFIDENCE_THRESHOLD = 0.7  # below this, the draft is flagged as uncertain
+
+# Which Kulturraum documents (files in `backend/knowledge`) each check
+# reads. Each check only gets what it needs: shorter prompts, fewer mix-ups.
+# `learned_information` holds what the team learned in practice, kept apart
+# from the official documents because it may be newer, or less certain.
+VALUES_DOCS = ("about", "values", "usage_agreement", "inclusion_tips", "learned_information")
+CALENDAR_DOCS = ("event_request_form",)  # e.g. a series has at most 6 dates
+INFRASTRUCTURE_DOCS = (
+    "about",
+    "room_and_equipment",
+    "accessibility",
+    "event_request_form",
+    "usage_agreement",
+    "event_day_guide",
+    "learned_information",
+)
 
 
 # ---------------------------------------------------------------------------
@@ -50,12 +67,23 @@ CHECK_INTRO = (
     "for 'missing_info'. Today is {today}."
 )
 
+EXTRACT_SYSTEM = (
+    "You read an email conversation between an event organiser and the "
+    "Kulturraum, oldest email first, and fill in the details of the proposed "
+    "event as they stand after the latest email. Only use what the emails "
+    "say; leave a field empty when it is not stated. A date counts only if "
+    "the organiser named or agreed to one specific day. Keep the title in "
+    "the organiser's words; write description, equipment and recurrence in "
+    "English, whatever the language of the emails. Today is {today}."
+)
+
 VALUES_TASK = (
     "Your check: does the event fit the rules and values of the Kulturraum? "
     "Look at the content, the target audience and who the organiser is. Use "
     "only the rules in the Kulturraum information. Choose 'problem' only if a "
     "rule is clearly broken, and 'missing_info' if, for example, it is unclear "
-    "whether the event is public or free. Do not judge dates or equipment."
+    "whether the event is open to everyone or what participants pay. Do not "
+    "judge dates or equipment."
 )
 
 INFRASTRUCTURE_TASK = (
@@ -88,16 +116,17 @@ DRAFT_SYSTEM = (
 
 CONFIRM_TASK = (
     "All checks passed. Confirm the event with the agreed date and time and "
-    "answer any open questions. Say that two documents are attached, which the "
-    "organiser has to fill in and send back: 'Terms and conditions' and "
-    "'Organizer form'."
+    "answer any open questions. Say that two documents are attached: the "
+    "event request form ('Datenblatt für Veranstaltungsanmeldungen') and the "
+    "usage agreement ('Nutzungsvereinbarung'). The organiser fills in both, "
+    "signs the usage agreement and sends them back."
 )
 
 ASK_BACK_TASK = (
     "Something is still open, so do not confirm the event yet. Answer the "
     "organiser's questions, explain any issue the checks found, and ask "
-    "clearly for the missing information. Suggest free dates where the "
-    "calendar check lists them."
+    "clearly for every missing detail listed above. Suggest free dates where "
+    "the calendar check lists them."
 )
 
 DECLINE_TASK = (
@@ -118,18 +147,18 @@ def conversation_text(state: CaseState) -> str:
     return "\n\n".join(blocks)
 
 
-def check_system_prompt(task: str) -> str:
-    """Build the system prompt shared by the three checks."""
+def check_system_prompt(task: str, docs: tuple[str, ...]) -> str:
+    """Build the system prompt of one check, with the documents it reads."""
     intro = CHECK_INTRO.format(today=date.today().isoformat())
-    return f"{intro}\n\n{task}\n\n{GUARD}\n\n<kulturraum_info>\n{load_info()}\n</kulturraum_info>"
+    return f"{intro}\n\n{task}\n\n{GUARD}\n\n<kulturraum_info>\n{load_info(*docs)}\n</kulturraum_info>"
 
 
-def run_structured_check(task: str, state: CaseState) -> dict:
+def run_structured_check(task: str, docs: tuple[str, ...], state: CaseState) -> dict:
     """One model call that must answer with a `CheckResult`."""
     model = get_model().with_structured_output(CheckResult, method="function_calling")
     result = model.invoke(
         [
-            {"role": "system", "content": check_system_prompt(task)},
+            {"role": "system", "content": check_system_prompt(task, docs)},
             {"role": "user", "content": conversation_text(state)},
         ]
     )
@@ -137,8 +166,9 @@ def run_structured_check(task: str, state: CaseState) -> dict:
 
 
 def checks_text(state: CaseState) -> str:
-    """Render the three check results for the drafting prompts."""
-    lines = []
+    """Render the missing details and the check results for the drafting prompts."""
+    missing = ", ".join(state["missing"]) or "none"
+    lines = [f"Missing mandatory details: {missing}"]
     for name in ("values_check", "calendar_check", "infrastructure_check"):
         check = state[name]
         lines.append(f"{name} ({check['status']}): {check['notes']}")
@@ -154,7 +184,7 @@ def write_draft(task: str, state: CaseState) -> str:
                 "role": "user",
                 "content": (
                     f"Conversation so far:\n{conversation_text(state)}\n\n"
-                    f"Check results:\n{checks_text(state)}\n\n"
+                    f"What we found:\n{checks_text(state)}\n\n"
                     f"Your task: {task}"
                 ),
             },
@@ -169,7 +199,7 @@ def calendar_agent():
     return create_agent(
         model=get_model(),
         tools=[get_calendar],
-        system_prompt=check_system_prompt(CALENDAR_TASK),
+        system_prompt=check_system_prompt(CALENDAR_TASK, CALENDAR_DOCS),
         response_format=ToolStrategy(CheckResult),  # final answer must be a CheckResult
     )
 
@@ -202,9 +232,35 @@ def acknowledge(state: CaseState) -> dict:
     }
 
 
+def extract_event_details(state: CaseState) -> dict:
+    """Collect the facts about the event and note which mandatory ones are missing.
+
+    The model only fills in the `EventDetails` form. Which details are
+    missing is then worked out by plain code (`missing_details`).
+    """
+    model = get_model().with_structured_output(EventDetails, method="function_calling")
+    details = model.invoke(
+        [
+            {
+                "role": "system",
+                "content": f"{EXTRACT_SYSTEM.format(today=date.today().isoformat())}\n\n{GUARD}",
+            },
+            {"role": "user", "content": conversation_text(state)},
+        ]
+    ).model_dump()
+
+    missing = missing_details(details)
+    summary = f"missing {', '.join(missing)}" if missing else "all mandatory details known"
+    return {
+        "event": details,
+        "missing": missing,
+        "steps": [f"extract_event_details: {summary}"],
+    }
+
+
 def check_values(state: CaseState) -> dict:
     """Step 2: does the event fit the rules and values?"""
-    result = run_structured_check(VALUES_TASK, state)
+    result = run_structured_check(VALUES_TASK, VALUES_DOCS, state)
     return {"values_check": result, "steps": [f"check_values: {result['status']}"]}
 
 
@@ -214,12 +270,24 @@ def check_calendar(state: CaseState) -> dict:
         {"messages": [{"role": "user", "content": conversation_text(state)}]}
     )
     result = output["structured_response"].model_dump()
-    return {"calendar_check": result, "steps": [f"check_calendar: {result['status']}"]}
+
+    # List the calendar lookups the agent made, so the volunteer can follow them.
+    steps = []
+    for message in output["messages"]:
+        for call in getattr(message, "tool_calls", []):
+            if call["name"] == "get_calendar":
+                lookup = call["args"]
+                steps.append(
+                    "check_calendar: looked up the calendar from "
+                    f"{lookup.get('start_date')} to {lookup.get('end_date')}"
+                )
+    steps.append(f"check_calendar: {result['status']}")
+    return {"calendar_check": result, "steps": steps}
 
 
 def check_infrastructure(state: CaseState) -> dict:
     """Step 3: can the room and equipment cover the event's needs?"""
-    result = run_structured_check(INFRASTRUCTURE_TASK, state)
+    result = run_structured_check(INFRASTRUCTURE_TASK, INFRASTRUCTURE_DOCS, state)
     return {
         "infrastructure_check": result,
         "steps": [f"check_infrastructure: {result['status']}"],
@@ -227,12 +295,18 @@ def check_infrastructure(state: CaseState) -> dict:
 
 
 def decide(state: CaseState) -> dict:
-    """Combine the three checks into one decision. Plain rules, no model."""
+    """Combine the missing details and the three checks into one decision.
+
+    Plain rules, no model:
+      - decline   if the values check found a problem;
+      - ask back  if a mandatory detail is missing or any check is not "ok";
+      - confirm   otherwise.
+    """
     checks = [state["values_check"], state["calendar_check"], state["infrastructure_check"]]
 
     if state["values_check"]["status"] == "problem":
         decision = "decline"
-    elif any(check["status"] != "ok" for check in checks):
+    elif state["missing"] or any(check["status"] != "ok" for check in checks):
         decision = "ask_back"
     else:
         decision = "confirm"

@@ -29,8 +29,12 @@ TRIAGE_MODEL = os.getenv("TRIAGE_MODEL", "openai/gpt-6-luna")
 # Model used by the event-planning graph (checks and drafts)
 AGENT_MODEL = os.getenv("AGENT_MODEL", "openai/gpt-6-luna")
 
-# Fake input data for the local demo: emails, calendar, room information
+# Invented input data for the local demo: emails and calendar
 SAMPLE_DIR = REPO_ROOT / "backend" / "sample_data"
+
+# What the assistant knows about the Kulturraum: one Markdown file per topic,
+# compiled from the real documents
+KNOWLEDGE_DIR = REPO_ROOT / "backend" / "knowledge"
 
 # Local file where the graph saves the state of every case (SQLite, no Docker
 # needed). Ignored by git. Delete the file to start all cases from scratch.

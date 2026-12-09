@@ -1,5 +1,8 @@
 """Work on event proposals from the terminal (local demo, fake data).
 
+The web interface (`app/api.py` and `frontend/`) does the same with more
+comfort. This script is the quickest way to try the graph without it.
+
 Run from the `backend` folder:
 
     uv run python -m app.run_case            # choose an email and work on it
@@ -10,14 +13,13 @@ Each email starts a case. The state of every case is saved in
 `backend/data/cases.sqlite`, so you can stop the program and continue later.
 """
 
-import json
 import sys
 
 from langchain_core.messages import HumanMessage
 from langgraph.types import Command
 
-from app.config import SAMPLE_DIR
-from app.planning.graph import build_graph
+from app.emails import load_emails
+from app.planning.cases import config_for, get_graph
 
 LINE = "-" * 72
 
@@ -25,16 +27,6 @@ LINE = "-" * 72
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
-def load_emails() -> list[dict]:
-    """Return the fake incoming emails."""
-    return json.loads((SAMPLE_DIR / "fake_emails.json").read_text(encoding="utf-8"))
-
-
-def config_for(email: dict) -> dict:
-    """One case = one thread. The first email's id is used as the thread_id."""
-    return {"configurable": {"thread_id": email["message_id"]}}
-
-
 def case_status(graph, config: dict) -> str:
     """Describe where a case stands, read from its saved state."""
     snapshot = graph.get_state(config)
@@ -78,6 +70,12 @@ def show_case(graph, config: dict) -> None:
     # The short first reply is only relevant until a full reply has been approved.
     if state.get("acknowledgement") and len(state["messages"]) == 1:
         print(f"\n{LINE}\nFIRST SHORT REPLY (draft)\n{state['acknowledgement']}")
+
+    if state.get("event"):
+        print(f"\n{LINE}\nEVENT DETAILS")
+        for name, value in state["event"].items():
+            print(f"  {name:<18} {'-' if value is None else value}")
+        print(f"  MISSING: {', '.join(state['missing']) or 'nothing'}")
 
     if state.get("draft"):
         print(f"\n{LINE}\nCHECKS")
@@ -147,7 +145,7 @@ def add_reply(graph, config: dict) -> None:
 # Menu
 # ---------------------------------------------------------------------------
 def main() -> None:
-    graph = build_graph()
+    graph = get_graph()
 
     if "--graph" in sys.argv:
         print(graph.get_graph().draw_mermaid())
@@ -157,7 +155,7 @@ def main() -> None:
     while True:
         print("\nEmails:")
         for number, email in enumerate(emails, start=1):
-            status = case_status(graph, config_for(email))
+            status = case_status(graph, config_for(email["id"]))
             print(f"  {number}. [{status:<18}] {email['subject']}  ({email['sender']})")
 
         choice = input("\nNumber of the email to work on, or q to quit > ").strip().lower()
@@ -167,7 +165,7 @@ def main() -> None:
             continue
 
         email = emails[int(choice) - 1]
-        config = config_for(email)
+        config = config_for(email["id"])
         status = case_status(graph, config)
 
         if status == "new":
