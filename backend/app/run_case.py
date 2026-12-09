@@ -72,6 +72,12 @@ def show_case(graph, config: dict) -> None:
     if state.get("acknowledgement") and len(state["messages"]) == 1:
         print(f"\n{LINE}\nFIRST SHORT REPLY (draft)\n{state['acknowledgement']}")
 
+    if state.get("category"):
+        print(f"\n{LINE}\nKIND OF REQUEST: {state['category']} ({state['category_reason']})")
+
+    if state.get("general_check"):
+        print(f"\n{LINE}\nNOTES\n{state['general_check']['notes']}")
+
     if state.get("event"):
         print(f"\n{LINE}\nEVENT DETAILS")
         for name, value in state["event"].items():
@@ -81,7 +87,9 @@ def show_case(graph, config: dict) -> None:
     if state.get("draft"):
         print(f"\n{LINE}\nCHECKS")
         for name in ("values_check", "calendar_check", "infrastructure_check"):
-            check = state[name]
+            check = state.get(name)
+            if not check:  # the general path runs no event checks
+                continue
             print(f"- {name}: {check['status']} (confidence {check['confidence']:.2f})")
             print(f"    {check['notes']}")
             for conflict in check.get("conflicts", []):

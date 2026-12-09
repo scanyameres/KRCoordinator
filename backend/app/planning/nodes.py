@@ -3,7 +3,11 @@
 A node is a plain function: it receives the case state and returns the keys it
 wants to change. What happens inside differs per node:
 
+    classify_email        one small model call with structured output (triage)
     acknowledge           one model call
+    answer_general_request  an agent: reads the documents it needs, may look
+                          at the calendar, and writes the reply (for emails
+                          that are not event requests)
     extract_event_details one model call with structured output
     check_values          one model call with structured output
     check_calendar        an agent: the model calls the calendar tool in a loop
@@ -18,11 +22,10 @@ wants to change. What happens inside differs per node:
     revise_draft          one model call
 
 The models produce data and text; the path through the graph is decided by
-plain code (`decide`, `route_by_decision`, `human_review`).
+plain code (`route_by_category`, `decide`, `route_by_decision`, `human_review`).
 """
 
 from datetime import date
-from functools import lru_cache
 from typing import Literal
 
 from langchain.agents import create_agent
@@ -32,14 +35,23 @@ from langgraph.graph import END
 from langgraph.types import Command, interrupt
 
 from app.llm import get_model
-from app.planning.knowledge import add_learned_entry, get_calendar, learned_topics, load_info
+from app.planning.knowledge import (
+    add_learned_entry,
+    document_topics,
+    get_calendar,
+    learned_topics,
+    load_info,
+    read_document,
+)
 from app.planning.state import (
     CaseState,
     CheckResult,
     EventDetails,
+    GeneralAnswer,
     KnowledgeNotes,
     missing_details,
 )
+from app.triage import EVENT, classify_conversation
 
 CONFIDENCE_THRESHOLD = 0.7  # below this, the draft is flagged as uncertain
 
@@ -61,6 +73,9 @@ INFRASTRUCTURE_DOCS = (
     "event_day_guide",
     *LEARNED_DOCS,
 )
+# The general path always reads the handling guide and what the team learned;
+# the agent fetches the other documents itself with the read_document tool.
+GENERAL_DOCS = ("email_handling_guide", *LEARNED_DOCS)
 # What the volunteer's review input is compared with: everything above, once.
 REVIEW_DOCS = tuple(dict.fromkeys(VALUES_DOCS + INFRASTRUCTURE_DOCS + CALENDAR_DOCS))
 
@@ -119,13 +134,32 @@ INFRASTRUCTURE_TASK = (
 )
 
 CALENDAR_TASK = (
-    "Your check: is the room free when the organiser wants it? Look up the "
+    "Your check: is the room free when the organiser wants it? If the emails "
+    "name no date, weekday or period at all, do not use the tool: choose "
+    "'missing_info' and say that a date is needed. Otherwise look up the "
     "calendar with the get_calendar tool; never guess dates or weekdays. "
     "Choose 'ok' only if one specific date and time has been named and it is "
     "free. Choose 'missing_info' if no specific date has been named yet, and "
     "list in your notes the free dates that match what they asked for. Choose "
     "'problem' if the requested date is taken, and name free dates close to "
     "it. Do not judge anything else about the event."
+)
+
+GENERAL_SYSTEM = (
+    "You help the volunteers of the Kulturraum answer an email that is not a "
+    "request to host an event. The user message holds the conversation, "
+    "oldest email first. The email was sorted as: {category}.\n"
+    "1. Find what the sender wants and follow the matching request type in "
+    "the email handling guide below.\n"
+    "2. Read the documents you need with the read_document tool. Available: "
+    "{topics}. Only read what the request needs. Use get_calendar only if the "
+    "email asks about dates or whether the room is free.\n"
+    "3. Write the reply. Answer what the documents support, ask for what the "
+    "guide says to collect, and say that the team will come back on anything "
+    "you cannot answer. Never invent facts, prices, tickets or promises. Never "
+    "quote or mention the handling guide.\n"
+    "Rules for the reply: {draft_rules}\n"
+    "Today is {today}."
 )
 
 DRAFT_SYSTEM = (
@@ -211,6 +245,12 @@ def run_structured_check(task: str, docs: tuple[str, ...], state: CaseState) -> 
 
 def checks_text(state: CaseState) -> str:
     """Render the missing details and the check results for the drafting prompts."""
+    if state.get("category") != EVENT:  # general path: only the agent's notes
+        lines = [f"Notes from reading the Kulturraum documents: {state['general_check']['notes']}"]
+        if conflicts := all_conflicts(state):
+            lines.append("Sources that disagree (do not state either version as a fact): " + " | ".join(conflicts))
+        return "\n".join(lines)
+
     missing = ", ".join(state["missing"]) or "none"
     lines = [f"Missing mandatory details: {missing}"]
     for name in ("values_check", "calendar_check", "infrastructure_check"):
@@ -226,8 +266,11 @@ def checks_text(state: CaseState) -> str:
 
 
 def all_conflicts(state: CaseState) -> list[str]:
-    """The disagreements between sources that the three checks found."""
-    names = ("values_check", "calendar_check", "infrastructure_check")
+    """The disagreements between sources found on the path this case took."""
+    if state.get("category") == EVENT:
+        names = ("values_check", "calendar_check", "infrastructure_check")
+    else:
+        names = ("general_check",)
     # .get: cases saved before this field existed have no "conflicts" key.
     return [c for name in names for c in (state.get(name) or {}).get("conflicts", [])]
 
@@ -250,9 +293,12 @@ def write_draft(task: str, state: CaseState) -> str:
     return response.content.strip()
 
 
-@lru_cache  # build the agent once
 def calendar_agent():
-    """An agent that can call the calendar tool as often as it needs."""
+    """An agent that can call the calendar tool as often as it needs.
+
+    Built for every run, because its prompt contains today's date and the
+    learned information, which both change.
+    """
     return create_agent(
         model=get_model(),
         tools=[get_calendar],
@@ -261,9 +307,95 @@ def calendar_agent():
     )
 
 
+def general_agent(category: str):
+    """An agent that reads the documents it needs and answers a general email."""
+    system = GENERAL_SYSTEM.format(
+        category=category,
+        topics=", ".join(document_topics()),
+        draft_rules=DRAFT_SYSTEM,
+        today=date.today().isoformat(),
+    )
+    return create_agent(
+        model=get_model(),
+        tools=[read_document, get_calendar],
+        system_prompt=f"{system}\n\n{GUARD}\n\n<kulturraum_info>\n{load_info(*GENERAL_DOCS)}\n</kulturraum_info>",
+        response_format=ToolStrategy(GeneralAnswer),  # final answer must be a GeneralAnswer
+    )
+
+
+def tool_steps(node: str, output: dict) -> list[str]:
+    """List the tool calls an agent made, so the volunteer can follow them."""
+    steps = []
+    for message in output["messages"]:
+        for call in getattr(message, "tool_calls", []):
+            args = call["args"]
+            if call["name"] == "get_calendar":
+                steps.append(
+                    f"{node}: looked up the calendar from "
+                    f"{args.get('start_date')} to {args.get('end_date')}"
+                )
+            elif call["name"] == "read_document":
+                steps.append(f"{node}: read the document {args.get('topic')}")
+    return steps
+
+
 # ---------------------------------------------------------------------------
 # Nodes
 # ---------------------------------------------------------------------------
+def classify_email(state: CaseState) -> dict:
+    """Triage: what is the conversation mainly about? One small model call."""
+    result = classify_conversation(conversation_text(state))
+    return {
+        "category": result.category,
+        "category_reason": result.reason,
+        "steps": [f"classify_email: {result.category}"],
+    }
+
+
+def route_by_category(
+    state: CaseState,
+) -> Literal["extract_event_details", "answer_general_request"]:
+    """Router of the conditional edge after `acknowledge`.
+
+    A request to host an event goes through the event checks. Everything else
+    is answered from the Kulturraum documents.
+    """
+    if state["category"] == EVENT:
+        return "extract_event_details"
+    return "answer_general_request"
+
+
+def answer_general_request(state: CaseState) -> dict:
+    """Answer an email that is not an event request.
+
+    The agent decides which documents to read, and whether to look at the
+    calendar. Its reply becomes the draft; a volunteer reviews it like any
+    other draft. The draft is flagged as uncertain if the agent says a person
+    must decide, is not sure, or found sources that disagree.
+    """
+    output = general_agent(state["category"]).invoke(
+        {"messages": [{"role": "user", "content": conversation_text(state)}]}
+    )
+    answer = output["structured_response"].model_dump()
+    draft = answer.pop("reply").strip()
+
+    uncertain = (
+        answer["needs_human"]
+        or answer["confidence"] < CONFIDENCE_THRESHOLD
+        or bool(answer["conflicts"])
+    )
+    summary = "needs a person" if answer["needs_human"] else "answered from the documents"
+    return {
+        "general_check": answer,
+        "draft": draft,
+        "decision": "answer",
+        "uncertain": uncertain,
+        "status": "in_review",
+        "steps": tool_steps("answer_general_request", output)
+        + [f"answer_general_request: {summary}"],
+    }
+
+
 def acknowledge(state: CaseState) -> dict:
     """Step 1: thank the organiser and ask for patience. Only once per case."""
     if state.get("acknowledgement"):
@@ -327,18 +459,7 @@ def check_calendar(state: CaseState) -> dict:
         {"messages": [{"role": "user", "content": conversation_text(state)}]}
     )
     result = output["structured_response"].model_dump()
-
-    # List the calendar lookups the agent made, so the volunteer can follow them.
-    steps = []
-    for message in output["messages"]:
-        for call in getattr(message, "tool_calls", []):
-            if call["name"] == "get_calendar":
-                lookup = call["args"]
-                steps.append(
-                    "check_calendar: looked up the calendar from "
-                    f"{lookup.get('start_date')} to {lookup.get('end_date')}"
-                )
-    steps.append(f"check_calendar: {result['status']}")
+    steps = tool_steps("check_calendar", output) + [f"check_calendar: {result['status']}"]
     return {"calendar_check": result, "steps": steps}
 
 

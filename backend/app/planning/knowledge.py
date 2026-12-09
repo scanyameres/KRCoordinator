@@ -48,6 +48,11 @@ def load_info(*topics: str) -> str:
     return "\n\n".join(parts)
 
 
+def document_topics() -> list[str]:
+    """The names of all Kulturraum documents, e.g. "values"."""
+    return sorted(path.stem for path in KNOWLEDGE_DIR.glob("*.md"))
+
+
 def _expired(line: str) -> bool:
     """True for a temporary entry whose last day is before today."""
     match = TEMPORARY_LINE.match(line)
@@ -124,6 +129,18 @@ def report_tool_use(name: str, detail: str) -> None:
         get_stream_writer()({"tool": name, "detail": detail})
     except RuntimeError:
         pass
+
+
+@tool
+def read_document(topic: str) -> str:
+    """Read one Kulturraum document, for example "accessibility" or "room_and_equipment".
+
+    The system prompt lists the documents that exist.
+    """
+    report_tool_use("read_document", topic)
+    if topic not in document_topics():
+        return f"Error: there is no document '{topic}'. Choose from: {', '.join(document_topics())}."
+    return load_info(topic)
 
 
 @tool

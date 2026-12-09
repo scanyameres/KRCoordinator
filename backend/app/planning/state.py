@@ -165,7 +165,40 @@ class KnowledgeNotes(BaseModel):
     notes: list[KnowledgeNote] = Field(default_factory=list)
 
 
-Decision = Literal["confirm", "ask_back", "decline"]
+class GeneralAnswer(BaseModel):
+    """The answer to an email that is not a request to host an event.
+
+    Written by `answer_general_request`. The field descriptions are sent to
+    the model.
+    """
+
+    reply: str = Field(description="The email to send, in the language of the sender's latest email.")
+    notes: str = Field(
+        description=(
+            "Two to four sentences in English for the volunteer: what the "
+            "sender wants, which documents you used, and what you could not answer."
+        )
+    )
+    needs_human: bool = Field(
+        description=(
+            "True if the documents do not fully answer the email, if it is "
+            "about money, commitments, health, safety, something sensitive, "
+            "commercial, unclear or unusual, or if the handling guide says a "
+            "person must decide."
+        )
+    )
+    confidence: float = Field(ge=0.0, le=1.0, description="How sure you are, from 0.0 to 1.0.")
+    conflicts: list[str] = Field(
+        default_factory=list,
+        description=(
+            "Places where two documents disagree on something that matters "
+            "here, naming both documents. Empty if they agree."
+        ),
+    )
+
+
+# "answer" is the decision on the general path; the other three come from `decide`.
+Decision = Literal["confirm", "ask_back", "decline", "answer"]
 
 
 class CaseState(TypedDict):
@@ -173,6 +206,11 @@ class CaseState(TypedDict):
     # by a volunteer are AI messages. `add_messages` is the reducer: returned
     # messages are APPENDED to the list instead of replacing it.
     messages: Annotated[list, add_messages]
+
+    # What the conversation is mainly about (see `app/triage.py`), with one
+    # sentence of explanation. Decides the path through the graph.
+    category: str | None
+    category_reason: str | None
 
     # Short reply sent while the proposal is processed (step 1). Written once.
     acknowledgement: str | None
@@ -189,7 +227,12 @@ class CaseState(TypedDict):
     calendar_check: dict | None
     infrastructure_check: dict | None
 
-    # Set by `decide` from the missing details and the three checks.
+    # For an email that is not an event request: what `answer_general_request`
+    # found (a GeneralAnswer dict without the reply, which goes to `draft`).
+    general_check: dict | None
+
+    # Set by `decide` from the missing details and the three checks, or
+    # "answer" on the general path.
     decision: Decision | None
     uncertain: bool  # True if any check had low confidence
 

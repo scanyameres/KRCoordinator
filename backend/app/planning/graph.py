@@ -2,8 +2,13 @@
 
     START
       |
+    classify_email                 (triage: what is the conversation about?)
+      |
     acknowledge                    (only writes something for a new case)
       |
+      +-- not an event request --> answer_general_request --> human_review
+      |   (conditional edge)       (agent: reads documents, writes the reply)
+      v
     extract_event_details          (fills in the event details, lists what is missing)
       |
       +--> check_values ---------+
@@ -59,7 +64,9 @@ def build_graph(checkpointer=None):
     retry = RetryPolicy(max_attempts=3)
 
     builder = StateGraph(CaseState)
+    builder.add_node("classify_email", nodes.classify_email, retry_policy=retry)
     builder.add_node("acknowledge", nodes.acknowledge, retry_policy=retry)
+    builder.add_node("answer_general_request", nodes.answer_general_request, retry_policy=retry)
     builder.add_node("extract_event_details", nodes.extract_event_details, retry_policy=retry)
     builder.add_node("check_values", nodes.check_values, retry_policy=retry)
     builder.add_node("check_calendar", nodes.check_calendar, retry_policy=retry)
@@ -74,8 +81,17 @@ def build_graph(checkpointer=None):
     # No retry here: this node writes to the knowledge files after the pause.
     builder.add_node("review_knowledge", nodes.review_knowledge)
 
-    builder.add_edge(START, "acknowledge")
-    builder.add_edge("acknowledge", "extract_event_details")
+    builder.add_edge(START, "classify_email")
+    builder.add_edge("classify_email", "acknowledge")
+
+    # Conditional edge: an event request goes on to the checks, anything else
+    # to the agent that answers from the documents.
+    builder.add_conditional_edges(
+        "acknowledge",
+        nodes.route_by_category,
+        ["extract_event_details", "answer_general_request"],
+    )
+    builder.add_edge("answer_general_request", "human_review")
 
     # Fan-out: three edges from the same node start the checks in parallel.
     for check in CHECKS:
@@ -108,11 +124,16 @@ def graph_diagram(graph) -> str:
 
     LangGraph draws the nodes and edges itself, so the diagram always matches
     the real graph. Two things are added by hand: the direction, and the
-    calendar tool, which lives inside the `check_calendar` agent and is
-    therefore not a node of this graph.
+    tools, which live inside the two agents (`check_calendar` and
+    `answer_general_request`) and are therefore not nodes of this graph.
     """
     lines = graph.get_graph().draw_mermaid().splitlines()
     # Drop LangGraph's colours; the interface sets its own.
     lines = [line for line in lines if "classDef" not in line]
     text = "\n".join(lines).replace("graph TD;", "graph LR;")
-    return text + '\n\tcheck_calendar -.- get_calendar[["get_calendar (tool)"]];\n'
+    return (
+        text
+        + '\n\tcheck_calendar -.- get_calendar[["get_calendar (tool)"]];'
+        + "\n\tanswer_general_request -.- get_calendar;"
+        + '\n\tanswer_general_request -.- read_document[["read_document (tool)"]];\n'
+    )

@@ -25,6 +25,7 @@ from langgraph.types import Command
 from app.config import EMAIL_LINKS
 from app.emails import load_emails
 from app.planning.graph import build_graph
+from app.planning.nodes import all_conflicts
 from app.planning.state import MANDATORY_DETAILS, EventDetails
 
 
@@ -205,6 +206,9 @@ def case_view(case_id: str) -> dict:
             {"from": "organiser" if m.type == "human" else "kulturraum", "text": m.content}
             for m in state.get("messages", [])
         ],
+        "category": state.get("category"),
+        "category_reason": state.get("category_reason"),
+        "general_check": state.get("general_check"),
         "acknowledgement": state.get("acknowledgement"),
         "details": details,
         "missing": state.get("missing", []),
@@ -213,11 +217,7 @@ def case_view(case_id: str) -> dict:
             "calendar": state.get("calendar_check"),
             "infrastructure": state.get("infrastructure_check"),
         },
-        "conflicts": [
-            conflict
-            for name in ("values_check", "calendar_check", "infrastructure_check")
-            for conflict in (state.get(name) or {}).get("conflicts", [])
-        ],
+        "conflicts": all_conflicts(state),
         "decision": state.get("decision"),
         "uncertain": state.get("uncertain", False),
         "draft": state.get("draft"),

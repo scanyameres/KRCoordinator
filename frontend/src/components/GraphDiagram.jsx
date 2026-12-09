@@ -19,6 +19,12 @@ const STYLES = `
 	classDef waiting fill:#a5d8ff,stroke:#1c7ed6,stroke-width:2px;
 `;
 
+// The tools are not nodes of the graph: they are used inside these agent nodes.
+const TOOL_USERS = {
+  get_calendar: ["check_calendar", "answer_general_request"],
+  read_document: ["answer_general_request"],
+};
+
 // Work out which nodes are running, done or waiting, as Mermaid "class" lines.
 function colourLines(caseData) {
   if (!caseData) return "";
@@ -36,9 +42,10 @@ function colourLines(caseData) {
   if (done.size && ["reply_approved", "handled_manually"].includes(caseData.status)) {
     done.add("__end__");
   }
-  // The calendar tool is used inside the check_calendar node.
-  if (caseData.tools_used.includes("get_calendar")) {
-    (running.has("check_calendar") ? running : done).add("get_calendar");
+  // A tool is shown as running while a node that uses it is running.
+  for (const tool of caseData.tools_used) {
+    const inUse = (TOOL_USERS[tool] || []).some((node) => running.has(node));
+    (inUse ? running : done).add(tool);
   }
   // A node that runs again (or waits) is no longer shown as done.
   for (const name of [...running, ...waiting]) done.delete(name);

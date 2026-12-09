@@ -14,7 +14,10 @@ from app.triage import build_triage_model, classify_email
 
 def main() -> None:
     redo = "--redo" in sys.argv
-    model = build_triage_model()
+    try:
+        build_triage_model()  # fails early, with a readable message, if the key is missing
+    except RuntimeError as error:
+        sys.exit(str(error))
 
     with db.connect() as conn:
         db.init_schema(conn)
@@ -26,7 +29,7 @@ def main() -> None:
         for email in emails:
             # One failing email (network, model error) must not stop the rest.
             try:
-                result = classify_email(model, email["sender"], email["subject"], email["body"])
+                result = classify_email(email["sender"], email["subject"], email["body"])
             except Exception as error:
                 print(f"[failed]          {email['subject']}\n    {error}")
                 continue

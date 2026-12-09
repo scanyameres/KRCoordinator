@@ -1,7 +1,9 @@
 // Right column: what the assistant knows about the case.
-//   - the event details, with the mandatory ones that are still missing marked
-//   - the results of the three checks, and a warning if sources disagree
-//   - the trail of steps taken so far
+//   - what kind of request it is (the triage result)
+//   - for an event request: the event details, with the mandatory ones that
+//     are still missing marked, and the results of the three checks
+//   - for any other request: the assistant's notes on its answer
+//   - a warning if sources disagree, and the trail of steps taken so far
 
 const CHECKS = ["values", "calendar", "infrastructure"];
 
@@ -9,9 +11,53 @@ export default function CaseInfo({ caseData, t }) {
   if (!caseData) return <section className="panel" />;
 
   const started = caseData.steps.length > 0;
+  // Until the triage has run we do not know the kind, and show the event layout.
+  const isEvent = !caseData.category || caseData.category === "event_planning";
 
   return (
     <section className="panel">
+      {caseData.category && (
+        <div className="check">
+          <div className="check-head">
+            <strong>{t("category")}</strong>
+            <span className="status">{t(`category_${caseData.category}`)}</span>
+          </div>
+          <p>{caseData.category_reason}</p>
+        </div>
+      )}
+
+      {isEvent ? (
+        <EventInfo caseData={caseData} started={started} t={t} />
+      ) : (
+        <GeneralInfo check={caseData.general_check} t={t} />
+      )}
+
+      {caseData.conflicts.length > 0 && (
+        <div className="banner banner-warning">
+          <strong>{t("conflictsTitle")}</strong>
+          <ul>
+            {caseData.conflicts.map((conflict, index) => (
+              <li key={index}>{conflict}</li>
+            ))}
+          </ul>
+          <p className="muted">{t("conflictsHint")}</p>
+        </div>
+      )}
+
+      <h2>{t("steps")}</h2>
+      <ol className="steps">
+        {caseData.steps.map((step, index) => (
+          <li key={index}>{step}</li>
+        ))}
+      </ol>
+    </section>
+  );
+}
+
+// An event request: the details table and the three checks.
+function EventInfo({ caseData, started, t }) {
+  return (
+    <>
       <h2>{t("details")}</h2>
       {!started && <p className="muted">{t("notStarted")}</p>}
       <table className="details">
@@ -47,26 +93,29 @@ export default function CaseInfo({ caseData, t }) {
           </div>
         );
       })}
+    </>
+  );
+}
 
-      {caseData.conflicts.length > 0 && (
-        <div className="banner banner-warning">
-          <strong>{t("conflictsTitle")}</strong>
-          <ul>
-            {caseData.conflicts.map((conflict, index) => (
-              <li key={index}>{conflict}</li>
-            ))}
-          </ul>
-          <p className="muted">{t("conflictsHint")}</p>
-        </div>
-      )}
-
-      <h2>{t("steps")}</h2>
-      <ol className="steps">
-        {caseData.steps.map((step, index) => (
-          <li key={index}>{step}</li>
-        ))}
-      </ol>
-    </section>
+// Any other request: what the assistant found in the documents.
+function GeneralInfo({ check, t }) {
+  return (
+    <>
+      <h2>{t("generalNotes")}</h2>
+      <div className="check">
+        {check && (
+          <div className="check-head">
+            <span className={`status check-${check.needs_human ? "missing_info" : "ok"}`}>
+              {t(check.needs_human ? "needsHuman" : "answeredFromDocs")}
+            </span>
+            <span className="muted">
+              {t("confidence")} {Math.round(check.confidence * 100)}%
+            </span>
+          </div>
+        )}
+        <p className={check ? "" : "muted"}>{check ? check.notes : "–"}</p>
+      </div>
+    </>
   );
 }
 
