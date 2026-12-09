@@ -164,7 +164,7 @@ GENERAL_SYSTEM = (
 
 DRAFT_SYSTEM = (
     "You write email replies on behalf of the volunteers of the Kulturraum. "
-    "Write in the language of the organiser's latest email. Plain text, no "
+    "Write in the language of the sender's latest email. Plain text, no "
     "Markdown, friendly and brief. Use only facts from the check results and "
     "the Kulturraum information; never invent dates, equipment or promises. "
     "End with 'Das Kulturraum-Team' or 'The Kulturraum team'. Output only the "
@@ -397,7 +397,10 @@ def answer_general_request(state: CaseState) -> dict:
 
 
 def acknowledge(state: CaseState) -> dict:
-    """Step 1: thank the organiser and ask for patience. Only once per case."""
+    """Thank the sender and say when to expect an answer. Only once per case.
+
+    The text fits any kind of email: it does not assume an event proposal.
+    """
     if state.get("acknowledgement"):
         return {}  # a follow-up email in an existing case: nothing to do
 
@@ -406,10 +409,13 @@ def acknowledge(state: CaseState) -> dict:
             {
                 "role": "system",
                 "content": (
-                    f"{DRAFT_SYSTEM}\n\n{GUARD}\n\nYour task: write two or three "
-                    "sentences that thank the organiser for the proposal and ask "
-                    "for a few days of patience while the team looks at it. Do "
-                    "not promise or assess anything."
+                    f"{DRAFT_SYSTEM}\n\n{GUARD}\n\nYour task: write a first short reply "
+                    "of two or three sentences. Greet the sender by name if "
+                    "the email gives one, thank them for their message, and say "
+                    "that the team needs a few days and will come back to them. "
+                    "Do not assume what the email is about: do not call it a "
+                    "proposal, request or event, and do not repeat its content. "
+                    "Do not promise or assess anything."
                 ),
             },
             {"role": "user", "content": conversation_text(state)},
