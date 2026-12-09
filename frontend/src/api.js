@@ -44,6 +44,9 @@ export const api = {
   // Admin page: [{ name, group, label, help, type, value, default, min, max, placeholders }]
   settings: () => request("/settings"),
   saveSettings: (values) => post("/settings", values, "PUT"), // { name: new value, ... }
+  // Admin page, read-only: { status: { openrouter_key_set, models, storage, emails_in_inbox },
+  //                         nodes: { node: { kind, settings, documents, tools } } }
+  system: () => request("/system"),
   retry: (id) => post(`/cases/${id}/retry`),
   reset: (id) => request(`/cases/${id}`, { method: "DELETE" }),
   resetAll: () => request("/cases", { method: "DELETE" }), // every case at once

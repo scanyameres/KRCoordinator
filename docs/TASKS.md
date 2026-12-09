@@ -41,7 +41,7 @@ Legend: ✅ done · 🟡 partly done · ⬜ not started
    - Done: the triage model and the agent model are set on the admin page (`frontend/src/components/AdminPage.jsx`; `backend/app/settings.py`, `triage_model`, `agent_model`; used in `llm.py`, `get_model`, and `triage.py`, `build_triage_model`).
    - Missing: a list to choose from (it is a text field for any OpenRouter model id).
 4. 🟡 **Model settings as sliders/fields** (temperature, max tokens, ...)
-   - Done: fields on the admin page for attempts per step, the step limit of an agent, days per calendar lookup, characters per message when matching and the confidence threshold, and every prompt (`AdminPage.jsx`; `backend/app/settings.py`, `SETTINGS`, checked by `save`).
+   - Done: fields on the admin page for attempts per step, the step limit of an agent, days per calendar lookup, characters per message when matching and the confidence threshold, and every prompt (`AdminPage.jsx`; `backend/app/settings.py`, `SETTINGS`, checked by `save`). Read-only backend details on the same page: status and storage, and the prompts, settings, documents and tools of the node clicked in the diagram (`backend/app/admin.py`, `NODES`, `system_status`; `GET /api/system`).
    - Missing: temperature and max tokens.
 5. ⬜ **Interactive help feature**
    - Missing: everything.

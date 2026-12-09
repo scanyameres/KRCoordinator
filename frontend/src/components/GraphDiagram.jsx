@@ -67,11 +67,20 @@ function colourLines(caseData) {
   return line(running, "running") + line(done, "done") + line(waiting, "waiting");
 }
 
+// The name of the graph node that was clicked, or null. Mermaid gives each
+// node box an id like "flowchart-classify_email-12"; the name is in between.
+function clickedNode(event) {
+  const box = event.target.closest("g.node");
+  const match = box?.id.match(/flowchart-(.+)-\d+$/);
+  return match ? match[1] : null;
+}
+
 // `size` is one of DIAGRAM_SIZES; App.jsx keeps it, because the column
 // around the panel changes with it. `onSize` chooses another size. Without
 // `onSize` (the admin page) the panel is always full size, with no size
-// buttons. `title` replaces the usual title.
-export default function GraphDiagram({ source, caseData, size = "full", onSize, title, t }) {
+// buttons. `title` replaces the usual title. `onNodeClick(name)`, if given,
+// is called when a node is clicked (the admin page).
+export default function GraphDiagram({ source, caseData, size = "full", onSize, onNodeClick, title, t }) {
   const box = useRef(null); // the page element the drawing is put into
   const [large, setLarge] = useState(false); // true: shown across the whole page
 
@@ -125,7 +134,15 @@ export default function GraphDiagram({ source, caseData, size = "full", onSize, 
       </div>
       {/* Kept in the page when closed (only hidden), so the drawing is not
           lost and comes back at once. */}
-      <div className="diagram-box" ref={box} hidden={shown === "closed"} />
+      <div
+        className={onNodeClick ? "diagram-box diagram-clickable" : "diagram-box"}
+        ref={box}
+        hidden={shown === "closed"}
+        onClick={(event) => {
+          const name = onNodeClick && clickedNode(event);
+          if (name) onNodeClick(name);
+        }}
+      />
     </section>
   );
 }

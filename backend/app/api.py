@@ -21,7 +21,7 @@ from typing import Literal
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel, Field
 
-from app import settings
+from app import admin, settings
 from app.emails import get_email, load_emails
 from app.planning import cases
 from app.planning.graph import graph_diagram, graph_diagram_detailed
@@ -188,6 +188,13 @@ def edit_settings(values: dict[str, str | int | float]) -> dict:
         # again. A run already going on finishes with the old graph.
         cases.get_graph.cache_clear()
     return {"ok": True}
+
+
+@app.get("/api/system")
+def get_system() -> dict:
+    """Read-only details for the admin page: status, storage, and what each
+    node of the graph uses (`app/admin.py`)."""
+    return {"status": admin.system_status(), "nodes": admin.NODES}
 
 
 @app.get("/api/cases/{email_id}")

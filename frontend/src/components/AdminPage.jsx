@@ -1,10 +1,11 @@
 // The admin page, opened with the "Admin" button in the header. Two columns:
 //
 //   +-------------------------------+-------------------------+
-//   | GraphDiagram, detailed: every | Settings: models,       |
-//   | node and edge of the graph,   | limits, thresholds and  |
-//   | coloured for the selected     | prompts; Save / Discard |
-//   | case                          |                         |
+//   | GraphDiagram, detailed: every | Status (read-only)      |
+//   | node and edge of the graph,   | The clicked node        |
+//   | coloured for the selected     | Settings: models,       |
+//   | case. Click a node to see     | limits, thresholds and  |
+//   | what it uses.                 | prompts; Save / Discard |
 //   +-------------------------------+-------------------------+
 //
 // The settings come from the API (backend/app/settings.py), each with its
@@ -12,6 +13,10 @@
 // are kept in `edits` ({name: new value}); nothing is stored until "Save".
 // The API checks every value; if one is wrong, nothing is stored and the
 // reason is shown.
+//
+// The status and what each node uses come from GET /api/system
+// (backend/app/admin.py) and cannot be changed here. When a node is clicked,
+// only the settings of that node are listed, in the order the node uses them.
 
 import { useEffect, useState } from "react";
 import { api } from "../api.js";
@@ -25,11 +30,14 @@ export default function AdminPage({ caseData, t }) {
   const [edits, setEdits] = useState({}); // unsaved changes: {name: value}
   const [error, setError] = useState("");
   const [saved, setSaved] = useState(false); // shows "Saved." after a save
+  const [system, setSystem] = useState(null); // { status, nodes } from the API
+  const [node, setNode] = useState(null); // the clicked node, or null: all settings
 
-  // Load the diagram and the settings once, when the page opens.
+  // Load the diagram, the settings and the status once, when the page opens.
   useEffect(() => {
     api.graph(true).then((data) => setDiagram(data.mermaid)).catch((e) => setError(e.message));
     api.settings().then(setSettings).catch((e) => setError(e.message));
+    api.system().then(setSystem).catch((e) => setError(e.message));
   }, []);
 
   function change(name, value) {
@@ -41,6 +49,7 @@ export default function AdminPage({ caseData, t }) {
     try {
       await api.saveSettings(edits);
       setSettings(await api.settings());
+      setSystem(await api.system()); // the models in the status may have changed
       setEdits({});
       setError("");
       setSaved(true);
@@ -52,11 +61,28 @@ export default function AdminPage({ caseData, t }) {
   // A field shows the unsaved change if there is one, otherwise the stored value.
   const shown = (setting) => (setting.name in edits ? edits[setting.name] : setting.value);
   const unsaved = Object.keys(edits).length > 0;
+  const nodeInfo = node && system?.nodes[node]; // undefined for start, end and tools
+
+  const field = (setting) => (
+    <SettingField
+      key={setting.name}
+      setting={setting}
+      value={shown(setting)}
+      onChange={(value) => change(setting.name, value)}
+      t={t}
+    />
+  );
 
   return (
     <div className="admin">
       <div className="admin-diagram">
-        <GraphDiagram source={diagram} caseData={caseData} title={t("diagramDetailed")} t={t} />
+        <GraphDiagram
+          source={diagram}
+          caseData={caseData}
+          title={t("diagramDetailed")}
+          onNodeClick={setNode}
+          t={t}
+        />
       </div>
 
       <section className="panel admin-settings">
@@ -75,24 +101,103 @@ export default function AdminPage({ caseData, t }) {
         {saved && !unsaved && <p className="muted">{t("settingsSaved")}</p>}
         <p className="muted">{t("settingsNote")}</p>
 
-        {GROUPS.map((group) => (
-          <div key={group}>
-            <h3>{t(`settingsGroup_${group}`)}</h3>
-            {settings
-              .filter((setting) => setting.group === group)
-              .map((setting) => (
-                <SettingField
-                  key={setting.name}
-                  setting={setting}
-                  value={shown(setting)}
-                  onChange={(value) => change(setting.name, value)}
-                  t={t}
-                />
-              ))}
+        {system && <SystemStatus status={system.status} t={t} />}
+
+        {!node && <p className="node-card muted">{t("nodeHint")}</p>}
+        {node && (
+          <div className="node-card">
+            <div className="setting-head">
+              <strong>
+                {t("nodeTitle")}: <code>{node}</code>
+              </strong>
+              <button className="link" onClick={() => setNode(null)}>
+                {t("showAllSettings")}
+              </button>
+            </div>
+            {nodeInfo ? (
+              <>
+                <div className="muted">{t(`nodeKind_${nodeInfo.kind}`)}</div>
+                {nodeInfo.documents && (
+                  <div>
+                    {t("nodeDocuments")} {nodeInfo.documents.join(", ")}
+                  </div>
+                )}
+                {nodeInfo.tools && (
+                  <div>
+                    {t("nodeTools")} {nodeInfo.tools.join(", ")}
+                  </div>
+                )}
+                {nodeInfo.settings.length === 0 && <div className="muted">{t("nodeNone")}</div>}
+              </>
+            ) : (
+              <div className="muted">{t("nodeUnknown")}</div>
+            )}
           </div>
-        ))}
+        )}
+
+        {nodeInfo
+          ? // Only the settings of the clicked node, in the order it uses them.
+            nodeInfo.settings
+              .map((name) => settings.find((setting) => setting.name === name))
+              .filter(Boolean)
+              .map(field)
+          : // No node clicked: every setting, by group.
+            !node &&
+            GROUPS.map((group) => (
+              <div key={group}>
+                <h3>{t(`settingsGroup_${group}`)}</h3>
+                {settings.filter((setting) => setting.group === group).map(field)}
+              </div>
+            ))}
       </section>
     </div>
+  );
+}
+
+// The read-only status: is the key set, which models, where the data is.
+// Folded by default, so the settings stay at the top.
+function SystemStatus({ status, t }) {
+  return (
+    <details className="node-card">
+      <summary>
+        <strong>{t("statusTitle")}</strong>
+        {!status.openrouter_key_set && <span className="flag flag-missing">{t("statusKey")}</span>}
+      </summary>
+      <table className="status-table">
+        <tbody>
+          <tr>
+            <td>{t("statusKey")}</td>
+            <td>{t(status.openrouter_key_set ? "statusKeySet" : "statusKeyMissing")}</td>
+          </tr>
+          <tr>
+            <td>{t("statusModels")}</td>
+            <td>
+              triage: <code>{status.models.triage}</code>
+              <br />
+              agent: <code>{status.models.agent}</code>
+            </td>
+          </tr>
+          <tr>
+            <td>{t("statusInbox")}</td>
+            <td>{status.emails_in_inbox}</td>
+          </tr>
+        </tbody>
+      </table>
+      <h4>{t("statusStorage")}</h4>
+      <table className="status-table">
+        <tbody>
+          {status.storage.map((row) => (
+            <tr key={row.path}>
+              <td>{row.label}</td>
+              <td>
+                <code>{row.path}</code>
+                <div className="muted">{row.exists ? row.amount : "—"}</div>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </details>
   );
 }
 

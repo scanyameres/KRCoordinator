@@ -108,5 +108,10 @@ Newspaper: an email to the local newspaper can be drafted, with a list of upcomi
   days per calendar lookup, length of the messages used for matching), the
   confidence threshold and every prompt. Changes are saved with "Save" and
   apply to the next step; each changed setting can be reset to its default.
+- The admin page also shows, read-only, a folded "Status" box (is the
+  OpenRouter key set, which models are in use, where the data is kept and how
+  much is in it). Clicking a step in the diagram shows what that step is (a
+  model call, an agent, plain code or a pause), which documents go into its
+  prompt, which tools it may call, and lists only its prompts and settings.
   A value outside its range, or an unknown placeholder in a prompt, is
   refused with an explanation.

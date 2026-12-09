@@ -849,6 +849,33 @@ input[type="number"] {
   gap: 8px;
 }
 
+/* The status and the clicked node: a light box above the settings. */
+.node-card {
+  margin-top: 12px;
+  padding: 8px 10px;
+  background: #f4f6f8;
+  border-radius: 6px;
+}
+
+.node-card summary {
+  cursor: pointer;
+}
+
+.status-table td {
+  padding: 3px 8px 3px 0;
+  vertical-align: top;
+}
+
+.status-table td:first-child {
+  white-space: nowrap;
+  color: #52606d;
+}
+
+/* On the admin page the nodes of the diagram can be clicked. */
+.diagram-clickable g.node {
+  cursor: pointer;
+}
+
 .setting input[type="number"] {
   width: 110px;
 }
