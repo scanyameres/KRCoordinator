@@ -1,0 +1,350 @@
+/* All styling of the interface. Class names match the `className` values in
+   the components. */
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+  font-size: 14px;
+  color: #1f2933;
+  background: #f3f4f6;
+}
+
+h1 {
+  margin: 0;
+  font-size: 18px;
+}
+
+h2 {
+  margin: 0 0 8px;
+  font-size: 14px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #52606d;
+}
+
+h3 {
+  margin: 0 0 6px;
+  font-size: 13px;
+  color: #52606d;
+}
+
+pre {
+  margin: 0;
+  font: inherit;
+  white-space: pre-wrap; /* keep the line breaks of an email, wrap long lines */
+}
+
+.muted {
+  color: #7b8794;
+}
+
+/* ---------- page layout ---------- */
+
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  height: 100vh;
+  padding: 10px;
+}
+
+.header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.columns {
+  flex: 1;
+  min-height: 0; /* lets the three columns scroll on their own */
+  display: grid;
+  grid-template-columns: 260px 1fr 380px;
+  gap: 10px;
+}
+
+.panel {
+  background: white;
+  border: 1px solid #e4e7eb;
+  border-radius: 8px;
+  padding: 12px;
+  overflow-y: auto;
+}
+
+.panel h2:not(:first-child) {
+  margin-top: 18px;
+}
+
+/* ---------- buttons and inputs ---------- */
+
+button {
+  font: inherit;
+  padding: 6px 12px;
+  border: 1px solid #cbd2d9;
+  border-radius: 6px;
+  background: white;
+  cursor: pointer;
+}
+
+button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+button.primary {
+  background: #1c7ed6;
+  border-color: #1c7ed6;
+  color: white;
+}
+
+button.link {
+  border: none;
+  padding: 0;
+  color: #1c7ed6;
+  text-decoration: underline;
+}
+
+textarea,
+input[type="text"] {
+  width: 100%;
+  font: inherit;
+  padding: 8px;
+  border: 1px solid #cbd2d9;
+  border-radius: 6px;
+}
+
+.row {
+  display: flex;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.chip {
+  padding: 2px 10px;
+  margin-left: 4px;
+}
+
+.chip-active {
+  background: #1f2933;
+  border-color: #1f2933;
+  color: white;
+}
+
+/* ---------- diagram ---------- */
+
+.diagram {
+  overflow: visible;
+}
+
+.diagram-head {
+  display: flex;
+  justify-content: space-between;
+}
+
+.diagram-box {
+  overflow-x: auto;
+  text-align: center;
+}
+
+.diagram-box svg {
+  max-height: 230px;
+}
+
+/* The running node pulses. Mermaid puts the class name on the node. */
+.diagram-box .running > * {
+  animation: pulse 1s ease-in-out infinite;
+}
+
+@keyframes pulse {
+  50% {
+    opacity: 0.45;
+  }
+}
+
+.dot {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin: 0 4px 0 12px;
+  border-radius: 50%;
+}
+
+.dot-running {
+  background: #ffd166;
+}
+
+.dot-done {
+  background: #b7e4c7;
+}
+
+.dot-waiting {
+  background: #a5d8ff;
+}
+
+/* ---------- email list ---------- */
+
+.email-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.email {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  width: 100%;
+  margin-bottom: 6px;
+  text-align: left;
+}
+
+.email-selected {
+  border-color: #1c7ed6;
+  background: #e7f5ff;
+}
+
+.email-subject {
+  font-weight: 600;
+}
+
+/* ---------- status labels ---------- */
+
+.status,
+.flag {
+  display: inline-block;
+  padding: 1px 8px;
+  border-radius: 10px;
+  font-size: 12px;
+  background: #e4e7eb;
+}
+
+.status-running {
+  background: #ffd166;
+}
+
+.status-waiting_for_review {
+  background: #a5d8ff;
+}
+
+.status-reply_approved,
+.check-ok,
+.flag-ready {
+  background: #b7e4c7;
+}
+
+.status-error,
+.check-problem,
+.flag-missing {
+  background: #ffc9c9;
+}
+
+.check-missing_info,
+.flag-uncertain {
+  background: #ffe8a1;
+}
+
+/* ---------- case panel ---------- */
+
+.case-head {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
+.case-head h2 {
+  margin: 0;
+  text-transform: none;
+  letter-spacing: 0;
+  font-size: 16px;
+  color: #1f2933;
+}
+
+.message {
+  padding: 10px;
+  margin-bottom: 10px;
+  border-radius: 8px;
+  background: #f5f7fa;
+}
+
+.message-kulturraum {
+  background: #e6fcf5;
+}
+
+.message-draft {
+  background: #fff9db;
+}
+
+.box {
+  padding: 12px;
+  margin-top: 10px;
+  border: 1px solid #a5d8ff;
+  border-radius: 8px;
+  background: #f8fbff;
+}
+
+.box p {
+  margin: 6px 0;
+}
+
+.banner {
+  padding: 10px;
+  margin: 10px 0;
+  border-radius: 8px;
+}
+
+.banner p {
+  margin: 6px 0;
+}
+
+.banner-error {
+  background: #ffe3e3;
+}
+
+.banner-working {
+  background: #fff3bf;
+}
+
+/* ---------- case info ---------- */
+
+.details {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.details th {
+  width: 40%;
+  padding: 4px 8px 4px 0;
+  text-align: left;
+  vertical-align: top;
+  font-weight: normal;
+  color: #52606d;
+}
+
+.details td {
+  padding: 4px 0;
+}
+
+.check {
+  margin-bottom: 10px;
+}
+
+.check-head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.check p {
+  margin: 4px 0 0;
+}
+
+.steps {
+  margin: 0;
+  padding-left: 20px;
+  color: #52606d;
+}

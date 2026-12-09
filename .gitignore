@@ -10,3 +10,12 @@ node_modules/
 *.sqlite
 *.db
 _reference/
+dist/
+
+# Real mailbox export: personal data, must never be pushed
+docs/KR_emails/
+*.mbox
+
+# Real Kulturraum documents: personal data and the key-box code.
+# The app uses the anonymised topic files in backend/sample_data/kulturraum/.
+docs/Kulturraum_originals/

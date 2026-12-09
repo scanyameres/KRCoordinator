@@ -1,0 +1,145 @@
+// The whole page. It keeps the data (emails, the selected case), asks the API
+// for fresh data about twice a second, and hands the data to the components
+// that draw the parts of the page:
+//
+//   +---------------------------------------------------------------+
+//   | header                                                        |
+//   | GraphDiagram: the assistant's steps, the running one lit up   |
+//   +------------+---------------------------+----------------------+
+//   | EmailList  | CasePanel                 | CaseInfo             |
+//   | (choose)   | (conversation, draft,     | (event details,      |
+//   |            |  buttons)                 |  checks, steps)      |
+//   +------------+---------------------------+----------------------+
+//
+// For readers coming from Streamlit: `useState` is like st.session_state.
+// When a value set with useState changes, React redraws what depends on it.
+
+import { useEffect, useState } from "react";
+import { api } from "./api.js";
+import { STRINGS } from "./strings.js";
+import EmailList from "./components/EmailList.jsx";
+import GraphDiagram from "./components/GraphDiagram.jsx";
+import CasePanel from "./components/CasePanel.jsx";
+import CaseInfo from "./components/CaseInfo.jsx";
+
+const REFRESH_MS = 600; // how often the page asks the API for fresh data
+
+export default function App() {
+  const [language, setLanguage] = useState("en");
+  const [emails, setEmails] = useState([]);
+  const [selectedId, setSelectedId] = useState(null);
+  const [caseData, setCaseData] = useState(null); // the selected case, from the API
+  const [diagram, setDiagram] = useState(""); // the graph as Mermaid text
+  const [apiReachable, setApiReachable] = useState(true);
+  const [actionError, setActionError] = useState("");
+  const [busy, setBusy] = useState(false); // true while a button's request is on its way
+
+  // t("key") returns a text in the chosen language.
+  const t = (key) => STRINGS[language][key] ?? key;
+
+  // Fetch the diagram once the API answers. It never changes afterwards.
+  useEffect(() => {
+    if (apiReachable && !diagram) {
+      api.graph().then((data) => setDiagram(data.mermaid)).catch(() => setApiReachable(false));
+    }
+  }, [apiReachable, diagram]);
+
+  // Now and every REFRESH_MS: fetch the email list and the selected case.
+  // This runs again from the start whenever another email is selected.
+  useEffect(() => {
+    let cancelled = false; // set when this effect is replaced; late answers are then ignored
+
+    async function refresh() {
+      try {
+        const list = await api.emails();
+        const current = selectedId ? await api.getCase(selectedId) : null;
+        if (cancelled) return;
+        setEmails(list);
+        setCaseData(current);
+        setApiReachable(true);
+      } catch {
+        if (!cancelled) setApiReachable(false);
+      }
+    }
+
+    refresh();
+    const timer = setInterval(refresh, REFRESH_MS);
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
+  }, [selectedId]);
+
+  function select(id) {
+    setSelectedId(id);
+    setCaseData(null); // do not show the previous case while the new one loads
+    setActionError("");
+  }
+
+  // Used by every button: send the request, show a refusal, refresh at once.
+  async function act(request) {
+    setBusy(true);
+    setActionError("");
+    try {
+      await request();
+      setCaseData(await api.getCase(selectedId));
+    } catch (error) {
+      setActionError(error.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const actions = {
+    start: () => act(() => api.start(selectedId)),
+    review: (answer) => act(() => api.review(selectedId, answer)),
+    reply: (text) => act(() => api.reply(selectedId, text)),
+    retry: () => act(() => api.retry(selectedId)),
+    reset: () => act(() => api.reset(selectedId)),
+  };
+
+  const selectedEmail = emails.find((email) => email.id === selectedId);
+
+  return (
+    <div className="page">
+      <header className="header">
+        <div>
+          <h1>{t("appTitle")}</h1>
+          <span className="muted">{t("demoNote")}</span>
+        </div>
+        <div className="language">
+          {["en", "de"].map((code) => (
+            <button
+              key={code}
+              className={code === language ? "chip chip-active" : "chip"}
+              onClick={() => setLanguage(code)}
+            >
+              {code.toUpperCase()}
+            </button>
+          ))}
+        </div>
+      </header>
+
+      {!apiReachable && (
+        <div className="banner banner-error">
+          {t("apiDown")} <code>uv run uvicorn app.api:app --reload</code>
+        </div>
+      )}
+
+      <GraphDiagram source={diagram} caseData={caseData} t={t} />
+
+      <main className="columns">
+        <EmailList emails={emails} selectedId={selectedId} onSelect={select} t={t} />
+        <CasePanel
+          email={selectedEmail}
+          caseData={caseData}
+          actions={actions}
+          busy={busy}
+          actionError={actionError}
+          t={t}
+        />
+        <CaseInfo caseData={caseData} t={t} />
+      </main>
+    </div>
+  );
+}

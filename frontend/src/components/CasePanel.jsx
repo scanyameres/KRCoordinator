@@ -1,0 +1,106 @@
+// Middle column: the conversation, and below it whatever the volunteer can
+// do next. What is shown depends on the status of the case:
+//
+//   new                 the email and a start button
+//   running             a note that the assistant is working
+//   waiting_for_review  the draft with approve / rewrite / reject (DraftReview)
+//   reply_approved,
+//   handled_manually    a box to type in the organiser's answer
+//   error               the error and a retry button
+
+import { useState } from "react";
+import DraftReview from "./DraftReview.jsx";
+
+export default function CasePanel({ email, caseData, actions, busy, actionError, t }) {
+  if (!email || !caseData) {
+    return (
+      <section className="panel">
+        <p className="muted">{t("selectEmail")}</p>
+      </section>
+    );
+  }
+
+  const status = caseData.status;
+  // Before the case starts, the conversation is just the email itself.
+  const messages =
+    caseData.messages.length > 0
+      ? caseData.messages
+      : [{ from: "organiser", text: `From: ${email.sender}\nSubject: ${email.subject}\n\n${email.body}` }];
+  // The short first reply matters until a full reply has been approved.
+  const showAcknowledgement = caseData.acknowledgement && caseData.messages.length === 1;
+
+  return (
+    <section className="panel">
+      <div className="case-head">
+        <h2>{email.subject}</h2>
+        <span className={`status status-${status}`}>{t(`status_${status}`)}</span>
+        {status !== "new" && status !== "running" && (
+          <button className="link" disabled={busy} onClick={actions.reset}>
+            {t("startOver")}
+          </button>
+        )}
+      </div>
+
+      {messages.map((message, index) => (
+        <article key={index} className={`message message-${message.from}`}>
+          <h3>{t(message.from)}</h3>
+          <pre>{message.text}</pre>
+        </article>
+      ))}
+
+      {showAcknowledgement && (
+        <article className="message message-draft">
+          <h3>{t("acknowledgement")}</h3>
+          <pre>{caseData.acknowledgement}</pre>
+        </article>
+      )}
+
+      {actionError && <div className="banner banner-error">{actionError}</div>}
+
+      {status === "new" && (
+        <button className="primary" disabled={busy} onClick={actions.start}>
+          {t("start")}
+        </button>
+      )}
+
+      {status === "running" && <div className="banner banner-working">{t("working")}</div>}
+
+      {/* A failed run. The status is "error" when earlier steps were saved, and
+          "new" when the failure came before anything was saved. */}
+      {caseData.error && status !== "running" && (
+        <div className="banner banner-error">
+          <strong>{t("errorTitle")}</strong>
+          <p>{caseData.error}</p>
+          {status === "error" && (
+            <button disabled={busy} onClick={actions.retry}>
+              {t("retry")}
+            </button>
+          )}
+        </div>
+      )}
+
+      {status === "waiting_for_review" && (
+        <DraftReview caseData={caseData} onAnswer={actions.review} busy={busy} t={t} />
+      )}
+
+      {(status === "reply_approved" || status === "handled_manually") && (
+        <ReplyBox onSend={actions.reply} busy={busy} t={t} />
+      )}
+    </section>
+  );
+}
+
+// The organiser's answer, typed in by hand until a mailbox is connected.
+function ReplyBox({ onSend, busy, t }) {
+  const [text, setText] = useState("");
+  return (
+    <div className="box">
+      <h3>{t("replyTitle")}</h3>
+      <p className="muted">{t("replyHint")}</p>
+      <textarea rows={5} value={text} onChange={(event) => setText(event.target.value)} />
+      <button className="primary" disabled={busy || !text.trim()} onClick={() => onSend(text)}>
+        {t("replyButton")}
+      </button>
+    </div>
+  );
+}
