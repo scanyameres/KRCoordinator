@@ -10,14 +10,16 @@ Legend: ✅ done · 🟡 partly done · ⬜ not started
    - Missing: a short user-facing version in the final documentation.
 2. 🟡 **Core Functionality**
    - Done: email triage (`backend/app/triage.py`, `classify_email`), run from the terminal (`backend/app/run_triage.py`, `main`).
-   - Missing: the event-planning flow (acknowledge, assess suitability, answer questions, draft a reply, human review), user interactions.
+   - Done: the event-planning graph (`backend/app/planning/graph.py`, `build_graph`): first short reply, three parallel checks, decision, draft, human review with approve / edit / revise / reject (`backend/app/planning/nodes.py`), follow-up emails on the same case, used from the terminal (`backend/app/run_case.py`, `main`). Invented data only.
+   - Missing: triage in front of the graph, search over past emails, modifications and cancellations, flyer and calendar entries, the communications flow (newsletter, newspaper).
 3. ⬜ **User Interface**
    - Missing: everything. Planned as a three-pane Next.js app.
 4. 🟡 **Technical Implementation**
-   - Done: readable errors for a missing key (`triage.py`, `build_triage_model`) and an unreachable database (`db.py`, `connect`); one failing email does not stop the others (`run_triage.py`, `main`).
-   - Missing: the agent itself, error handling around tools, real-world email input.
+   - Done: readable errors for a missing key (`triage.py`, `build_triage_model`; `llm.py`, `get_model`) and an unreachable database (`db.py`, `connect`); one failing email does not stop the others (`run_triage.py`, `main`).
+   - Done: LangGraph state with reducers (`planning/state.py`, `CaseState`), conditional edge and `Command` routing, model nodes retried up to three times (`planning/graph.py`, `build_graph`), tool errors returned to the model as text (`planning/knowledge.py`, `get_calendar`), a failed run keeps the saved case (`run_case.py`, `run`).
+   - Missing: real-world email input, API server.
 5. 🟡 **Documentation**
-   - Done: how to run block 1 (`README.md`); components and decisions (`docs/Architecture.md`).
+   - Done: how to run blocks 1 and 2 (`README.md`); components and decisions (`docs/Architecture.md`).
    - Missing: usage guide and example use cases for the finished app.
 
 ## Optional tasks
@@ -40,10 +42,12 @@ Legend: ✅ done · 🟡 partly done · ⬜ not started
 
 1. ⬜ **Token usage and costs**
    - Missing: everything. Planned as middleware together with the spending limit.
-2. ⬜ **Long-term or short-term memory**
-   - Missing: everything. Planned: agent state saved per case in Postgres.
+2. 🟡 **Long-term or short-term memory**
+   - Done: short-term memory per case: the state is saved after every step with the SQLite checkpointer under the case's `thread_id` and survives a restart (`planning/graph.py`, `build_graph`).
+   - Missing: long-term memory across cases (for example what is known about an organiser); Postgres instead of SQLite.
 3. ⬜ **One more function tool calling an external API**
-   - Missing: everything. Candidates: calendar, WordPress.
+   - Groundwork: `get_calendar` tool over the invented calendar file (`planning/knowledge.py`), used by the agent in `check_calendar`.
+   - Missing: a tool that calls a real external service. Candidates: calendar, WordPress.
 4. ⬜ **User authentication and personalisation**
    - Missing: everything. Planned roles: drafter, sender, admin.
 5. ⬜ **Feedback loop with response ratings**
@@ -55,7 +59,8 @@ Legend: ✅ done · 🟡 partly done · ⬜ not started
    - Missing: selection per user or per step.
 8. 🟡 **Security guard; developer settings separate from user experience**
    - Done: email text is passed as untrusted content in `<email>` tags (`backend/app/triage.py`, `SYSTEM_PROMPT` and `classify_email`); model and keys live in `.env`, away from users.
-   - Missing: a guard in the agent flow (permission middleware, approval before sending).
+   - Done: the same guard in every prompt of the graph (`planning/nodes.py`, `GUARD`); no reply joins the conversation without a volunteer's approval (`planning/nodes.py`, `human_review`).
+   - Missing: permission middleware (who may approve).
 
 ### Hard
 

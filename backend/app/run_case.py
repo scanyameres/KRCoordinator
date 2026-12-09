@@ -1,0 +1,189 @@
+"""Work on event proposals from the terminal (local demo, fake data).
+
+Run from the `backend` folder:
+
+    uv run python -m app.run_case            # choose an email and work on it
+    uv run python -m app.run_case --graph    # print the graph as a Mermaid diagram
+
+The emails come from `sample_data/fake_emails.json`; nothing is sent anywhere.
+Each email starts a case. The state of every case is saved in
+`backend/data/cases.sqlite`, so you can stop the program and continue later.
+"""
+
+import json
+import sys
+
+from langchain_core.messages import HumanMessage
+from langgraph.types import Command
+
+from app.config import SAMPLE_DIR
+from app.planning.graph import build_graph
+
+LINE = "-" * 72
+
+
+# ---------------------------------------------------------------------------
+# Helpers
+# ---------------------------------------------------------------------------
+def load_emails() -> list[dict]:
+    """Return the fake incoming emails."""
+    return json.loads((SAMPLE_DIR / "fake_emails.json").read_text(encoding="utf-8"))
+
+
+def config_for(email: dict) -> dict:
+    """One case = one thread. The first email's id is used as the thread_id."""
+    return {"configurable": {"thread_id": email["message_id"]}}
+
+
+def case_status(graph, config: dict) -> str:
+    """Describe where a case stands, read from its saved state."""
+    snapshot = graph.get_state(config)
+    if not snapshot.values:
+        return "new"
+    if snapshot.interrupts:
+        return "waiting for review"
+    if snapshot.next:
+        return "stopped by an error"
+    return snapshot.values.get("status") or "unknown"
+
+
+def read_text(prompt: str) -> str:
+    """Read several lines from the keyboard. A line with only "." ends the text."""
+    print(f'{prompt} (finish with a line that contains only "."):')
+    lines = []
+    while (line := input()) != ".":
+        lines.append(line)
+    return "\n".join(lines).strip()
+
+
+def run(graph, graph_input, config: dict) -> None:
+    """Run the graph until it pauses or ends. A failure does not lose the case."""
+    print("\nWorking...")
+    try:
+        graph.invoke(graph_input, config)
+    except Exception as error:
+        print(f"The run stopped with an error: {error}")
+        print("Everything up to that point is saved. Choose the case again to continue.")
+
+
+def show_case(graph, config: dict) -> None:
+    """Print the conversation, the check results and the draft of a case."""
+    state = graph.get_state(config).values
+
+    print(f"\n{LINE}\nCONVERSATION")
+    for message in state["messages"]:
+        sender = "Organiser" if message.type == "human" else "Kulturraum (approved reply)"
+        print(f"\n[{sender}]\n{message.content}")
+
+    # The short first reply is only relevant until a full reply has been approved.
+    if state.get("acknowledgement") and len(state["messages"]) == 1:
+        print(f"\n{LINE}\nFIRST SHORT REPLY (draft)\n{state['acknowledgement']}")
+
+    if state.get("draft"):
+        print(f"\n{LINE}\nCHECKS")
+        for name in ("values_check", "calendar_check", "infrastructure_check"):
+            check = state[name]
+            print(f"- {name}: {check['status']} (confidence {check['confidence']:.2f})")
+            print(f"    {check['notes']}")
+
+        flag = "UNCERTAIN, please read carefully" if state["uncertain"] else "ready"
+        print(f"\nDECISION: {state['decision']}   DRAFT IS: {flag}")
+        print(f"\n{LINE}\nDRAFT REPLY\n{state['draft']}")
+
+    print(f"\n{LINE}\nSTEPS SO FAR")
+    for step in state["steps"]:
+        print(f"  {step}")
+    print(LINE)
+
+
+# ---------------------------------------------------------------------------
+# The three things a volunteer can do with a case
+# ---------------------------------------------------------------------------
+def start_case(graph, email: dict, config: dict) -> None:
+    """Feed the first email of a case into the graph."""
+    text = f"From: {email['sender']}\nSubject: {email['subject']}\n\n{email['body']}"
+    run(graph, {"messages": [HumanMessage(text)]}, config)
+
+
+def review(graph, config: dict) -> None:
+    """Show the draft and pass the volunteer's answer back into the graph."""
+    while case_status(graph, config) == "waiting for review":
+        show_case(graph, config)
+        choice = input(
+            "[a]pprove  [e]dit yourself  [r]evise with feedback  re[j]ect  [l]ater > "
+        ).strip().lower()
+
+        if choice == "a":
+            answer = {"action": "approve"}
+        elif choice == "e":
+            answer = {"action": "edit", "text": read_text("Your text")}
+        elif choice == "r":
+            answer = {"action": "revise", "text": read_text("What should change")}
+        elif choice == "j":
+            answer = {"action": "reject"}
+        elif choice == "l":
+            print("Left waiting for review.")
+            return
+        else:
+            continue
+
+        # Continue the paused graph: interrupt() in human_review returns `answer`.
+        run(graph, Command(resume=answer), config)
+
+    print(f"\nCase status: {case_status(graph, config)}")
+
+
+def add_reply(graph, config: dict) -> None:
+    """Add the organiser's answer to a case and let the graph work on it."""
+    show_case(graph, config)
+    text = read_text("Type the organiser's answer, or nothing to go back")
+    if text:
+        # Same thread_id: the graph starts again with the whole conversation.
+        run(graph, {"messages": [HumanMessage(text)]}, config)
+        review(graph, config)
+
+
+# ---------------------------------------------------------------------------
+# Menu
+# ---------------------------------------------------------------------------
+def main() -> None:
+    graph = build_graph()
+
+    if "--graph" in sys.argv:
+        print(graph.get_graph().draw_mermaid())
+        return
+
+    emails = load_emails()
+    while True:
+        print("\nEmails:")
+        for number, email in enumerate(emails, start=1):
+            status = case_status(graph, config_for(email))
+            print(f"  {number}. [{status:<18}] {email['subject']}  ({email['sender']})")
+
+        choice = input("\nNumber of the email to work on, or q to quit > ").strip().lower()
+        if choice == "q":
+            break
+        if not choice.isdigit() or not 1 <= int(choice) <= len(emails):
+            continue
+
+        email = emails[int(choice) - 1]
+        config = config_for(email)
+        status = case_status(graph, config)
+
+        if status == "new":
+            start_case(graph, email, config)
+            review(graph, config)
+        elif status == "waiting for review":
+            review(graph, config)
+        elif status == "stopped by an error":
+            run(graph, None, config)  # None = continue from the last saved step
+            review(graph, config)
+        else:
+            add_reply(graph, config)
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (EOFError, KeyboardInterrupt):
+        print("\nBye.")

@@ -1,0 +1,37 @@
+"""Central configuration.
+
+All settings come from the `.env` file in the repository root (see
+`.env.example`). Other modules import the constants below instead of reading
+environment variables themselves.
+"""
+
+import os
+from pathlib import Path
+
+from dotenv import load_dotenv
+
+# backend/app/config.py -> parents[2] is the repository root
+REPO_ROOT = Path(__file__).resolve().parents[2]
+load_dotenv(REPO_ROOT / ".env")
+
+# Postgres started by docker-compose.yml
+DATABASE_URL = os.getenv(
+    "DATABASE_URL", "postgresql://krc:krc_local_dev@localhost:5432/krc"
+)
+
+# OpenRouter exposes an OpenAI-compatible API, so only the URL and key differ.
+OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1"
+OPENROUTER_API_KEY = os.getenv("OPENROUTER_API_KEY", "")
+
+# Model that labels incoming emails
+TRIAGE_MODEL = os.getenv("TRIAGE_MODEL", "openai/gpt-6-luna")
+
+# Model used by the event-planning graph (checks and drafts)
+AGENT_MODEL = os.getenv("AGENT_MODEL", "openai/gpt-6-luna")
+
+# Fake input data for the local demo: emails, calendar, room information
+SAMPLE_DIR = REPO_ROOT / "backend" / "sample_data"
+
+# Local file where the graph saves the state of every case (SQLite, no Docker
+# needed). Ignored by git. Delete the file to start all cases from scratch.
+CASES_DB = REPO_ROOT / "backend" / "data" / "cases.sqlite"

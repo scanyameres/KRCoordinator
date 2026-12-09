@@ -1,0 +1,37 @@
+[
+  {
+    "message_id": "<fake-001@example.org>",
+    "sender": "Maren Oltmann <maren.oltmann@example.org>",
+    "subject": "Anfrage: Lesung mit Gespräch im Kulturraum",
+    "received_at": "2026-11-23T09:14:00+01:00",
+    "body": "Liebes Kulturraum-Team,\n\nich bin Autorin aus Wasserburg und habe im Herbst einen Band mit Kurzgeschichten über das Leben am See veröffentlicht. Gerne würde ich bei euch eine Lesung mit anschließendem Gespräch anbieten, offen für alle und ohne Eintritt.\n\nMir würde ein Abend unter der Woche im Januar gut passen, etwa von 19 bis 21 Uhr. Ich rechne mit 20 bis 30 Gästen. Gibt es bei euch ein Mikrofon und Stühle für so viele Personen?\n\nHerzliche Grüße\nMaren Oltmann"
+  },
+  {
+    "message_id": "<fake-002@example.org>",
+    "sender": "Tobias Reiner <t.reiner@example.org>",
+    "subject": "Repair café proposal",
+    "received_at": "2026-11-24T17:40:00+01:00",
+    "body": "Hello,\n\nA few friends and I repair bikes, lamps and small electronics as a hobby. We would like to run a repair café at the Kulturraum once a month, on a Saturday afternoon. People bring broken things and we fix them together. It is free and everybody is welcome.\n\nWe would need three or four tables and access to power sockets. Could you tell us which Saturdays are still free in January and February, and whether we need to bring our own extension cables?\n\nThanks a lot,\nTobias"
+  },
+  {
+    "message_id": "<fake-003@example.org>",
+    "sender": "Helga Brandl <helga.brandl@example.org>",
+    "subject": "Spendenquittung",
+    "received_at": "2026-11-25T11:02:00+01:00",
+    "body": "Guten Tag,\n\nich habe Anfang November 50 Euro an den Kulturraum überwiesen und bräuchte für meine Steuererklärung eine Spendenquittung. An wen kann ich mich dafür wenden?\n\nVielen Dank und freundliche Grüße\nHelga Brandl"
+  },
+  {
+    "message_id": "<fake-004@example.org>",
+    "sender": "Priya Nair <priya.nair@example.org>",
+    "subject": "Can I help out?",
+    "received_at": "2026-11-27T20:15:00+01:00",
+    "body": "Hi there,\n\nI moved to Lindau in September and came to the film night last week, which I really enjoyed. I would love to get involved as a volunteer. I have some experience with social media and could also help at the bar during events.\n\nIs there a regular meeting I could join to get to know the team?\n\nBest,\nPriya"
+  },
+  {
+    "message_id": "<fake-005@example.org>",
+    "sender": "Jonas Feldkirch <jonas.feldkirch@example.org>",
+    "subject": "Raum für Geburtstagsfeier am 14. Februar?",
+    "received_at": "2026-11-29T08:47:00+01:00",
+    "body": "Hallo zusammen,\n\nich werde im Februar 40 und suche einen Raum für die Feier mit ungefähr 35 geladenen Gästen aus Familie und Freundeskreis. Wäre der Kulturraum am Samstag, 14. Februar, abends frei? Was würde das kosten, und dürfen wir eigene Getränke und eine Musikanlage mitbringen?\n\nViele Grüße\nJonas Feldkirch"
+  }
+]

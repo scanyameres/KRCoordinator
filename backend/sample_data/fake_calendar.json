@@ -1,0 +1,11 @@
+[
+  {"date": "2027-01-09", "start": "14:00", "end": "18:00", "title": "Flohmarkt für Kinderkleidung"},
+  {"date": "2027-01-13", "start": "19:00", "end": "21:30", "title": "Filmabend"},
+  {"date": "2027-01-16", "start": "19:00", "end": "22:00", "title": "Konzert: Seewind Trio"},
+  {"date": "2027-01-21", "start": "18:30", "end": "20:30", "title": "Sprachcafé"},
+  {"date": "2027-01-30", "start": "10:00", "end": "13:00", "title": "Workshop: Brot backen"},
+  {"date": "2027-02-06", "start": "15:00", "end": "18:00", "title": "Spielenachmittag"},
+  {"date": "2027-02-10", "start": "19:00", "end": "21:30", "title": "Filmabend"},
+  {"date": "2027-02-13", "start": "19:00", "end": "22:00", "title": "Konzert: Offene Bühne"},
+  {"date": "2027-02-20", "start": "14:00", "end": "17:00", "title": "Nähcafé"}
+]

@@ -1,0 +1,27 @@
+# Local services for KRCoordinator. For now this is only the database.
+#
+#   Start:  docker compose up -d
+#   Stop:   docker compose down          (the data is kept)
+#   Reset:  docker compose down -v       (deletes all data)
+#
+# A "service" is one container: a packaged program with everything it needs.
+services:
+  db:
+    # Postgres 17 with the pgvector extension already installed.
+    # pgvector is not used yet; it is needed for the email RAG later.
+    image: pgvector/pgvector:pg17
+    container_name: krc-db
+    environment:
+      # Local development credentials only. They must change before hosting.
+      POSTGRES_USER: krc
+      POSTGRES_PASSWORD: krc_local_dev
+      POSTGRES_DB: krc
+    ports:
+      # Reachable from this computer only (127.0.0.1), on the standard port.
+      - "127.0.0.1:5432:5432"
+    volumes:
+      # Named volume: the database files survive container restarts.
+      - krc_pgdata:/var/lib/postgresql/data
+
+volumes:
+  krc_pgdata:
