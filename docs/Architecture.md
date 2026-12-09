@@ -181,7 +181,7 @@ the checks and the steps (right, whole height).
 
 | Part | File | What it does |
 |---|---|---|
-| API | `backend/app/api.py` | One function per web address: list emails, read a case, start, review, review of facts (`/knowledge`), related case and attach, temporary facts and calendar events (read, and replace with an edited list), reply, retry, reset, graph diagram. Addresses use the email id; an attached email leads to its case |
+| API | `backend/app/api.py` | One function per web address: list emails, read a case, start, review, review of facts (`/knowledge`), related case and attach, temporary facts and calendar events (read, and replace with an edited list), reply, retry, reset (one case, or all cases at once with `DELETE /api/cases`), graph diagram. Addresses use the email id; an attached email leads to its case |
 | Diagram | `backend/app/planning/graph.py`, `graph_diagram` | The graph as Mermaid text, taken from LangGraph, plus the three tools |
 | Page | `frontend/src/App.jsx` | Keeps the data, refreshes it, lays out the page |
 | API calls | `frontend/src/api.js` | Every call to the API in one place |

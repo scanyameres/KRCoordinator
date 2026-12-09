@@ -105,6 +105,23 @@ export default function App() {
     reset: () => act(() => api.reset(selectedId)),
   };
 
+  // "Start over" next to "Emails": forget every case after the volunteer
+  // confirmed it. Not part of `act`, because no email needs to be selected.
+  async function resetAll() {
+    if (!window.confirm(t("startOverAllConfirm"))) return;
+    setBusy(true);
+    setActionError("");
+    try {
+      await api.resetAll();
+      setEmails(await api.emails());
+      if (selectedId) setCaseData(await api.getCase(selectedId));
+    } catch (error) {
+      setActionError(error.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
   // Store the edited list of temporary facts, then show what was stored.
   // A refusal is thrown on, and shown by TemporaryInfo.
   async function saveTemporary(list) {
@@ -142,7 +159,14 @@ export default function App() {
 
       <main className="columns">
         <div className="left">
-          <EmailList emails={emails} selectedId={selectedId} onSelect={select} t={t} />
+          <EmailList
+            emails={emails}
+            selectedId={selectedId}
+            onSelect={select}
+            onResetAll={resetAll}
+            busy={busy}
+            t={t}
+          />
           <TemporaryInfo entries={temporary} onSave={saveTemporary} t={t} />
         </div>
         <div className="centre">

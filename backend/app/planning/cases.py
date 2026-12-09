@@ -336,3 +336,17 @@ def reset(case_id: str) -> None:
         _progress.pop(case_id, None)
     # Emails added to this case become independent emails again.
     _save_links({e: c for e, c in _load_links().items() if c != case_id})
+
+
+def reset_all() -> None:
+    """Forget every case, so all emails can be started from scratch.
+
+    Refused while the assistant is working on any case: a running case
+    cannot be forgotten halfway through.
+    """
+    case_ids = {case_for_email(email["id"]) for email in load_emails()}
+    if any(case_status(case_id) == "running" for case_id in case_ids):
+        raise CaseError("The assistant is still working on a case. Try again when it has finished.")
+    for case_id in case_ids:
+        if case_status(case_id) != "new":
+            reset(case_id)

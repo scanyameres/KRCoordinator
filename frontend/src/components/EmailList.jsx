@@ -1,9 +1,15 @@
 // Left column: the incoming emails, each with the status of its case.
+// "Start over" next to the title forgets every case (see `resetAll` in App.jsx).
 
-export default function EmailList({ emails, selectedId, onSelect, t }) {
+export default function EmailList({ emails, selectedId, onSelect, onResetAll, busy, t }) {
   return (
     <section className="panel">
-      <h2>{t("emails")}</h2>
+      <div className="panel-head">
+        <h2>{t("emails")}</h2>
+        <button className="link" disabled={busy} onClick={onResetAll}>
+          {t("startOverAll")}
+        </button>
+      </div>
       <ul className="email-list">
         {emails.map((email) => (
           <li key={email.id}>

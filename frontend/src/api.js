@@ -42,4 +42,5 @@ export const api = {
   saveCalendar: (events) => post("/calendar", events, "PUT"),
   retry: (id) => post(`/cases/${id}/retry`),
   reset: (id) => request(`/cases/${id}`, { method: "DELETE" }),
+  resetAll: () => request("/cases", { method: "DELETE" }), // every case at once
 };

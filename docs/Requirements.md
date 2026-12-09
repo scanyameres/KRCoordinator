@@ -91,3 +91,5 @@ Newspaper: an email to the local newspaper can be drafted, with a list of upcomi
 - The results of the checks are shown in short form; "Expand" shows the
   whole text.
 - In the change request field of a draft, the Enter key asks for the rewrite.
+- "Start over" next to the "Emails" title forgets the work on all emails at
+  once (after a confirmation), as "Start over" does for a single case.

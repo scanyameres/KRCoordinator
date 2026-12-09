@@ -216,3 +216,9 @@ def reset_case(email_id: str) -> dict:
     """Forget the case, so its emails can be started from scratch."""
     case_id = find_case(email_id)
     return perform(cases.reset, case_id)
+
+
+@app.delete("/api/cases")
+def reset_all_cases() -> dict:
+    """Forget every case, so all emails can be started from scratch."""
+    return perform(cases.reset_all)
