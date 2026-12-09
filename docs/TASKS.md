@@ -11,15 +11,18 @@ Legend: ✅ done · 🟡 partly done · ⬜ not started
 2. 🟡 **Core Functionality**
    - Done: email triage (`backend/app/triage.py`, `classify_email`), run from the terminal (`backend/app/run_triage.py`, `main`).
    - Done: the event-planning graph (`backend/app/planning/graph.py`, `build_graph`): first short reply, three parallel checks, decision, draft, human review with approve / edit / revise / reject (`backend/app/planning/nodes.py`), follow-up emails on the same case, used from the terminal (`backend/app/run_case.py`, `main`). Invented data only.
-   - Missing: triage in front of the graph, search over past emails, modifications and cancellations, flyer and calendar entries, the communications flow (newsletter, newspaper).
-3. ⬜ **User Interface**
-   - Missing: everything. Planned as a three-pane Next.js app.
+   - Done: event details collected into a fixed form, and missing mandatory details worked out by code (`planning/nodes.py`, `extract_event_details`; `planning/state.py`, `missing_details`).
+   - Missing: automatic triage in front of the graph (postponed on purpose: a volunteer starts each email by hand), search over past emails, modifications and cancellations, flyer and calendar entries, the communications flow (newsletter, newspaper).
+3. 🟡 **User Interface**
+   - Done: web interface (`frontend/src/App.jsx`) on top of the API (`backend/app/api.py`): email list with case status (`EmailList.jsx`), conversation and draft review (`CasePanel.jsx`, `DraftReview.jsx`), event details with missing mandatory ones marked, checks and steps (`CaseInfo.jsx`), live diagram of the graph (`GraphDiagram.jsx`), English and German (`strings.js`).
+   - Missing: filters, calendar preview, communications flow, sign-in.
 4. 🟡 **Technical Implementation**
    - Done: readable errors for a missing key (`triage.py`, `build_triage_model`; `llm.py`, `get_model`) and an unreachable database (`db.py`, `connect`); one failing email does not stop the others (`run_triage.py`, `main`).
    - Done: LangGraph state with reducers (`planning/state.py`, `CaseState`), conditional edge and `Command` routing, model nodes retried up to three times (`planning/graph.py`, `build_graph`), tool errors returned to the model as text (`planning/knowledge.py`, `get_calendar`), a failed run keeps the saved case (`run_case.py`, `run`).
-   - Missing: real-world email input, API server.
+   - Done: API server (`backend/app/api.py`); actions that do not fit the case status are refused with a clear message (`planning/cases.py`, `_require`); the graph runs in the background and reports its progress (`planning/cases.py`, `launch`).
+   - Missing: real-world email input.
 5. 🟡 **Documentation**
-   - Done: how to run blocks 1 and 2 (`README.md`); components and decisions (`docs/Architecture.md`).
+   - Done: how to run all three blocks (`README.md`); components and decisions (`docs/Architecture.md`).
    - Missing: usage guide and example use cases for the finished app.
 
 ## Optional tasks
@@ -65,12 +68,14 @@ Legend: ✅ done · 🟡 partly done · ⬜ not started
 ### Hard
 
 1. ⬜ **Agentic RAG**
-   - Missing: everything. Planned: retrieval over past emails and reference documents.
+   - Groundwork: the Kulturraum's reference documents compiled into one Markdown file per topic (`backend/knowledge/`); each check loads its fixed set of files as context (`planning/knowledge.py`, `load_info`; `planning/nodes.py`, `VALUES_DOCS` etc.). No retrieval yet.
+   - Missing: retrieval over past emails and these documents.
 2. ⬜ **LLM observability** (LangSmith, Langfuse, ...)
    - Missing: everything.
 3. ⬜ **Evaluation report** (Ragas or DeepEval)
    - Missing: everything.
 4. ⬜ **Agent that learns from user feedback**
-   - Missing: everything.
+   - Groundwork: `backend/knowledge/learned_information.md` collects facts learned from staff and approved replies, one dated entry per fact with its source; the checks read it (`planning/nodes.py`, `VALUES_DOCS`, `INFRASTRUCTURE_DOCS`). Entries are added by hand for now.
+   - Missing: the app proposing new entries from approved replies or volunteer feedback, with a person confirming them.
 5. ⬜ **Integration with external data sources**
    - Missing: everything. Planned: Hetzner mail, calendar, Drive.

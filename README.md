@@ -3,21 +3,25 @@
 Coordination assistant for the Kulturraum, a volunteer-run cultural space in Lindau.
 It helps volunteers handle event proposals that arrive by email.
 
+- What it should do: [docs/Requirements.md](docs/Requirements.md)
 - What the project is and how it is built: [docs/Architecture.md](docs/Architecture.md)
 - Status of the course tasks: [docs/TASKS.md](docs/TASKS.md)
 
 ## Current state
 
 - **Block 1, triage:** one LLM call labels each stored email as `event_planning` or `other`. Needs Docker.
-- **Block 2, event planning:** a LangGraph graph works on one proposal: it checks
-  the rules, the calendar and the room, drafts a reply and waits for a volunteer
-  to approve it. Runs in the terminal without Docker.
+- **Block 2, event planning:** a LangGraph graph works on one proposal: it collects
+  the event details, checks the rules, the calendar and the room, drafts a reply
+  and waits for a volunteer to approve it.
+- **Block 3, web interface:** select an email, start the assistant, watch the
+  graph work, and review the draft in the browser.
 
-All data is invented and nothing is sent anywhere. There is no web interface yet.
+Emails and calendar are invented, contact details in the Kulturraum documents
+are placeholders, and nothing is sent anywhere. Blocks 2 and 3 run without Docker.
 
 ## Setup
 
-You need [uv](https://docs.astral.sh/uv/) and an OpenRouter key.
+You need [uv](https://docs.astral.sh/uv/), [Node.js](https://nodejs.org/) and an OpenRouter key.
 
 1. Copy `.env.example` to `.env` and put your OpenRouter key in it. (A Windows
    environment variable named `OPENROUTER_API_KEY` works too.)
@@ -28,9 +32,51 @@ You need [uv](https://docs.astral.sh/uv/) and an OpenRouter key.
    uv sync
    ```
 
-All commands below are run from the `backend` folder.
+3. Install the packages of the interface:
 
-## Block 2: work on an event proposal
+   ```
+   cd frontend
+   npm install
+   ```
+
+## Block 3: the web interface
+
+The quick way on Windows: double-click `start.bat` in the repository folder.
+It opens two windows (the API and the interface) and then the page in the
+browser. Close the two windows to stop.
+
+By hand, two programs run at the same time, each in its own terminal.
+
+Terminal 1, the API (Python), in the `backend` folder:
+
+```
+uv run uvicorn app.api:app --reload
+```
+
+Terminal 2, the interface (Node.js), in the `frontend` folder:
+
+```
+npm run dev
+```
+
+Then open <http://localhost:5173>.
+
+1. Select an email on the left and press "Let the assistant work on it".
+2. Watch the diagram at the top: the running step is yellow, finished steps
+   are green, and the review step turns blue when it waits for you.
+3. On the right, the event details fill in. Mandatory details the organiser
+   has not given are marked "missing".
+4. Review the draft in the middle: approve it (changed or unchanged), ask for
+   a rewrite, or reject it.
+5. After approving, type the organiser's answer into the box to continue the case.
+
+"Start over" next to the subject forgets the case. EN / DE at the top right
+switches the language of the interface. <http://localhost:8000/docs> lists
+everything the API offers.
+
+## Block 2 in the terminal: work on an event proposal
+
+The same graph without the browser. Run from the `backend` folder:
 
 ```
 uv run python -m app.run_case
@@ -65,11 +111,13 @@ uv run python -m app.run_case --graph
 ```
 
 Cases are saved in `backend/data/cases.sqlite`. Delete that file to start over.
-The invented rules, room details and calendar are in `backend/sample_data/`.
+The Kulturraum's documents (rules, values, room, equipment), one file per topic,
+are in `backend/knowledge/`; the invented emails and calendar are
+in `backend/sample_data/`.
 
 ## Block 1: label the emails
 
-This block also needs [Docker Desktop](https://www.docker.com/products/docker-desktop/) (running).
+Run from the `backend` folder. This block also needs [Docker Desktop](https://www.docker.com/products/docker-desktop/) (running).
 
 1. Start the database, from the repository root:
 

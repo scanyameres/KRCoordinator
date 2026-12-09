@@ -13,21 +13,27 @@ produces drafts; a human reviews everything before it is sent or published.
 ## Repository layout
 
 ```
-backend/            the application (Python, its own uv project and .venv)
-  app/              the code; run with `uv run python -m app.<module>` from backend/
+backend/            everything Python: one uv project, one .venv
+  app/              the application; run with `uv run python -m app.<module>` from backend/
     planning/       the event-planning graph (block 2)
-  sample_data/      invented emails, calendar and room information
+    api.py          the API the web interface talks to (block 3)
+  demos/            course exercises; not part of the application
+  knowledge/        what the assistant knows about the Kulturraum: one Markdown
+                    file per topic, compiled from the real documents
+  sample_data/      invented emails and calendar
   data/             local case database, created at run time, ignored by git
-frontend/           the web interface (Node.js), not built yet
-docs/               task description, architecture, task status
-src/.../demos/      course exercises and experiments; not part of the application
+frontend/           the web interface (Node.js: React + Vite), block 3
+  src/              App.jsx (the page), api.js (calls to the API), strings.js
+                    (texts in English and German), components/ (parts of the page)
+docs/               requirements, task description, architecture, task status
 docker-compose.yml  local Postgres, used by block 1 only for now
+start.bat           double-click to start the API and the interface and open the browser
 ```
 
 `backend/` next to `frontend/` is the usual layout for an app with a Python
 server and a Node.js interface: each side has its own dependencies and tools.
-The uv project in the repository root (with `src/`) is kept as a sandbox for
-the course demos.
+There is one Python environment only, in `backend/`; the course demos use it
+too (`uv run python demos/<file>.py`).
 
 ## What exists today (block 1: triage)
 
@@ -56,12 +62,14 @@ A LangGraph graph that handles one event proposal (a "case") from the terminal,
 with invented data and no Docker. Nothing is sent anywhere.
 
 ```
-START -> acknowledge -+-> check_values ---------+
-                      +-> check_calendar -------+-> decide -(conditional edge)-+-> draft_confirmation -+
-                      +-> check_infrastructure -+                              +-> draft_questions ----+-> human_review -> END
-                                                                               +-> draft_decline ------+     |   ^
-                                                                                                             v   |
-                                                                                                         revise_draft
+START -> acknowledge -> extract_event_details
+              |
+              +-> check_values ---------+
+              +-> check_calendar -------+-> decide -(conditional edge)-+-> draft_confirmation -+
+              +-> check_infrastructure -+                              +-> draft_questions ----+-> human_review -> END
+                                                                       +-> draft_decline ------+     |   ^
+                                                                                                     v   |
+                                                                                                 revise_draft
 ```
 
 One run of the graph handles one incoming email and stops at `human_review`.
@@ -70,18 +78,46 @@ saved state gives it the whole conversation.
 
 | Part | File | What it does |
 |---|---|---|
-| State | `backend/app/planning/state.py` | `CaseState` (TypedDict with two reducers) and `CheckResult` (Pydantic, validates model output) |
-| Knowledge | `backend/app/planning/knowledge.py` | Loads the rules and room text; `get_calendar` tool over the fake calendar |
+| State | `backend/app/planning/state.py` | `CaseState` (TypedDict with two reducers); `EventDetails` and `CheckResult` (Pydantic, validate model output); `MANDATORY_DETAILS` and `missing_details` |
+| Knowledge | `backend/app/planning/knowledge.py` | `load_info`: loads the chosen Kulturraum topic files; `get_calendar` tool over the fake calendar |
 | Nodes | `backend/app/planning/nodes.py` | The prompts and one function per node; `route_by_decision` router |
 | Graph | `backend/app/planning/graph.py` | `build_graph`: nodes, edges, retry policy, SQLite checkpointer |
 | Model | `backend/app/llm.py` | `get_model`: the chat model through OpenRouter |
+| Cases | `backend/app/planning/cases.py` | Start a case, answer a review, add a reply; runs the graph in a background thread and records which nodes are running (`launch`, `case_view`) |
+| Emails | `backend/app/emails.py` | `load_emails`, `get_email`: the incoming emails, from the JSON file for now |
 | Runner | `backend/app/run_case.py` | Terminal menu: pick an email, review the draft, add the organiser's answer |
-| Fake data | `backend/sample_data/` | `fake_emails.json`, `fake_calendar.json`, `kulturraum_info.md` |
+| Data | `backend/sample_data/` | `fake_emails.json`, `fake_calendar.json` (invented); `kulturraum/` (real documents, one file per topic) |
 
-How each node works: `acknowledge`, `check_values`, `check_infrastructure`,
-the three drafters and `revise_draft` are one model call each;
-`check_calendar` is a `create_agent` agent that calls the calendar tool;
-`decide` and `human_review` are plain Python.
+How each node works: `acknowledge`, `extract_event_details`, `check_values`,
+`check_infrastructure`, the three drafters and `revise_draft` are one model
+call each; `check_calendar` is a `create_agent` agent that calls the calendar
+tool; `decide` and `human_review` are plain Python.
+
+## What exists today (block 3: API and web interface)
+
+```
+Browser: frontend (React, port 5173)
+   |  asks /api/... about twice a second, sends the volunteer's actions
+   v
+backend/app/api.py (FastAPI, port 8000)
+   |  planning/cases.py
+   v
+the graph, running in a background thread  -->  backend/data/cases.sqlite
+```
+
+A volunteer selects an email and starts the assistant by hand. The page shows
+the conversation and the draft (centre), the event details with the missing
+mandatory ones marked, the checks and the steps (right), and a diagram of the
+graph in which the running node is highlighted (top).
+
+| Part | File | What it does |
+|---|---|---|
+| API | `backend/app/api.py` | One function per web address: list emails, read a case, start, review, reply, retry, reset, graph diagram |
+| Diagram | `backend/app/planning/graph.py`, `graph_diagram` | The graph as Mermaid text, taken from LangGraph, plus the calendar tool |
+| Page | `frontend/src/App.jsx` | Keeps the data, refreshes it, lays out the page |
+| API calls | `frontend/src/api.js` | Every call to the API in one place |
+| Texts | `frontend/src/strings.js` | All interface texts in English and German |
+| Parts of the page | `frontend/src/components/` | `EmailList`, `GraphDiagram`, `CasePanel`, `DraftReview`, `CaseInfo` |
 
 ## Decisions
 
@@ -103,9 +139,20 @@ the three drafters and `revise_draft` are one model call each;
 | Emails and documents are stored and searched in their original language, never translated | The models handle German and English natively; translation loses tone and detail (du/Sie, names, dates), and reviewers should see the organiser's own words |
 | Drafts to organisers are written in the language of the organiser's latest email | Organisers get a reply in their own language |
 | RAG with a multilingual embedding model; the search query is translated into the other language only if tests show missed matches | German and English texts share one vector space; translating one query is far cheaper than translating the whole collection |
+| Kulturraum documents compiled into one English Markdown file per topic (`backend/knowledge/`), German official terms in brackets | Small focused files are easy to load as context now and to split into RAG chunks later. Each file names its sources and its audience (shareable with organisers, or staff only) |
+| Each check reads only the topic files it needs (`VALUES_DOCS`, `CALENDAR_DOCS`, `INFRASTRUCTURE_DOCS` in `planning/nodes.py`) | Shorter prompts and fewer mix-ups than giving every check everything. The internal email guide is not used yet: the graph only handles event proposals |
+| Real Kulturraum documents (`docs/Kulturraum_originals/`) and real emails (`docs/KR_emails/`) are gitignored; in the topic files, the names of the Kulturraum's public contacts are real, their email and phone are placeholders | Personal data stays off the repository, which reviewers can see. The contacts' names are public anyway, since they are the faces of the Kulturraum |
+| What the team learns in practice goes into its own file, `learned_information.md`, not into the official topic files. One dated bullet per fact, with its source (`staff` or `email`) | Learned facts can be newer than the (sometimes old) official documents, but also wrong or ambiguous. Kept apart, they are easy to review, correct or remove, and the model can name which kind of source it used. If they disagree with an official document, the model says so in its notes for staff |
+| Key codes and other access secrets are never stored in the knowledge files | They would end up in prompts and could leak into drafts. The key-box code is only in the gitignored originals folder |
 | Interface in English and German; mock data about half German, half English | Development happens in English, but most real users (volunteers, organisers) will work in German |
 | The agent's notes for staff (triage reason, check results, case summary) are always in English, with no language setting | All staff speak German and understand English; one fixed language keeps the prompts simple |
-| A fixed graph decides the path; models only fill in the steps | The steps are known in advance, and every draft can be traced back to named checks. `decide` is plain rules: decline if the values check finds a problem, ask back if anything is open, otherwise confirm |
+| A fixed graph decides the path; models only fill in the steps | The steps are known in advance, and every draft can be traced back to named checks. `decide` is plain rules: decline if the values check finds a problem, ask back if a mandatory detail is missing or a check is open, otherwise confirm |
+| The model fills in an event details form; code decides what is missing | The list of mandatory details is fixed in `MANDATORY_DETAILS`, so "missing" never depends on the model's judgement, and the interface can show every field |
+| A volunteer starts the assistant by hand for each email; no automatic triage in front for now | The volunteer wants to watch the process. Automatic handling of new mail comes later |
+| The graph runs in a background thread and the page asks for the case about twice a second | Simple to follow (like a Streamlit rerun), and a run survives a page reload. Live streaming to the browser was not needed for this |
+| Which nodes are running is kept in memory, not in the case state | It describes the current run only. After a restart of the API the diagram shows just the waiting node |
+| The diagram is generated from the graph itself | It cannot drift from the real graph. Only the calendar tool is added by hand, because it lives inside an agent |
+| Frontend with React and Vite instead of Next.js | A single page that talks to our own API needs no server-side features, and there are fewer concepts to learn |
 | The three checks run in parallel and write to separate state keys | Faster, and no two nodes write to the same key in one step. The `steps` trail uses a reducer because all three add to it |
 | Conditional edge after `decide`, `Command` in `human_review` | The decision is in the state, so an edge can read it. The reviewer's answer only exists inside the node, so the node routes itself |
 | The conversation is the `messages` list: organiser emails are human messages, approved replies are AI messages | Same pattern as a chat with memory; a follow-up email is a new run on the same `thread_id` |
@@ -122,9 +169,8 @@ the three drafters and `revise_draft` are one model call each;
   sender, admin), human approval before sending or publishing, spending limit,
   error handling.
 - **Knowledge:** RAG over past emails and the Kulturraum's reference documents.
-- **API and frontend:** FastAPI, and a Next.js app with three panes: case list
-  with filters (left), conversation and agent steps (centre), draft and case
-  information (right). English and German from the start.
+- **Interface, remaining:** filters in the email list, the calendar preview,
+  the communications flow (newsletter, newspaper), sign-in.
 - **Integrations:** Hetzner mail (IMAP/SMTP, own tools); calendar, Drive,
   WordPress and Canva through MCP.
 - **Hosting:** local for now; later the same Docker Compose file on a server.
