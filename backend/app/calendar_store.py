@@ -1,7 +1,9 @@
 """The Kulturraum calendar: which events are booked on which day.
 
 For now the calendar is a local file, `data/calendar.json`. The first time it
-is needed, it is copied from the invented `sample_data/fake_calendar.json`.
+is needed, it is copied from `sample_data/sample_calendar.json`: the real
+Kulturraum events from December 2026 to February 2027, taken once from its
+public Google calendar (not synced).
 Later this module will talk to the real calendar instead; the rest of the
 application only uses the functions below.
 
@@ -30,7 +32,7 @@ def _new_id() -> str:
 
 def _read() -> list[dict]:
     if not CALENDAR.exists():  # first use: start from the sample calendar
-        events = json.loads((SAMPLE_DIR / "fake_calendar.json").read_text(encoding="utf-8"))
+        events = json.loads((SAMPLE_DIR / "sample_calendar.json").read_text(encoding="utf-8"))
         _write([{"id": _new_id(), **event} for event in events])
     return json.loads(CALENDAR.read_text(encoding="utf-8"))
 

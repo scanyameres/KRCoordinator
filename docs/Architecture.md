@@ -51,7 +51,7 @@ sample_data/fake_emails.json
 | Database | `docker-compose.yml` | Starts Postgres (with pgvector) in a Docker container on this computer |
 | Settings | `backend/app/config.py` | Reads `.env`: OpenRouter key, model name, database address |
 | Storage | `backend/app/db.py` | The `emails` table and the SQL to read and write it |
-| Fake data | `backend/sample_data/fake_emails.json`, `backend/app/seed.py` | Five invented emails, loaded into the table |
+| Fake data | `backend/sample_data/fake_emails.json`, `backend/app/seed.py` | Nine invented emails, loaded into the table |
 | Triage | `backend/app/triage.py` | One structured-output LLM call: the kind of request (`event_planning`, `participation`, `accessibility`, `equipment`, `financing`, `flyer`, `other`), plus a reason. Also the first node of the graph (block 2) |
 | Runner | `backend/app/run_triage.py` | Labels all unlabelled emails and prints the result |
 
@@ -98,7 +98,7 @@ saved state gives it the whole conversation.
 | Learned facts | `backend/knowledge/learned_information.md`, `temporary_information.md`; `planning/knowledge.py`, `add_learned_entry`, `list_temporary` | Facts the team confirmed: lasting ones, and ones with an end date (ignored after that day) |
 | Emails | `backend/app/emails.py` | `load_emails`, `get_email`: the incoming emails, from the JSON file for now; `send_email`: stores a sent reply in `backend/data/sent_emails.json` (simulated sending) |
 | Runner | `backend/app/run_case.py` | Terminal menu: pick an email, review the draft, add the organiser's answer |
-| Data | `backend/sample_data/` | `fake_emails.json`, `fake_calendar.json` (invented); `kulturraum/` (real documents, one file per topic) |
+| Data | `backend/sample_data/` | `fake_emails.json` (invented), `sample_calendar.json` (real Kulturraum events Dec 2026 – Feb 2027, copied once from the public Google calendar, not synced; its address is `CALENDAR_ICAL_URL` in `backend/app/config.py`); `kulturraum/` (real documents, one file per topic) |
 
 How each node works: `classify_email`, `auto_response`, `extract_event_details`,
 `check_values`, `check_infrastructure`, the three drafters and
@@ -229,7 +229,7 @@ the checks and the steps (right, whole height).
 | The graph runs in a background thread and the page asks for the case about twice a second | Simple to follow (like a Streamlit rerun), and a run survives a page reload. Live streaming to the browser was not needed for this |
 | Which nodes are running is kept in memory, not in the case state | It describes the current run only. After a restart of the API the diagram shows just the waiting node |
 | The diagram is generated from the graph itself | It cannot drift from the real graph. Only the three tools are added by hand, because they live inside agents. To stay compact, `graph_diagram` packs nodes into boxes (`DIAGRAM_BOXES`) and draws one arrow per box: the first steps up to `extract_event_details` (a column on the left), the three checks, the three drafters, and the review steps from `human_review` to the end (a column on the right). Mermaid keeps a box's top-to-bottom direction only when none of its nodes is linked to a node outside, so `revise_draft` has its own copy of the `get_calendar` tool box |
-| Demo sign-in in the interface only: any name is accepted and remembered in the browser (`localStorage`); the API checks nothing | Shows how the sign-in will look while the app runs locally. A real sign-in (password check in the API, roles drafter / sender / admin) comes with hosting |
+| Demo sign-in in the interface only, hidden for now (`LOGIN_ENABLED` in `App.jsx`): any name is accepted and remembered in the browser (`localStorage`); the API checks nothing | Shows how the sign-in will look while the app runs locally. A real sign-in (password check in the API, roles drafter / sender / admin) comes with hosting |
 | Frontend with React and Vite instead of Next.js | A single page that talks to our own API needs no server-side features, and there are fewer concepts to learn |
 | The three checks run in parallel and write to separate state keys | Faster, and no two nodes write to the same key in one step. The `steps` trail uses a reducer because all three add to it |
 | Conditional edge after `decide`, `Command` in `human_review` | The decision is in the state, so an edge can read it. The reviewer's answer only exists inside the node, so the node routes itself |

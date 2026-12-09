@@ -29,7 +29,7 @@ TRIAGE_MODEL = os.getenv("TRIAGE_MODEL", "openai/gpt-6-luna")
 # Model used by the event-planning graph (checks and drafts)
 AGENT_MODEL = os.getenv("AGENT_MODEL", "openai/gpt-6-luna")
 
-# Invented input data for the local demo: emails and calendar
+# Input data for the local demo: invented emails, real calendar events
 SAMPLE_DIR = REPO_ROOT / "backend" / "sample_data"
 
 # What the assistant knows about the Kulturraum: one Markdown file per topic,
@@ -52,3 +52,13 @@ SENT_EMAILS = REPO_ROOT / "backend" / "data" / "sent_emails.json"
 # use; the assistant adds confirmed events and volunteers can edit it. Ignored
 # by git. Delete the file to go back to the sample calendar.
 CALENDAR = REPO_ROOT / "backend" / "data" / "calendar.json"
+
+# The real Kulturraum calendar (public Google calendar, iCal format). Not used
+# by the code yet: `sample_data/sample_calendar.json` was copied from it once.
+# Later the local calendar will be synced with it from time to time.
+CALENDAR_ICAL_URL = os.getenv(
+    "CALENDAR_ICAL_URL",
+    "https://calendar.google.com/calendar/ical/"
+    "56b887191c52d73b72bbd204d7cdd24bf140d80f37dce0b9630b375b07c799ae"
+    "%40group.calendar.google.com/public/basic.ics",
+)

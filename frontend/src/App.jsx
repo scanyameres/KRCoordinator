@@ -32,6 +32,9 @@ import Login from "./components/Login.jsx";
 
 const REFRESH_MS = 600; // how often the page asks the API for fresh data
 const USER_KEY = "krc_user"; // where the browser remembers who signed in
+// The demo sign-in is hidden for now: set to true to show the sign-in page
+// and the "Signed in as" part of the header again.
+const LOGIN_ENABLED = false;
 
 export default function App() {
   const [language, setLanguage] = useState("en");
@@ -63,7 +66,7 @@ export default function App() {
   // Now and every REFRESH_MS: fetch the email list and the selected case.
   // This runs again from the start whenever another email is selected.
   useEffect(() => {
-    if (!user) return; // nothing to show before signing in
+    if (LOGIN_ENABLED && !user) return; // nothing to show before signing in
     let cancelled = false; // set when this effect is replaced; late answers are then ignored
 
     async function refresh() {
@@ -173,7 +176,7 @@ export default function App() {
     </div>
   );
 
-  if (!user) return <Login onSignIn={signIn} languageSwitch={languageSwitch} t={t} />;
+  if (LOGIN_ENABLED && !user) return <Login onSignIn={signIn} languageSwitch={languageSwitch} t={t} />;
 
   return (
     <div className="page">
@@ -183,12 +186,16 @@ export default function App() {
           <span className="muted">{t("demoNote")}</span>
         </div>
         <div className="header-right">
-          <span className="muted">
-            {t("signedInAs")} <strong>{user}</strong>
-          </span>
-          <button className="link" onClick={signOut}>
-            {t("signOut")}
-          </button>
+          {LOGIN_ENABLED && (
+            <>
+              <span className="muted">
+                {t("signedInAs")} <strong>{user}</strong>
+              </span>
+              <button className="link" onClick={signOut}>
+                {t("signOut")}
+              </button>
+            </>
+          )}
           {languageSwitch}
         </div>
       </header>
