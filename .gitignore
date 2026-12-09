@@ -8,8 +8,13 @@ venv/
 node_modules/
 .claude/settings.local.json
 *.sqlite
+*.sqlite-wal
+*.sqlite-shm
 *.db
 _reference/
+
+# Data the app writes while running: case database (email text) and links
+backend/data/
 dist/
 
 # Real mailbox export: personal data, must never be pushed
@@ -17,5 +22,5 @@ docs/KR_emails/
 *.mbox
 
 # Real Kulturraum documents: personal data and the key-box code.
-# The app uses the anonymised topic files in backend/sample_data/kulturraum/.
+# The app uses the topic files in backend/knowledge/ instead.
 docs/Kulturraum_originals/
