@@ -24,7 +24,7 @@ from pydantic import BaseModel
 from app.emails import get_email, load_emails
 from app.planning import cases
 from app.planning.graph import graph_diagram
-from app.planning.knowledge import list_temporary
+from app.planning.knowledge import list_temporary, load_events
 from app.planning.matching import find_related_case
 
 app = FastAPI(title="KRCoordinator")
@@ -107,6 +107,12 @@ def attach_email(email_id: str, request: AttachRequest) -> dict:
 def temporary_information() -> list[dict]:
     """The temporary facts (with an end date), newest end date first."""
     return list_temporary()
+
+
+@app.get("/api/calendar")
+def calendar() -> list[dict]:
+    """The events in the calendar, for the calendar preview in the interface."""
+    return load_events()
 
 
 @app.get("/api/graph")

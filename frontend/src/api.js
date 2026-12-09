@@ -34,6 +34,8 @@ export const api = {
   related: (id) => request(`/emails/${id}/related`),
   attach: (id, caseId) => post(`/emails/${id}/attach`, { case_id: caseId }),
   temporary: () => request("/knowledge/temporary"),
+  // The events in the calendar: [{ date, start, end, title }]
+  calendar: () => request("/calendar"),
   retry: (id) => post(`/cases/${id}/retry`),
   reset: (id) => request(`/cases/${id}`, { method: "DELETE" }),
 };

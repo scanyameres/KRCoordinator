@@ -1,9 +1,13 @@
 // Right column: what the assistant knows about the case.
 //   - what kind of request it is (the triage result)
 //   - for an event request: the event details, each coloured by its status
-//     (confirmed, in discussion, missing), and the results of the three checks
+//     (confirmed, in discussion, missing), and the results of the three checks;
+//     the calendar check can open a small calendar (CalendarPreview.jsx)
 //   - for any other request: the assistant's notes on its answer
 //   - a warning if sources disagree, and the trail of steps taken so far
+
+import { useState } from "react";
+import CalendarPreview from "./CalendarPreview.jsx";
 
 const CHECKS = ["values", "calendar", "infrastructure"];
 
@@ -56,6 +60,9 @@ export default function CaseInfo({ caseData, t }) {
 
 // An event request: the details table and the three checks.
 function EventInfo({ caseData, started, t }) {
+  const [showCalendar, setShowCalendar] = useState(false); // opened on demand
+  const requestedDate = caseData.details.find((detail) => detail.name === "date")?.value;
+
   return (
     <>
       <h2>{t("details")}</h2>
@@ -96,8 +103,16 @@ function EventInfo({ caseData, started, t }) {
                   {t("confidence")} {Math.round(check.confidence * 100)}%
                 </span>
               )}
+              {name === "calendar" && (
+                <button className="link" onClick={() => setShowCalendar(!showCalendar)}>
+                  {t(showCalendar ? "calendarHide" : "calendarShow")}
+                </button>
+              )}
             </div>
             <p className={check ? "" : "muted"}>{check ? check.notes : "–"}</p>
+            {name === "calendar" && showCalendar && (
+              <CalendarPreview requestedDate={requestedDate} t={t} />
+            )}
           </div>
         );
       })}
