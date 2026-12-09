@@ -61,10 +61,10 @@ class EventDetails(BaseModel):
     are sent to the model.
     """
 
-    title: str | None = Field(None, description="Short name or type of the event, e.g. 'Reading with discussion'.")
-    description: str | None = Field(None, description="One sentence in English on what happens at the event.")
-    organiser_name: str | None = Field(None, description="Name of the person or group organising.")
-    organiser_contact: str | None = Field(None, description="Email address or phone number of the organiser.")
+    title: str | None = Field(None, description="Short name or type of the event, at most six words, e.g. 'Reading with discussion'.")
+    description: str | None = Field(None, description="What happens at the event, in English, at most twelve words.")
+    organiser_name: str | None = Field(None, description="Name of the person or group organising, nothing else.")
+    organiser_contact: str | None = Field(None, description="Email address or phone number of the organiser, nothing else.")
     date: str | None = Field(
         None,
         description=(
@@ -92,8 +92,18 @@ class EventDetails(BaseModel):
             "otherwise. A voluntary donation box still counts as free."
         ),
     )
-    equipment: str | None = Field(None, description="Furniture and technology the organiser asked for.")
+    equipment: str | None = Field(None, description="Furniture and technology the organiser asked for, as a short list of keywords in English.")
     recurrence: str | None = Field(None, description="How often the event should take place, e.g. 'once' or 'monthly'.")
+    in_discussion: list[str] = Field(
+        default_factory=list,
+        description=(
+            "Names of the fields above that have a value which is not settled "
+            "yet: the organiser was unsure or vague about it ('probably', "
+            "'around', 'maybe'), offered alternatives, asked whether it is "
+            "possible, or the emails are still negotiating it. A clearly "
+            "stated value is settled. Never list an empty field."
+        ),
+    )
 
 
 # The details that must be known before an event can be confirmed. The other
@@ -111,10 +121,34 @@ MANDATORY_DETAILS = [
 ]
 
 
+# The fields of EventDetails that describe the event (all but the bookkeeping list).
+DETAIL_NAMES = [name for name in EventDetails.model_fields if name != "in_discussion"]
+
+
 def missing_details(event: dict | None) -> list[str]:
     """Return the names of the mandatory details that are still empty."""
     event = event or {}
     return [name for name in MANDATORY_DETAILS if event.get(name) is None]
+
+
+def detail_status(event: dict | None, name: str) -> str:
+    """Where one detail stands. The interface colours the detail accordingly.
+
+    confirmed       it has a clear value                       (green)
+    in_discussion   it has a value, but that is not settled    (orange)
+    missing         mandatory and empty                        (red)
+    optional        not mandatory and empty                    (grey)
+    """
+    event = event or {}
+    if event.get(name) is None:
+        return "missing" if name in MANDATORY_DETAILS else "optional"
+    # .get: cases saved before this field existed have no "in_discussion" key.
+    return "in_discussion" if name in event.get("in_discussion", []) else "confirmed"
+
+
+def unsettled_details(event: dict | None) -> list[str]:
+    """Return the names of the mandatory details that are still in discussion."""
+    return [name for name in MANDATORY_DETAILS if detail_status(event, name) == "in_discussion"]
 
 
 class KnowledgeNote(BaseModel):
@@ -230,6 +264,9 @@ class CaseState(TypedDict):
     # For an email that is not an event request: what `answer_general_request`
     # found (a GeneralAnswer dict without the reply, which goes to `draft`).
     general_check: dict | None
+
+    # The mandatory details that have a value which is not settled yet.
+    in_discussion: list[str]
 
     # Set by `decide` from the missing details and the three checks, or
     # "answer" on the general path.

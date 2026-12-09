@@ -21,6 +21,7 @@ from langgraph.types import Command
 
 from app.emails import load_emails
 from app.planning.cases import config_for, get_graph
+from app.planning.state import DETAIL_NAMES, detail_status
 
 LINE = "-" * 72
 
@@ -80,9 +81,10 @@ def show_case(graph, config: dict) -> None:
 
     if state.get("event"):
         print(f"\n{LINE}\nEVENT DETAILS")
-        for name, value in state["event"].items():
-            print(f"  {name:<18} {'-' if value is None else value}")
-        print(f"  MISSING: {', '.join(state['missing']) or 'nothing'}")
+        for name in DETAIL_NAMES:
+            value = state["event"].get(name)
+            status = detail_status(state["event"], name)
+            print(f"  {name:<18} {'-' if value is None else value}  [{status}]")
 
     if state.get("draft"):
         print(f"\n{LINE}\nCHECKS")

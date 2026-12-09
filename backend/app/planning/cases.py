@@ -26,7 +26,7 @@ from app.config import EMAIL_LINKS
 from app.emails import forget_sent_emails, load_emails
 from app.planning.graph import build_graph
 from app.planning.nodes import all_conflicts
-from app.planning.state import MANDATORY_DETAILS, EventDetails
+from app.planning.state import DETAIL_NAMES, MANDATORY_DETAILS, detail_status
 
 
 class CaseError(Exception):
@@ -190,11 +190,17 @@ def case_view(case_id: str) -> dict:
         progress = dict(_progress.get(case_id) or {})
 
     # The details as a list, so the interface can show every field, also the
-    # empty ones, and mark the mandatory ones.
+    # empty ones, each with its status (confirmed, in_discussion, missing,
+    # optional).
     event = state.get("event") or {}
     details = [
-        {"name": name, "value": event.get(name), "mandatory": name in MANDATORY_DETAILS}
-        for name in EventDetails.model_fields
+        {
+            "name": name,
+            "value": event.get(name),
+            "mandatory": name in MANDATORY_DETAILS,
+            "status": detail_status(event, name),
+        }
+        for name in DETAIL_NAMES
     ]
 
     return {

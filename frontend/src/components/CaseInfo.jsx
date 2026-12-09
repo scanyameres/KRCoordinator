@@ -1,7 +1,7 @@
 // Right column: what the assistant knows about the case.
 //   - what kind of request it is (the triage result)
-//   - for an event request: the event details, with the mandatory ones that
-//     are still missing marked, and the results of the three checks
+//   - for an event request: the event details, each coloured by its status
+//     (confirmed, in discussion, missing), and the results of the three checks
 //   - for any other request: the assistant's notes on its answer
 //   - a warning if sources disagree, and the trail of steps taken so far
 
@@ -60,10 +60,18 @@ function EventInfo({ caseData, started, t }) {
     <>
       <h2>{t("details")}</h2>
       {!started && <p className="muted">{t("notStarted")}</p>}
+      {started && (
+        <p className="detail-legend">
+          <i className="dot detail-confirmed" /> {t("detailConfirmed")}
+          <i className="dot detail-in_discussion" /> {t("detailInDiscussion")}
+          <i className="dot detail-missing" /> {t("missing")}
+        </p>
+      )}
+      {/* One row per detail. The row's colour shows the detail's status. */}
       <table className="details">
         <tbody>
           {caseData.details.map((detail) => (
-            <tr key={detail.name}>
+            <tr key={detail.name} className={started ? `detail-${detail.status}` : ""}>
               <th>{t(`detail_${detail.name}`)}</th>
               <td>
                 <DetailValue detail={detail} started={started} t={t} />
@@ -124,7 +132,7 @@ function DetailValue({ detail, started, t }) {
   if (detail.value === null) {
     if (!detail.mandatory) return <span className="muted">{t("optional")}</span>;
     if (!started) return <span className="muted">–</span>;
-    return <span className="flag flag-missing">{t("missing")}</span>;
+    return t("missing");
   }
   if (detail.value === true) return t("yes");
   if (detail.value === false) return t("no");

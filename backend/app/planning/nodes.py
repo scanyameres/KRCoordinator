@@ -53,6 +53,7 @@ from app.planning.state import (
     GeneralAnswer,
     KnowledgeNotes,
     missing_details,
+    unsettled_details,
 )
 from app.triage import EVENT, classify_conversation
 
@@ -112,7 +113,9 @@ EXTRACT_SYSTEM = (
     "say; leave a field empty when it is not stated. A date counts only if "
     "the organiser named or agreed to one specific day. Keep the title in "
     "the organiser's words; write description, equipment and recurrence in "
-    "English, whatever the language of the emails. Today is {today}."
+    "English, whatever the language of the emails. Keep every value as short "
+    "as possible: keywords, not sentences. List under in_discussion the "
+    "fields whose value is not settled yet. Today is {today}."
 )
 
 VALUES_TASK = (
@@ -185,7 +188,8 @@ CONFIRM_TASK = (
 ASK_BACK_TASK = (
     "Something is still open, so do not confirm the event yet. Answer the "
     "organiser's questions, explain any issue the checks found, and ask "
-    "clearly for every missing detail listed above. Suggest free dates where "
+    "clearly for every missing detail listed above, and for a clear decision "
+    "on every detail that is not settled yet. Suggest free dates where "
     "the calendar check lists them."
 )
 
@@ -255,7 +259,11 @@ def checks_text(state: CaseState) -> str:
         return "\n".join(lines)
 
     missing = ", ".join(state["missing"]) or "none"
-    lines = [f"Missing mandatory details: {missing}"]
+    unsettled = ", ".join(state.get("in_discussion") or []) or "none"
+    lines = [
+        f"Missing mandatory details: {missing}",
+        f"Mandatory details not settled yet: {unsettled}",
+    ]
     for name in ("values_check", "calendar_check", "infrastructure_check"):
         check = state[name]
         lines.append(f"{name} ({check['status']}): {check['notes']}")
@@ -431,10 +439,12 @@ def acknowledge(state: CaseState) -> dict:
 
 
 def extract_event_details(state: CaseState) -> dict:
-    """Collect the facts about the event and note which mandatory ones are missing.
+    """Collect the facts about the event and note which mandatory ones are open.
 
-    The model only fills in the `EventDetails` form. Which details are
-    missing is then worked out by plain code (`missing_details`).
+    The model only fills in the `EventDetails` form, including which values
+    are not settled yet. Which mandatory details are missing or still in
+    discussion is then worked out by plain code (`missing_details`,
+    `unsettled_details`).
     """
     model = get_model().with_structured_output(EventDetails, method="function_calling")
     details = model.invoke(
@@ -448,10 +458,17 @@ def extract_event_details(state: CaseState) -> dict:
     ).model_dump()
 
     missing = missing_details(details)
-    summary = f"missing {', '.join(missing)}" if missing else "all mandatory details known"
+    unsettled = unsettled_details(details)
+    parts = []
+    if missing:
+        parts.append(f"missing {', '.join(missing)}")
+    if unsettled:
+        parts.append(f"in discussion {', '.join(unsettled)}")
+    summary = "; ".join(parts) or "all mandatory details confirmed"
     return {
         "event": details,
         "missing": missing,
+        "in_discussion": unsettled,
         "steps": [f"extract_event_details: {summary}"],
     }
 
@@ -486,7 +503,8 @@ def decide(state: CaseState) -> dict:
 
     Plain rules, no model:
       - decline   if the values check found a problem;
-      - ask back  if a mandatory detail is missing or any check is not "ok";
+      - ask back  if a mandatory detail is missing or still in discussion,
+                  or any check is not "ok";
       - confirm   otherwise.
     The draft is flagged as uncertain if a check had low confidence or found
     sources that disagree.
@@ -495,7 +513,11 @@ def decide(state: CaseState) -> dict:
 
     if state["values_check"]["status"] == "problem":
         decision = "decline"
-    elif state["missing"] or any(check["status"] != "ok" for check in checks):
+    elif (
+        state["missing"]
+        or state.get("in_discussion")
+        or any(check["status"] != "ok" for check in checks)
+    ):
         decision = "ask_back"
     else:
         decision = "confirm"

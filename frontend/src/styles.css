@@ -331,7 +331,7 @@ input[type="text"] {
 
 .details th {
   width: 40%;
-  padding: 4px 8px 4px 0;
+  padding: 4px 8px;
   text-align: left;
   vertical-align: top;
   font-weight: normal;
@@ -339,7 +339,64 @@ input[type="text"] {
 }
 
 .details td {
-  padding: 4px 0;
+  padding: 4px 8px;
+}
+
+.details th {
+  padding-left: 8px;
+  border-left: 4px solid transparent;
+}
+
+.details tr {
+  border-bottom: 2px solid white; /* a small gap between the coloured rows */
+}
+
+/* The status of a detail: the row is tinted, with a stronger bar on the left.
+   The same classes colour the dots of the legend above the table. */
+.detail-confirmed {
+  background: #e3f6ea;
+}
+
+.detail-in_discussion {
+  background: #fff0cc;
+}
+
+.detail-missing {
+  background: #ffe0e0;
+}
+
+.detail-confirmed th {
+  border-left-color: #2f9e44;
+}
+
+.detail-in_discussion th {
+  border-left-color: #f08c00;
+}
+
+.detail-missing th {
+  border-left-color: #e03131;
+}
+
+.dot.detail-confirmed {
+  background: #2f9e44;
+}
+
+.dot.detail-in_discussion {
+  background: #f08c00;
+}
+
+.dot.detail-missing {
+  background: #e03131;
+}
+
+.detail-legend {
+  margin: 0 0 6px;
+  font-size: 12px;
+  color: #52606d;
+}
+
+.detail-legend .dot:first-child {
+  margin-left: 0;
 }
 
 .check {
