@@ -149,6 +149,15 @@ input[type="text"] {
   margin-top: 8px;
 }
 
+.row button {
+  white-space: nowrap; /* keep a button's text on one line */
+}
+
+.row-baseline {
+  align-items: baseline;
+  gap: 14px;
+}
+
 .chip {
   padding: 2px 10px;
   margin-left: 4px;

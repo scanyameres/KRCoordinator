@@ -111,7 +111,8 @@ export const STRINGS = {
     relatedChecking: "Checking whether this email belongs to an open case…",
     relatedFailed: "Could not check for related cases.",
     relatedFound: "This looks like a follow-up to an open case",
-    relatedNone: "This looks like a new conversation",
+    linkToCase: "It belongs to an existing conversation",
+    chooseCase: "Choose a conversation…",
     addToCase: "Add to this case",
   },
   de: {
@@ -222,7 +223,8 @@ export const STRINGS = {
     relatedChecking: "Prüfe, ob diese E-Mail zu einem offenen Fall gehört…",
     relatedFailed: "Die Prüfung auf zugehörige Fälle hat nicht geklappt.",
     relatedFound: "Das sieht nach einer Fortsetzung eines offenen Falls aus",
-    relatedNone: "Das sieht nach einer neuen Unterhaltung aus",
+    linkToCase: "Sie gehört zu einer bestehenden Unterhaltung",
+    chooseCase: "Unterhaltung auswählen…",
     addToCase: "Zu diesem Fall hinzufügen",
   },
 };

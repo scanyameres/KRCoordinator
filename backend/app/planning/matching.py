@@ -24,8 +24,8 @@ from app.planning.cases import open_cases
 MATCH_SYSTEM = (
     "You help the volunteers of the Kulturraum sort their email. Decide whether "
     "a newly arrived email continues one of the open cases (an ongoing "
-    "conversation about one proposed event), or starts something new.\n"
-    "- An email continues a case if it is about the same event: it answers our "
+    "conversation, usually about one proposed event), or starts something new.\n"
+    "- An email continues a case if it is about the same event or request: it answers our "
     "questions, names the date or details we asked for, or refers to our reply.\n"
     "- The subject alone proves nothing: subjects change, and different events "
     "can have the same subject.\n"
