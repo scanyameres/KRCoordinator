@@ -4,7 +4,7 @@
       |
     classify_email                 (triage: what is the conversation about?)
       |
-    acknowledge                    (only writes something for a new case)
+    auto_response                  (first short reply; only for a new case)
       |
       +-- not an event request --> answer_general_request --> human_review
       |   (conditional edge)       (agent: reads documents, writes the reply)
@@ -32,8 +32,12 @@
                              |  review_knowledge ----> revise_draft,
                              |    |                    or back to human_review
                              v    v
-               (reject) END  send_reply --> END
-                             ("sends" the final text; simulated for now)
+               (reject) END  send_reply ----------------> END
+                             ("sends" the final text;      ^
+                              simulated for now)           |
+                               |                           |
+                               +-- a confirmation --> add_to_calendar
+                                   (conditional edge)
 
 human_review, check_reviewer_input and review_knowledge route themselves with
 `Command`; their possible next steps are named in their return types.
@@ -41,8 +45,13 @@ human_review, check_reviewer_input and review_knowledge route themselves with
 One run of the graph handles one incoming email. When the organiser answers,
 the graph runs again on the same thread_id, and the saved state gives it the
 whole conversation.
+
+A confirmed event is put into the calendar, and the planning is done. Later
+emails in the same conversation skip the checks: `classify_email` finds the
+calendar entry and sends them to `answer_general_request`.
 """
 
+import re
 import sqlite3
 
 from langgraph.checkpoint.sqlite import SqliteSaver
@@ -68,7 +77,7 @@ def build_graph(checkpointer=None):
 
     builder = StateGraph(CaseState)
     builder.add_node("classify_email", nodes.classify_email, retry_policy=retry)
-    builder.add_node("acknowledge", nodes.acknowledge, retry_policy=retry)
+    builder.add_node("auto_response", nodes.auto_response, retry_policy=retry)
     builder.add_node("answer_general_request", nodes.answer_general_request, retry_policy=retry)
     builder.add_node("extract_event_details", nodes.extract_event_details, retry_policy=retry)
     builder.add_node("check_values", nodes.check_values, retry_policy=retry)
@@ -79,19 +88,22 @@ def build_graph(checkpointer=None):
     builder.add_node("draft_questions", nodes.draft_questions, retry_policy=retry)
     builder.add_node("draft_decline", nodes.draft_decline, retry_policy=retry)
     builder.add_node("human_review", nodes.human_review)
-    builder.add_node("revise_draft", nodes.revise_draft, retry_policy=retry)
+    # No retry for the nodes that write to the calendar: a second try could
+    # add the same event twice.
+    builder.add_node("revise_draft", nodes.revise_draft)
+    builder.add_node("add_to_calendar", nodes.add_to_calendar)
     builder.add_node("check_reviewer_input", nodes.check_reviewer_input, retry_policy=retry)
     # No retry here: this node writes to the knowledge files after the pause.
     builder.add_node("review_knowledge", nodes.review_knowledge)
     builder.add_node("send_reply", nodes.send_reply)
 
     builder.add_edge(START, "classify_email")
-    builder.add_edge("classify_email", "acknowledge")
+    builder.add_edge("classify_email", "auto_response")
 
     # Conditional edge: an event request goes on to the checks, anything else
     # to the agent that answers from the documents.
     builder.add_conditional_edges(
-        "acknowledge",
+        "auto_response",
         nodes.route_by_category,
         ["extract_event_details", "answer_general_request"],
     )
@@ -114,7 +126,12 @@ def build_graph(checkpointer=None):
     # edges here: they route themselves with Command. revise_draft leads back
     # to the review.
     builder.add_edge("revise_draft", "human_review")
-    builder.add_edge("send_reply", END)
+
+    # Conditional edge: a sent confirmation goes on to the calendar.
+    builder.add_conditional_edges(
+        "send_reply", nodes.route_after_sending, ["add_to_calendar", END]
+    )
+    builder.add_edge("add_to_calendar", END)
 
     if checkpointer is None:
         CASES_DB.parent.mkdir(exist_ok=True)
@@ -124,21 +141,75 @@ def build_graph(checkpointer=None):
     return builder.compile(checkpointer=checkpointer)
 
 
+# How the diagram packs nodes into boxes, to stay compact. Each box has a
+# title, the nodes inside, and optionally a prefix that is left out of the
+# node labels (the title carries it) and a direction for the nodes inside.
+DIAGRAM_BOXES = {
+    "intake": {
+        "title": " ",
+        "nodes": ["__start__", "classify_email", "auto_response"],
+        "direction": "TB",  # these three run top to bottom
+    },
+    "checks": {"title": "check_", "nodes": CHECKS, "prefix": "check_"},
+    "drafts": {"title": "draft_", "nodes": DRAFTERS, "prefix": "draft_"},
+}
+
+
 def graph_diagram(graph) -> str:
     """Return the graph as Mermaid text, drawn left to right, for the interface.
 
-    LangGraph draws the nodes and edges itself, so the diagram always matches
-    the real graph. Two things are added by hand: the direction, and the
-    tools, which live inside the two agents (`check_calendar` and
-    `answer_general_request`) and are therefore not nodes of this graph.
+    LangGraph lists the nodes and edges itself, so the diagram always matches
+    the real graph. This function only changes how they are drawn:
+
+    - the nodes named in `DIAGRAM_BOXES` are packed into boxes. An edge that
+      crosses the border of a box is drawn from or to the box as a whole, so
+      "three checks -> decide" becomes one arrow instead of three;
+    - the gaps between nodes are made smaller;
+    - the tools are added by hand. They live inside the three agents
+      (`check_calendar`, `answer_general_request` and `revise_draft`) and are
+      therefore not nodes of this graph.
     """
-    lines = graph.get_graph().draw_mermaid().splitlines()
-    # Drop LangGraph's colours; the interface sets its own.
-    lines = [line for line in lines if "classDef" not in line]
-    text = "\n".join(lines).replace("graph TD;", "graph LR;")
-    return (
-        text
-        + '\n\tcheck_calendar -.- get_calendar[["get_calendar (tool)"]];'
-        + "\n\tanswer_general_request -.- get_calendar;"
-        + '\n\tanswer_general_request -.- read_document[["read_document (tool)"]];\n'
-    )
+    box_of = {node: box for box, spec in DIAGRAM_BOXES.items() for node in spec["nodes"]}
+
+    header, nodes, edges = [], {}, []
+    for line in graph.get_graph().draw_mermaid().splitlines():
+        edge = re.match(r"\t(\w+) (-->|-\.->) (\w+);", line)
+        node = re.match(r"\t(\w+)[(\[]", line)
+        if "classDef" in line:
+            continue  # drop LangGraph's colours; the interface sets its own
+        if edge:
+            source, arrow, target = edge.groups()
+            # An edge between two boxes, or a box and a node, starts or ends
+            # at the box. Edges inside one box stay as they are.
+            if box_of.get(source) != box_of.get(target):
+                source, target = box_of.get(source, source), box_of.get(target, target)
+            if (new := f"\t{source} {arrow} {target};") not in edges:
+                edges.append(new)
+        elif node:
+            nodes[node.group(1)] = line
+        else:
+            header.append(line.replace("graph TD;", "graph LR;"))
+            if "curve:" in line:  # in the settings block: less empty space
+                header += ["    nodeSpacing: 18", "    rankSpacing: 28"]
+
+    lines = header
+    for box, spec in DIAGRAM_BOXES.items():
+        lines.append(f'\tsubgraph {box}["{spec["title"]}"]')
+        if "direction" in spec:
+            lines.append(f"\t\tdirection {spec['direction']}")
+        for name in spec["nodes"]:
+            if "prefix" in spec:  # "check_values" is labelled "values"
+                lines.append(f"\t\t{name}({name.removeprefix(spec['prefix'])})")
+            else:
+                lines.append("\t" + nodes[name])
+        lines.append("\tend")
+    lines += [line for name, line in nodes.items() if name not in box_of]
+    lines += edges
+    lines += [
+        '\tcheck_calendar -.- get_calendar[["get_calendar (tool)"]];',
+        "\tanswer_general_request -.- get_calendar;",
+        '\tanswer_general_request -.- read_document[["read_document (tool)"]];',
+        "\trevise_draft -.- get_calendar;",
+        '\trevise_draft -.- change_calendar[["change_calendar (tool)"]];',
+    ]
+    return "\n".join(lines) + "\n"

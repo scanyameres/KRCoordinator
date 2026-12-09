@@ -3,7 +3,9 @@
 //   - for an event request: the event details, each coloured by its status
 //     (confirmed, in discussion, missing), and the results of the three checks;
 //     the calendar check can open a small calendar (CalendarPreview.jsx)
-//   - for any other request: the assistant's notes on its answer
+//   - for any other request, and for a later email about a confirmed event:
+//     the assistant's notes on its answer
+//   - the notes of a check are cut to two lines; "Expand" shows all of them
 //   - a warning if sources disagree, and the trail of steps taken so far
 
 import { useState } from "react";
@@ -30,9 +32,8 @@ export default function CaseInfo({ caseData, t }) {
         </div>
       )}
 
-      {isEvent ? (
-        <EventInfo caseData={caseData} started={started} t={t} />
-      ) : (
+      {isEvent && <EventInfo caseData={caseData} started={started} t={t} />}
+      {(!isEvent || caseData.path === "general") && (
         <GeneralInfo check={caseData.general_check} t={t} />
       )}
 
@@ -62,9 +63,15 @@ export default function CaseInfo({ caseData, t }) {
 function EventInfo({ caseData, started, t }) {
   const [showCalendar, setShowCalendar] = useState(false); // opened on demand
   const requestedDate = caseData.details.find((detail) => detail.name === "date")?.value;
+  const entry = caseData.calendar_event; // set once the event is confirmed
 
   return (
     <>
+      {entry && (
+        <p className="banner banner-ok">
+          <strong>{t("inCalendar")}</strong> {entry.date} · {entry.start}–{entry.end} · {entry.title}
+        </p>
+      )}
       <h2>{t("details")}</h2>
       {!started && <p className="muted">{t("notStarted")}</p>}
       {started && (
@@ -92,31 +99,58 @@ function EventInfo({ caseData, started, t }) {
       {CHECKS.map((name) => {
         const check = caseData.checks[name];
         return (
-          <div key={name} className="check">
-            <div className="check-head">
-              <strong>{t(`check_${name}`)}</strong>
-              {check && (
-                <span className={`status check-${check.status}`}>{t(`check_${check.status}`)}</span>
-              )}
-              {check && (
-                <span className="muted">
-                  {t("confidence")} {Math.round(check.confidence * 100)}%
-                </span>
-              )}
-              {name === "calendar" && (
+          <Check
+            key={name}
+            title={t(`check_${name}`)}
+            label={check && t(`check_${check.status}`)}
+            labelClass={check && `check-${check.status}`}
+            check={check}
+            t={t}
+            action={
+              name === "calendar" && (
                 <button className="link" onClick={() => setShowCalendar(!showCalendar)}>
                   {t(showCalendar ? "calendarHide" : "calendarShow")}
                 </button>
-              )}
-            </div>
-            <p className={check ? "" : "muted"}>{check ? check.notes : "–"}</p>
+              )
+            }
+          >
             {name === "calendar" && showCalendar && (
               <CalendarPreview requestedDate={requestedDate} t={t} />
             )}
-          </div>
+          </Check>
         );
       })}
     </>
+  );
+}
+
+// One check: a head line (name, result, confidence) and the notes. The notes
+// are cut to two lines until "Expand" is clicked.
+//   check     the result from the API ({ notes, confidence, ... }), or null
+//   action    an extra link in the head line (e.g. "Show calendar")
+//   children  shown below the notes (e.g. the calendar)
+function Check({ title, label, labelClass, check, action, children, t }) {
+  const [expanded, setExpanded] = useState(false);
+  return (
+    <div className="check">
+      <div className="check-head">
+        {title && <strong>{title}</strong>}
+        {check && <span className={`status ${labelClass}`}>{label}</span>}
+        {check && (
+          <span className="muted" title={t("confidence")}>
+            {Math.round(check.confidence * 100)}%
+          </span>
+        )}
+        {check && (
+          <button className="link" onClick={() => setExpanded(!expanded)}>
+            {t(expanded ? "collapse" : "expand")}
+          </button>
+        )}
+        {action}
+      </div>
+      <p className={check ? (expanded ? "" : "clamp") : "muted"}>{check ? check.notes : "–"}</p>
+      {children}
+    </div>
   );
 }
 
@@ -125,19 +159,12 @@ function GeneralInfo({ check, t }) {
   return (
     <>
       <h2>{t("generalNotes")}</h2>
-      <div className="check">
-        {check && (
-          <div className="check-head">
-            <span className={`status check-${check.needs_human ? "missing_info" : "ok"}`}>
-              {t(check.needs_human ? "needsHuman" : "answeredFromDocs")}
-            </span>
-            <span className="muted">
-              {t("confidence")} {Math.round(check.confidence * 100)}%
-            </span>
-          </div>
-        )}
-        <p className={check ? "" : "muted"}>{check ? check.notes : "–"}</p>
-      </div>
+      <Check
+        label={check && t(check.needs_human ? "needsHuman" : "answeredFromDocs")}
+        labelClass={check && `check-${check.needs_human ? "missing_info" : "ok"}`}
+        check={check}
+        t={t}
+      />
     </>
   );
 }

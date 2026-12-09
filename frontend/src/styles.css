@@ -66,6 +66,7 @@ pre {
   gap: 10px;
 }
 
+/* Left column: the emails above, the temporary information below. */
 /* Middle column: the diagram above, the case below. The left and right
    columns use the whole height. */
 .centre {
@@ -80,7 +81,6 @@ pre {
   flex: 1;
 }
 
-/* Left column: the emails above, the temporary information below. */
 .left {
   display: flex;
   flex-direction: column;
@@ -143,6 +143,40 @@ input[type="text"] {
   border-radius: 6px;
 }
 
+input[type="date"],
+input[type="time"] {
+  font: inherit;
+  padding: 3px 4px;
+  border: 1px solid #cbd2d9;
+  border-radius: 6px;
+}
+
+/* A panel title with a link ("Edit") at the right. */
+.panel-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+}
+
+/* One entry while a list is being edited (temporary facts, calendar). */
+.edit-row {
+  padding: 6px 0;
+  border-bottom: 1px solid #e4e7eb;
+}
+
+.edit-row input[type="text"],
+.edit-row textarea {
+  padding: 4px 6px;
+}
+
+.edit-line {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 6px;
+  margin: 4px 0;
+}
+
 .row {
   display: flex;
   gap: 8px;
@@ -185,13 +219,16 @@ input[type="text"] {
   margin-left: 14px;
 }
 
-/* Mermaid makes the drawing as wide as its box, so it shrinks to the column. */
+/* The drawing always fills the width of its box; its height follows.
+   (Mermaid limits the width to the drawing's natural size: lifted here.) */
 .diagram-box {
   text-align: center;
 }
 
 .diagram-box svg {
-  max-height: 200px;
+  width: 100%;
+  max-width: 100% !important;
+  height: auto;
 }
 
 /* "Enlarge": the same panel, laid over the page below the header. */
@@ -205,7 +242,7 @@ input[type="text"] {
 }
 
 .diagram-large .diagram-box svg {
-  max-height: 70vh;
+  max-height: 75vh;
 }
 
 /* The running node pulses. Mermaid puts the class name on the node. */
@@ -286,6 +323,7 @@ input[type="text"] {
 }
 
 .status-reply_sent,
+.status-event_confirmed,
 .check-ok,
 .flag-ready {
   background: #b7e4c7;
@@ -362,6 +400,11 @@ input[type="text"] {
 
 .banner-working {
   background: #fff3bf;
+}
+
+.banner-ok {
+  margin-top: 0;
+  background: #e3f6ea;
 }
 
 /* ---------- case info ---------- */
@@ -447,8 +490,17 @@ input[type="text"] {
 
 .check-head {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
-  gap: 8px;
+  gap: 2px 8px;
+}
+
+/* Notes of a check, cut to two lines until "Expand" is clicked. */
+.clamp {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
 }
 
 .check p {

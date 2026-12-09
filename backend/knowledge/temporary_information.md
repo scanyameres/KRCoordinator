@@ -13,3 +13,6 @@ The assistant adds entries when a volunteer keeps them during a review.
 
 ## Entries
 
+- **until 2027-01-31 · staff · added 2026-12-09:** No tables are available at the Kulturraum in January 2027.
+- **until 2027-01-31 · staff · added 2026-12-09:** The Kulturraum will have 50 chairs available during January 2027.
+- **until 2027-01-21 · staff · added 2026-12-09:** The Sprachcafé booking for 21 January 2027 has been cancelled, so the room is available that evening.

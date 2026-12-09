@@ -12,9 +12,10 @@ async function request(path, options) {
   return data;
 }
 
-function post(path, body = {}) {
+// Send data along: POST for an action, PUT to replace a stored list.
+function post(path, body = {}, method = "POST") {
   return request(path, {
-    method: "POST",
+    method,
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
   });
@@ -33,9 +34,12 @@ export const api = {
   // Does a new email continue an open case? A suggestion from the model.
   related: (id) => request(`/emails/${id}/related`),
   attach: (id, caseId) => post(`/emails/${id}/attach`, { case_id: caseId }),
+  // The temporary facts: [{ fact, until, source, added, expired }]
   temporary: () => request("/knowledge/temporary"),
-  // The events in the calendar: [{ date, start, end, title }]
+  saveTemporary: (facts) => post("/knowledge/temporary", facts, "PUT"),
+  // The events in the calendar: [{ id, date, start, end, title, case_id }]
   calendar: () => request("/calendar"),
+  saveCalendar: (events) => post("/calendar", events, "PUT"),
   retry: (id) => post(`/cases/${id}/retry`),
   reset: (id) => request(`/cases/${id}`, { method: "DELETE" }),
 };

@@ -105,6 +105,13 @@ export default function App() {
     reset: () => act(() => api.reset(selectedId)),
   };
 
+  // Store the edited list of temporary facts, then show what was stored.
+  // A refusal is thrown on, and shown by TemporaryInfo.
+  async function saveTemporary(list) {
+    await api.saveTemporary(list);
+    setTemporary(await api.temporary());
+  }
+
   const selectedEmail = emails.find((email) => email.id === selectedId);
 
   return (
@@ -136,7 +143,7 @@ export default function App() {
       <main className="columns">
         <div className="left">
           <EmailList emails={emails} selectedId={selectedId} onSelect={select} t={t} />
-          <TemporaryInfo entries={temporary} t={t} />
+          <TemporaryInfo entries={temporary} onSave={saveTemporary} t={t} />
         </div>
         <div className="centre">
           <GraphDiagram source={diagram} caseData={caseData} t={t} />

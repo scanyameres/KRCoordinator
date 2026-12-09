@@ -16,6 +16,12 @@ There are two major flows to solve: emailing (for event planning), and communica
 ### Emailing
 
 The GUI shows a list of received emails. When a new email arrives (from Hetzner), a small agent (jev?) or defined tool decides if it is related to someone who wants to host an event, or related to any other topic (typically general questions, donations, participation, ...).
+
+The Hetzner webmail and the app must not contradict each other, since some volunteers will keep using the webmail (later; needs checking first):
+
+- An email handled in the app shows as read in the webmail, and a reply sent through the app shows as answered and appears in "Sent".
+- The labels used in the app (topic, case status) are visible in the webmail too, as labels, or as folders if labels are not possible.
+- What volunteers do in the webmail (read, move, delete) is reflected in the app.
 Our focus is event planning. When a human opens the app, they will most likely select an email flagged as "event planning" and the email and its context will be fed to the conversation. This can start the flow:
 
 0. The agent first decides what the email is about. Only a request to host an event goes through steps 2 to 4. For anything else (donations, participation, accessibility, general questions) the agent finds out what is asked, reads the Kulturraum documents it needs, and drafts an answer; the draft is marked as uncertain when a person should decide.
@@ -23,12 +29,12 @@ Our focus is event planning. When a human opens the app, they will most likely s
 2. An agent reviews the suitability of the event, based on content, target audience, and who the organiser is (values can be checked, RAG with past emails, calendar with similar events...)
 3. The agent analyses if there are other questions (room availability, calendar, infrastructure, ...), and answers them accordingly based on the info in the RAG (emails, room info, etc).
 4. The agent generates a draft answer, based on the outcome of 2 and 3. Should we ask questions back? Are there challenges? The draft shall also be flagged if it is "ready" or if the agent was uncertain about the output. If all the information for the event is perfectly fine, answer as described in step 7.
-5. Human intervention: potentially edit draft and send email. The sent reply is added to the conversation and stored. (Sending is simulated for now: the reply is only stored. The early response of step 1 is not kept in the conversation.)
+5. Human intervention: potentially edit draft and send email. The sent reply is added to the conversation and stored. (Sending is simulated for now: the reply is only stored. The early response of step 1 is not kept in the conversation.) Instead of editing the text, the volunteer can also tell the agent what to change and get a new draft; while the agent rewrites, nothing can be sent. In the same text field the volunteer can tell the agent to add, change or delete an event in the calendar.
 
 Eventually, answers will come back from the organiser and will be shown as any other email in the GUI. When the user decides that the agent should work on it,
 
 6. Again, the agent reviews if the event is suitable and if all necessary information is given, and repeats steps 2,3,4 if necessary.
-7. If all the information is ready and correct and calendar is agreed, confirm and send the participation documents "Terms and conditions" (the usage agreement, *Nutzungsvereinbarung*) and "Organizer form" (the event request form, *Datenblatt für Veranstaltungsanmeldungen*). Together they hold the mandatory information about the event; the organiser fills them in, signs, and returns them.
+7. If all the information is ready and correct and calendar is agreed, confirm and send the participation documents "Terms and conditions" (the usage agreement, *Nutzungsvereinbarung*) and "Organizer form" (the event request form, *Datenblatt für Veranstaltungsanmeldungen*). Together they hold the mandatory information about the event; the organiser fills them in, signs, and returns them. The confirmed event is added to the calendar, and the planning ends there. The conversation may continue: later emails are answered without checking or confirming the event again.
 8. Create flyer on if necessary; add event in iCal and Wordpress if necessary
 
 An organiser may also write a new email instead of answering. Before a new
@@ -70,7 +76,8 @@ Newspaper: an email to the local newspaper can be drafted, with a list of upcomi
 ## Interface
 
 - The emails are on the left and the case information on the right, both
-  using the whole height. The diagram and the conversation share the centre.
+  using the whole height. The diagram and the conversation share the centre; the diagram fills the
+  width of the centre.
 - The selected email (case) shows the full list of event details as short
   values, each coloured by its status: confirmed (green), in discussion
   (orange) or missing (red).
@@ -79,3 +86,8 @@ Newspaper: an email to the local newspaper can be drafted, with a list of upcomi
   calendar, the infrastructure or the values. It can be enlarged.
 - The calendar check has a button that opens a small calendar preview with
   the booked days and the requested date.
+- The calendar and the temporary information can be edited by the volunteer:
+  an "Edit" button, then "Save" and "Cancel".
+- The results of the checks are shown in short form; "Expand" shows the
+  whole text.
+- In the change request field of a draft, the Enter key asks for the rewrite.

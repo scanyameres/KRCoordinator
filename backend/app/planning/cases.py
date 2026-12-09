@@ -22,11 +22,16 @@ from functools import lru_cache
 from langchain_core.messages import HumanMessage
 from langgraph.types import Command
 
+from app.calendar_store import forget_case_events
 from app.config import EMAIL_LINKS
 from app.emails import forget_sent_emails, load_emails
 from app.planning.graph import build_graph
 from app.planning.nodes import all_conflicts
 from app.planning.state import DETAIL_NAMES, MANDATORY_DETAILS, detail_status
+
+
+# The statuses in which a run has ended and the next email can come in.
+ANSWERED = ("reply_sent", "event_confirmed", "handled_manually")
 
 
 class CaseError(Exception):
@@ -154,6 +159,8 @@ def case_status(case_id: str) -> str:
     waiting_for_review  a draft, or facts found in a volunteer's review
                         input, are waiting for a volunteer (see `review_type`)
     reply_sent          a reply was sent; waiting for the sender's answer
+    event_confirmed     the confirmation was sent and the event is in the
+                        calendar; the conversation may still go on
     handled_manually    a volunteer rejected the draft and took over
     """
     with _lock:
@@ -217,6 +224,9 @@ def case_view(case_id: str) -> dict:
         "category": state.get("category"),
         "category_reason": state.get("category_reason"),
         "general_check": state.get("general_check"),
+        # The case's entry in the calendar, once its event is confirmed.
+        "calendar_event": state.get("calendar_event"),
+        "path": state.get("path"),
         "acknowledgement": state.get("acknowledgement"),
         "details": details,
         "missing": state.get("missing", []),
@@ -261,7 +271,7 @@ def attach_email(email: dict, case_id: str) -> None:
         raise CaseError("This email already belongs to a case.")
     if case_status(email["id"]) != "new":
         raise CaseError("This email has already started a case of its own.")
-    _require(case_id, "reply_sent", "handled_manually")
+    _require(case_id, *ANSWERED)
     links = _load_links()
     links[email["id"]] = case_id
     _save_links(links)
@@ -306,7 +316,7 @@ def open_cases() -> list[dict]:
 def add_reply(case_id: str, text: str) -> None:
     """Add the organiser's answer. The graph starts again on the same thread
     and finds the whole conversation in the saved state."""
-    _require(case_id, "reply_sent", "handled_manually")
+    _require(case_id, *ANSWERED)
     launch(case_id, {"messages": [HumanMessage(text)]}, new_email=True)
 
 
@@ -318,9 +328,10 @@ def retry(case_id: str) -> None:
 
 def reset(case_id: str) -> None:
     """Forget everything about a case, so it can be started from scratch."""
-    _require(case_id, "new", "error", "waiting_for_review", "reply_sent", "handled_manually")
+    _require(case_id, "new", "error", "waiting_for_review", *ANSWERED)
     get_graph().checkpointer.delete_thread(case_id)
     forget_sent_emails(case_id)
+    forget_case_events(case_id)  # also its entry in the calendar
     with _lock:
         _progress.pop(case_id, None)
     # Emails added to this case become independent emails again.

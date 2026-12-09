@@ -3,10 +3,12 @@
 //
 //   new                 the email, and whether it belongs to an open case
 //                       (RelatedCase: add it there, or start a new case)
-//   running             a note that the assistant is working
+//   running             a note that the assistant is working. During a
+//                       rewrite the old draft stays visible, but locked
 //   waiting_for_review  the draft with approve / rewrite / reject (DraftReview),
 //                       or the facts found in the volunteer's input (KnowledgeReview)
 //   reply_sent,
+//   event_confirmed,
 //   handled_manually    a box to type in the organiser's answer
 //   error               the error and a retry button
 
@@ -25,6 +27,8 @@ export default function CasePanel({ email, caseData, actions, busy, actionError,
   }
 
   const status = caseData.status;
+  const reviewingDraft = status === "waiting_for_review" && caseData.review_type === "draft";
+  const rewriting = status === "running" && Boolean(caseData.draft);
   // Before the case starts, the conversation is just the email itself.
   const messages =
     caseData.messages.length > 0
@@ -81,15 +85,17 @@ export default function CasePanel({ email, caseData, actions, busy, actionError,
         </div>
       )}
 
-      {status === "waiting_for_review" && caseData.review_type === "draft" && (
-        <DraftReview caseData={caseData} onAnswer={actions.review} busy={busy} t={t} />
+      {/* The draft. While the assistant works on it (a rewrite was asked for)
+          it stays visible but locked: the final version is not there yet. */}
+      {(reviewingDraft || rewriting) && (
+        <DraftReview caseData={caseData} onAnswer={actions.review} busy={busy} locked={rewriting} t={t} />
       )}
 
       {status === "waiting_for_review" && caseData.review_type === "knowledge" && (
         <KnowledgeReview caseData={caseData} onAnswer={actions.knowledge} busy={busy} t={t} />
       )}
 
-      {(status === "reply_sent" || status === "handled_manually") && (
+      {["reply_sent", "event_confirmed", "handled_manually"].includes(status) && (
         <ReplyBox onSend={actions.reply} busy={busy} t={t} />
       )}
     </section>

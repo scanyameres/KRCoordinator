@@ -1,6 +1,6 @@
 // Top of the middle column: the assistant's graph, with the nodes coloured
-// by what they are doing for the selected case. The drawing is scaled to fit
-// the column; "Enlarge" shows it across the whole page.
+// by what they are doing for the selected case. The drawing fills the width
+// of the column; "Enlarge" shows it across the whole page.
 //
 // The API sends the graph as Mermaid text (a small language for diagrams).
 // This component adds a few lines that colour the nodes, and lets the Mermaid
@@ -22,7 +22,8 @@ const STYLES = `
 
 // The tools are not nodes of the graph: they are used inside these agent nodes.
 const TOOL_USERS = {
-  get_calendar: ["check_calendar", "answer_general_request"],
+  get_calendar: ["check_calendar", "answer_general_request", "revise_draft"],
+  change_calendar: ["revise_draft"],
   read_document: ["answer_general_request"],
 };
 
@@ -40,7 +41,7 @@ function colourLines(caseData) {
     waiting.add(caseData.review_type === "knowledge" ? "review_knowledge" : "human_review");
   }
   if (running.size || done.size) done.add("__start__");
-  if (done.size && ["reply_sent", "handled_manually"].includes(caseData.status)) {
+  if (done.size && ["reply_sent", "event_confirmed", "handled_manually"].includes(caseData.status)) {
     done.add("__end__");
   }
   // A tool is shown as running while a node that uses it is running.

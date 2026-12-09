@@ -19,12 +19,13 @@ added to an existing case leads to that case (`cases.case_for_email`).
 from typing import Literal
 
 from fastapi import FastAPI, HTTPException
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from app.emails import get_email, load_emails
 from app.planning import cases
 from app.planning.graph import graph_diagram
-from app.planning.knowledge import list_temporary, load_events
+from app.calendar_store import load_events, save_events
+from app.planning.knowledge import list_temporary, save_temporary
 from app.planning.matching import find_related_case
 
 app = FastAPI(title="KRCoordinator")
@@ -51,6 +52,26 @@ class KnowledgeAnswer(BaseModel):
     back_to_draft: bool = False  # the volunteer was mistaken: back to the draft
 
 
+DATE = r"^\d{4}-\d{2}-\d{2}$"
+TIME = r"^\d{2}:\d{2}$"
+
+
+class CalendarEvent(BaseModel):
+    id: str | None = None  # empty for an event the volunteer just added
+    date: str = Field(pattern=DATE)
+    start: str = Field(pattern=TIME)
+    end: str = Field(pattern=TIME)
+    title: str = Field(min_length=1)
+    case_id: str | None = None  # the conversation the event belongs to, if any
+
+
+class TemporaryFact(BaseModel):
+    fact: str = Field(min_length=1)
+    until: str = Field(pattern=DATE)  # the last day the fact is valid
+    source: str | None = None
+    added: str | None = None
+
+
 class AttachRequest(BaseModel):
     case_id: str  # the case the email belongs to
 
@@ -75,6 +96,15 @@ def perform(action, *args) -> dict:
         action(*args)
     except cases.CaseError as error:
         raise HTTPException(status_code=409, detail=str(error))
+    return {"ok": True}
+
+
+def save(function, entries: list[dict]) -> dict:
+    """Store an edited list; an entry that makes no sense answers 422."""
+    try:
+        function(entries)
+    except ValueError as error:  # e.g. the 31st of February
+        raise HTTPException(status_code=422, detail=str(error))
     return {"ok": True}
 
 
@@ -113,6 +143,18 @@ def temporary_information() -> list[dict]:
 def calendar() -> list[dict]:
     """The events in the calendar, for the calendar preview in the interface."""
     return load_events()
+
+
+@app.put("/api/knowledge/temporary")
+def edit_temporary_information(facts: list[TemporaryFact]) -> dict:
+    """Replace the temporary facts with the list a volunteer edited."""
+    return save(save_temporary, [fact.model_dump() for fact in facts])
+
+
+@app.put("/api/calendar")
+def edit_calendar(events: list[CalendarEvent]) -> dict:
+    """Replace the calendar with the list a volunteer edited."""
+    return save(save_events, [event.model_dump() for event in events])
 
 
 @app.get("/api/graph")

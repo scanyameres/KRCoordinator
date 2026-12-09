@@ -231,6 +231,17 @@ class GeneralAnswer(BaseModel):
     )
 
 
+class Revision(BaseModel):
+    """What `revise_draft` hands back after following the volunteer's feedback."""
+
+    draft: str = Field(
+        description=(
+            "The complete new text of the email, ready to send. Only the "
+            "email: no comments about what you changed."
+        )
+    )
+
+
 # "answer" is the decision on the general path; the other three come from `decide`.
 Decision = Literal["confirm", "ask_back", "decline", "answer"]
 
@@ -245,6 +256,16 @@ class CaseState(TypedDict):
     # sentence of explanation. Decides the path through the graph.
     category: str | None
     category_reason: str | None
+
+    # Set at the start of every run by `classify_email`:
+    # - the calendar entry of this case, if its event is confirmed and in the
+    #   calendar (a dict, see `app/calendar_store.py`), otherwise None;
+    # - the path this run takes: "event" (details, checks, decision) or
+    #   "general" (answered from the documents). A request to host an event
+    #   takes the event path until it is confirmed; later emails about the
+    #   confirmed event are answered on the general path.
+    calendar_event: dict | None
+    path: Literal["event", "general"] | None
 
     # Short reply sent while the proposal is processed (step 1). Written once.
     acknowledgement: str | None
@@ -283,7 +304,8 @@ class CaseState(TypedDict):
     review_answer: dict | None
     knowledge_notes: list[dict] | None
 
-    # Where the case stands: "in_review", "reply_sent" or "handled_manually".
+    # Where the case stands: "in_review", "reply_sent", "event_confirmed"
+    # (confirmation sent and event in the calendar) or "handled_manually".
     status: str | None
 
     # Trail of what happened, for the volunteer. `operator.add` is the reducer:
