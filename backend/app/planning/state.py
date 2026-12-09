@@ -246,7 +246,7 @@ class CaseState(TypedDict):
     review_answer: dict | None
     knowledge_notes: list[dict] | None
 
-    # Where the case stands: "in_review", "reply_approved" or "handled_manually".
+    # Where the case stands: "in_review", "reply_sent" or "handled_manually".
     status: str | None
 
     # Trail of what happened, for the volunteer. `operator.add` is the reducer:

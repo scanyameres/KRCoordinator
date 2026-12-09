@@ -65,10 +65,10 @@ def show_case(graph, config: dict) -> None:
 
     print(f"\n{LINE}\nCONVERSATION")
     for message in state["messages"]:
-        sender = "Organiser" if message.type == "human" else "Kulturraum (approved reply)"
+        sender = "Organiser" if message.type == "human" else "Kulturraum (sent reply)"
         print(f"\n[{sender}]\n{message.content}")
 
-    # The short first reply is only relevant until a full reply has been approved.
+    # The short first reply is only relevant until a full reply has been sent.
     if state.get("acknowledgement") and len(state["messages"]) == 1:
         print(f"\n{LINE}\nFIRST SHORT REPLY (draft)\n{state['acknowledgement']}")
 

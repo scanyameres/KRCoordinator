@@ -24,13 +24,16 @@
                                  v
                            human_review  <----------- revise_draft
                              |    |                         ^
-                approve/reject    | edit / revise           |
-                            END   v                         |
-                        check_reviewer_input ---------------+  or END  (nothing found)
-                                  |
-                                  v  facts found: new, temporary or contradicting
-                          review_knowledge -------> revise_draft, END,
-                                                    or back to human_review
+            approve or reject     | edit / revise           |
+                             |    v                         |
+                             |  check_reviewer_input -------+
+                             |    |
+                             |    v  facts found: new, temporary or contradicting
+                             |  review_knowledge ----> revise_draft,
+                             |    |                    or back to human_review
+                             v    v
+               (reject) END  send_reply --> END
+                             ("sends" the final text; simulated for now)
 
 human_review, check_reviewer_input and review_knowledge route themselves with
 `Command`; their possible next steps are named in their return types.
@@ -43,7 +46,7 @@ whole conversation.
 import sqlite3
 
 from langgraph.checkpoint.sqlite import SqliteSaver
-from langgraph.graph import START, StateGraph
+from langgraph.graph import END, START, StateGraph
 from langgraph.types import RetryPolicy
 
 from app.config import CASES_DB
@@ -80,6 +83,7 @@ def build_graph(checkpointer=None):
     builder.add_node("check_reviewer_input", nodes.check_reviewer_input, retry_policy=retry)
     # No retry here: this node writes to the knowledge files after the pause.
     builder.add_node("review_knowledge", nodes.review_knowledge)
+    builder.add_node("send_reply", nodes.send_reply)
 
     builder.add_edge(START, "classify_email")
     builder.add_edge("classify_email", "acknowledge")
@@ -110,6 +114,7 @@ def build_graph(checkpointer=None):
     # edges here: they route themselves with Command. revise_draft leads back
     # to the review.
     builder.add_edge("revise_draft", "human_review")
+    builder.add_edge("send_reply", END)
 
     if checkpointer is None:
         CASES_DB.parent.mkdir(exist_ok=True)

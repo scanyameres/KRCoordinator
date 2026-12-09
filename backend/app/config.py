@@ -43,3 +43,7 @@ CASES_DB = REPO_ROOT / "backend" / "data" / "cases.sqlite"
 # Which later email belongs to which case (when an organiser wrote a new email
 # instead of answering). A small JSON file next to the case database.
 EMAIL_LINKS = REPO_ROOT / "backend" / "data" / "email_links.json"
+
+# The replies a volunteer has sent. Sending is simulated for now: a reply is
+# only written to this file. Ignored by git.
+SENT_EMAILS = REPO_ROOT / "backend" / "data" / "sent_emails.json"

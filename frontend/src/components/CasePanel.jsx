@@ -6,7 +6,7 @@
 //   running             a note that the assistant is working
 //   waiting_for_review  the draft with approve / rewrite / reject (DraftReview),
 //                       or the facts found in the volunteer's input (KnowledgeReview)
-//   reply_approved,
+//   reply_sent,
 //   handled_manually    a box to type in the organiser's answer
 //   error               the error and a retry button
 
@@ -30,7 +30,7 @@ export default function CasePanel({ email, caseData, actions, busy, actionError,
     caseData.messages.length > 0
       ? caseData.messages
       : [{ from: "organiser", text: `From: ${email.sender}\nSubject: ${email.subject}\n\n${email.body}` }];
-  // The short first reply matters until a full reply has been approved.
+  // The short first reply matters until a full reply has been sent.
   const showAcknowledgement = caseData.acknowledgement && caseData.messages.length === 1;
 
   return (
@@ -89,7 +89,7 @@ export default function CasePanel({ email, caseData, actions, busy, actionError,
         <KnowledgeReview caseData={caseData} onAnswer={actions.knowledge} busy={busy} t={t} />
       )}
 
-      {(status === "reply_approved" || status === "handled_manually") && (
+      {(status === "reply_sent" || status === "handled_manually") && (
         <ReplyBox onSend={actions.reply} busy={busy} t={t} />
       )}
     </section>

@@ -39,7 +39,7 @@ function colourLines(caseData) {
     waiting.add(caseData.review_type === "knowledge" ? "review_knowledge" : "human_review");
   }
   if (running.size || done.size) done.add("__start__");
-  if (done.size && ["reply_approved", "handled_manually"].includes(caseData.status)) {
+  if (done.size && ["reply_sent", "handled_manually"].includes(caseData.status)) {
     done.add("__end__");
   }
   // A tool is shown as running while a node that uses it is running.

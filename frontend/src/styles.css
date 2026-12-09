@@ -243,7 +243,7 @@ input[type="text"] {
   background: #a5d8ff;
 }
 
-.status-reply_approved,
+.status-reply_sent,
 .check-ok,
 .flag-ready {
   background: #b7e4c7;

@@ -23,7 +23,7 @@ from langchain_core.messages import HumanMessage
 from langgraph.types import Command
 
 from app.config import EMAIL_LINKS
-from app.emails import load_emails
+from app.emails import forget_sent_emails, load_emails
 from app.planning.graph import build_graph
 from app.planning.nodes import all_conflicts
 from app.planning.state import MANDATORY_DETAILS, EventDetails
@@ -153,7 +153,7 @@ def case_status(case_id: str) -> str:
     error               the last run stopped with an error
     waiting_for_review  a draft, or facts found in a volunteer's review
                         input, are waiting for a volunteer (see `review_type`)
-    reply_approved      a reply was approved; waiting for the organiser
+    reply_sent          a reply was sent; waiting for the sender's answer
     handled_manually    a volunteer rejected the draft and took over
     """
     with _lock:
@@ -168,7 +168,9 @@ def case_status(case_id: str) -> str:
         return "waiting_for_review"
     if snapshot.next:  # the graph stopped in the middle without a review
         return "error"
-    return snapshot.values.get("status") or "new"
+    status = snapshot.values.get("status") or "new"
+    # Cases saved before replies were "sent" still carry the old name.
+    return "reply_sent" if status == "reply_approved" else status
 
 
 def review_type(case_id: str) -> str | None:
@@ -253,7 +255,7 @@ def attach_email(email: dict, case_id: str) -> None:
         raise CaseError("This email already belongs to a case.")
     if case_status(email["id"]) != "new":
         raise CaseError("This email has already started a case of its own.")
-    _require(case_id, "reply_approved", "handled_manually")
+    _require(case_id, "reply_sent", "handled_manually")
     links = _load_links()
     links[email["id"]] = case_id
     _save_links(links)
@@ -298,7 +300,7 @@ def open_cases() -> list[dict]:
 def add_reply(case_id: str, text: str) -> None:
     """Add the organiser's answer. The graph starts again on the same thread
     and finds the whole conversation in the saved state."""
-    _require(case_id, "reply_approved", "handled_manually")
+    _require(case_id, "reply_sent", "handled_manually")
     launch(case_id, {"messages": [HumanMessage(text)]}, new_email=True)
 
 
@@ -310,8 +312,9 @@ def retry(case_id: str) -> None:
 
 def reset(case_id: str) -> None:
     """Forget everything about a case, so it can be started from scratch."""
-    _require(case_id, "new", "error", "waiting_for_review", "reply_approved", "handled_manually")
+    _require(case_id, "new", "error", "waiting_for_review", "reply_sent", "handled_manually")
     get_graph().checkpointer.delete_thread(case_id)
+    forget_sent_emails(case_id)
     with _lock:
         _progress.pop(case_id, None)
     # Emails added to this case become independent emails again.

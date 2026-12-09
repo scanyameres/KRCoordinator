@@ -20,6 +20,7 @@ wants to change. What happens inside differs per node:
     review_knowledge      no model: pauses again so the volunteer keeps,
                           updates or discards those facts
     revise_draft          one model call
+    send_reply            no model: "sends" the approved reply (simulated)
 
 The models produce data and text; the path through the graph is decided by
 plain code (`route_by_category`, `decide`, `route_by_decision`, `human_review`).
@@ -31,9 +32,11 @@ from typing import Literal
 from langchain.agents import create_agent
 from langchain.agents.structured_output import ToolStrategy
 from langchain_core.messages import AIMessage
+from langchain_core.runnables import RunnableConfig
 from langgraph.graph import END
 from langgraph.types import Command, interrupt
 
+from app.emails import send_email
 from app.llm import get_model
 from app.planning.knowledge import (
     add_learned_entry,
@@ -547,7 +550,7 @@ def draft_decline(state: CaseState) -> dict:
 
 def human_review(
     state: CaseState,
-) -> Command[Literal["check_reviewer_input", END]]:
+) -> Command[Literal["check_reviewer_input", "send_reply", END]]:
     """Step 5: pause until a volunteer has looked at the draft.
 
     `interrupt()` stops the graph and hands its argument to the caller. The
@@ -584,7 +587,7 @@ def human_review(
         )
 
     if action == "approve":
-        return continue_review(state, answer, "human_review: reply approved (approve)")
+        return continue_review(state, answer, "human_review: draft approved")
 
     return Command(
         update={
@@ -600,7 +603,7 @@ def human_review(
 def continue_review(state: CaseState, answer: dict, step: str) -> Command:
     """Carry out an approve, edit or revise answer. Used by the three review nodes.
 
-    approve / edit   the reply joins the conversation, the run ends
+    approve / edit   the final text goes to `send_reply`
     revise           the model rewrites the draft, then it is reviewed again
     """
     done = {"review_answer": None, "knowledge_notes": None}  # the review step is over
@@ -613,22 +616,32 @@ def continue_review(state: CaseState, answer: dict, step: str) -> Command:
 
     final_text = answer["text"] if answer["action"] == "edit" else state["draft"]
     return Command(
-        update={
-            **done,
-            # The approved reply joins the conversation as our message.
-            "messages": [AIMessage(final_text)],
-            "draft": None,
-            "feedback": None,
-            "status": "reply_approved",
-            "steps": [step],
-        },
-        goto=END,
+        update={**done, "draft": final_text, "feedback": None, "steps": [step]},
+        goto="send_reply",
     )
+
+
+def send_reply(state: CaseState, config: RunnableConfig) -> dict:
+    """Send the reply the volunteer approved, and add it to the conversation.
+
+    Sending is simulated: the reply is stored in `data/sent_emails.json`
+    (`app/emails.py`, `send_email`). Connecting the real mailbox later only
+    changes that function. The node also receives the run's `config`, because
+    the thread_id in it is the id of the case, which says whom to write to.
+    """
+    sent = send_email(config["configurable"]["thread_id"], state["draft"])
+    return {
+        # The sent reply joins the conversation as our message.
+        "messages": [AIMessage(state["draft"])],
+        "draft": None,
+        "status": "reply_sent",
+        "steps": [f"send_reply: reply sent to {sent['to'] or 'the sender'} (simulated)"],
+    }
 
 
 def check_reviewer_input(
     state: CaseState,
-) -> Command[Literal["review_knowledge", "revise_draft", END]]:
+) -> Command[Literal["review_knowledge", "revise_draft", "send_reply"]]:
     """Look for Kulturraum facts in the volunteer's edit or change request.
 
     Facts that are new, temporary, or contradict the documents go to
@@ -681,7 +694,7 @@ def check_reviewer_input(
 
 def review_knowledge(
     state: CaseState,
-) -> Command[Literal["human_review", "revise_draft", END]]:
+) -> Command[Literal["human_review", "revise_draft", "send_reply"]]:
     """Pause again: the volunteer decides about each fact found in their input.
 
     The answer is a dict:
