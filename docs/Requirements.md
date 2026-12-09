@@ -18,11 +18,12 @@ There are two major flows to solve: emailing (for event planning), and communica
 The GUI shows a list of received emails. When a new email arrives (from Hetzner), a small agent (jev?) or defined tool decides if it is related to someone who wants to host an event, or related to any other topic (typically general questions, donations, participation, ...).
 Our focus is event planning. When a human opens the app, they will most likely select an email flagged as "event planning" and the email and its context will be fed to the conversation. This can start the flow:
 
-1. The agent drafts an early response to the organiser, appreciating the proposal and asking for patience while we process the request.
+0. The agent first decides what the email is about. Only a request to host an event goes through steps 2 to 4. For anything else (donations, participation, accessibility, general questions) the agent finds out what is asked, reads the Kulturraum documents it needs, and drafts an answer; the draft is marked as uncertain when a person should decide.
+1. The agent drafts an early response to the sender, thanking them for their message and saying that the team will come back within a few days. It is personalised, but does not assume that the email is about an event.
 2. An agent reviews the suitability of the event, based on content, target audience, and who the organiser is (values can be checked, RAG with past emails, calendar with similar events...)
 3. The agent analyses if there are other questions (room availability, calendar, infrastructure, ...), and answers them accordingly based on the info in the RAG (emails, room info, etc).
 4. The agent generates a draft answer, based on the outcome of 2 and 3. Should we ask questions back? Are there challenges? The draft shall also be flagged if it is "ready" or if the agent was uncertain about the output. If all the information for the event is perfectly fine, answer as described in step 7.
-5. Human intervention: potentially edit draft and send email.
+5. Human intervention: potentially edit draft and send email. The sent reply is added to the conversation and stored. (Sending is simulated for now: the reply is only stored. The early response of step 1 is not kept in the conversation.)
 
 Eventually, answers will come back from the organiser and will be shown as any other email in the GUI. When the user decides that the agent should work on it,
 
@@ -34,6 +35,8 @@ An organiser may also write a new email instead of answering. Before a new
 case is started, the assistant suggests whether the email continues an open
 case; it must not rely on the subject or the sender alone, since one person
 may organise several similar events. The volunteer confirms the suggestion.
+If the email looks like a new conversation, no other conversation is offered
+or pre-selected; the volunteer can still ask for the list of open ones.
 
 When a volunteer edits a draft or asks for a rewrite, their words may contain
 information about the Kulturraum. Before the reply is sent, the assistant
@@ -66,8 +69,13 @@ Newspaper: an email to the local newspaper can be drafted, with a list of upcomi
 
 ## Interface
 
-- The selected email (case) shows the event details the agent has collected
-  so far, and which mandatory details are still missing.
+- The emails are on the left and the case information on the right, both
+  using the whole height. The diagram and the conversation share the centre.
+- The selected email (case) shows the full list of event details as short
+  values, each coloured by its status: confirmed (green), in discussion
+  (orange) or missing (red).
 - A diagram of the agent's nodes and tools stays visible and highlights the
   step that is currently running, so it is clear when the agent checks the
-  calendar, the infrastructure or the values.
+  calendar, the infrastructure or the values. It can be enlarged.
+- The calendar check has a button that opens a small calendar preview with
+  the booked days and the requested date.

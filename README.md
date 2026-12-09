@@ -1,7 +1,7 @@
 # KRCoordinator
 
 Coordination assistant for the Kulturraum, a volunteer-run cultural space in Lindau.
-It helps volunteers handle event proposals that arrive by email.
+It helps volunteers answer the emails that arrive, above all event proposals.
 
 - What it should do: [docs/Requirements.md](docs/Requirements.md)
 - What the project is and how it is built: [docs/Architecture.md](docs/Architecture.md)
@@ -9,15 +9,19 @@ It helps volunteers handle event proposals that arrive by email.
 
 ## Current state
 
-- **Block 1, triage:** one LLM call labels each stored email as `event_planning` or `other`. Needs Docker.
-- **Block 2, event planning:** a LangGraph graph works on one proposal: it collects
-  the event details, checks the rules, the calendar and the room, drafts a reply
-  and waits for a volunteer to approve it.
+- **Block 1, triage:** one LLM call labels each stored email with its kind of request
+  (`event_planning`, `financing`, `participation`, ...). Needs Docker.
+- **Block 2, the graph:** a LangGraph graph works on one email. It first labels it
+  (the same triage). For an event request it collects the event details, checks
+  the rules, the calendar and the room, and drafts a reply; any other email is
+  answered from the Kulturraum documents. A volunteer reviews every draft before
+  it is "sent".
 - **Block 3, web interface:** select an email, start the assistant, watch the
   graph work, and review the draft in the browser.
 
 Emails and calendar are invented, the Kulturraum documents are real (without
-personal phone numbers), and nothing is sent anywhere. Blocks 2 and 3 run without Docker.
+personal phone numbers), and nothing is really sent: a sent reply is only stored
+in `backend/data/sent_emails.json`. Blocks 2 and 3 run without Docker.
 
 ## Setup
 
@@ -62,13 +66,19 @@ npm run dev
 Then open <http://localhost:5173>.
 
 1. Select an email on the left and press "Let the assistant work on it".
-2. Watch the diagram at the top: the running step is yellow, finished steps
-   are green, and the review step turns blue when it waits for you.
-3. On the right, the event details fill in. Mandatory details the organiser
-   has not given are marked "missing".
-4. Review the draft in the middle: approve it (changed or unchanged), ask for
+2. Watch the diagram at the top of the middle column ("Enlarge" shows it
+   bigger): the running step is yellow, finished steps are green, and the
+   review step turns blue when it waits for you.
+3. On the right, the kind of request appears. For an event request the event
+   details fill in: green is confirmed, orange is still in discussion, red is
+   missing. "Show calendar" at the calendar check opens a small calendar.
+4. Review the draft in the middle: send it (changed or unchanged), ask for
    a rewrite, or reject it.
-5. After approving, type the organiser's answer into the box to continue the case.
+5. After sending, type the organiser's answer into the box to continue the case.
+
+Things to try: "Spendenquittung" (a donation receipt) takes the short path
+without the event checks. "Mein Leseabend – Terminvorschlag" is recognised as
+a follow-up once the first email has been worked on.
 
 "Start over" next to the subject forgets the case. EN / DE at the top right
 switches the language of the interface. <http://localhost:8000/docs> lists
@@ -82,18 +92,18 @@ The same graph without the browser. Run from the `backend` folder:
 uv run python -m app.run_case
 ```
 
-Choose one of the five fake emails. The assistant drafts a first short reply,
-runs its three checks and shows you a draft answer. Then you decide:
+Choose one of the fake emails. The assistant drafts a first short reply,
+runs its checks and shows you a draft answer. Then you decide:
 
 | Key | What happens |
 |---|---|
-| `a` | Approve the draft. It joins the conversation as the Kulturraum's reply. |
+| `a` | Approve the draft. It is "sent" (stored) and joins the conversation as the Kulturraum's reply. |
 | `e` | Replace the draft with your own text. |
 | `r` | Tell the assistant what to change; it rewrites the draft and asks again. |
 | `j` | Reject the draft. The case is marked as handled by a volunteer. |
 | `l` | Decide later. The case stays "waiting for review", also after a restart. |
 
-Choose an approved case again to type the organiser's answer. The assistant
+Choose a case with a sent reply again to type the organiser's answer. The assistant
 then checks the proposal again with the whole conversation in view.
 
 Things to try:

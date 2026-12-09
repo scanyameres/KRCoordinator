@@ -9,15 +9,17 @@ Legend: ✅ done · 🟡 partly done · ⬜ not started
    - Done: purpose, usefulness and target users described in `docs/Architecture.md` ("Purpose") and `CLAUDE.md` ("Functionality").
    - Missing: a short user-facing version in the final documentation.
 2. 🟡 **Core Functionality**
-   - Done: email triage (`backend/app/triage.py`, `classify_email`), run from the terminal (`backend/app/run_triage.py`, `main`).
+   - Done: email triage by kind of request (`backend/app/triage.py`, `classify_conversation`), as the first node of the graph (`planning/nodes.py`, `classify_email`, `route_by_category`) and from the terminal (`backend/app/run_triage.py`, `main`).
    - Done: the event-planning graph (`backend/app/planning/graph.py`, `build_graph`): first short reply, three parallel checks, decision, draft, human review with approve / edit / revise / reject (`backend/app/planning/nodes.py`), follow-up emails on the same case, used from the terminal (`backend/app/run_case.py`, `main`). Invented data only.
-   - Done: event details collected into a fixed form, and missing mandatory details worked out by code (`planning/nodes.py`, `extract_event_details`; `planning/state.py`, `missing_details`).
+   - Done: emails that are not event requests are answered by an agent that reads the documents it needs (`planning/nodes.py`, `answer_general_request`; `planning/knowledge.py`, `read_document`).
+   - Done: an approved reply is "sent": stored and added to the conversation (`planning/nodes.py`, `send_reply`; `app/emails.py`, `send_email`). Sending is simulated.
+   - Done: event details collected into a fixed form; code works out which are confirmed, in discussion or missing (`planning/nodes.py`, `extract_event_details`; `planning/state.py`, `missing_details`, `detail_status`).
    - Done: an email that continues a case although written as a new email: the model suggests the case (`planning/matching.py`, `find_related_case`), the volunteer adds it (`planning/cases.py`, `attach_email`).
    - Done: facts in the volunteer's review input are checked and kept, updated or discarded before the reply is sent (`planning/nodes.py`, `check_reviewer_input`, `review_knowledge`); temporary facts with an end date (`planning/knowledge.py`, `add_learned_entry`, `load_info`); disagreements between documents reported by the checks (`planning/state.py`, `CheckResult.conflicts`; `nodes.py`, `decide`).
-   - Missing: automatic triage in front of the graph (postponed on purpose: a volunteer starts each email by hand), search over past emails, modifications and cancellations, flyer and calendar entries, the communications flow (newsletter, newspaper).
+   - Missing: starting the graph automatically when an email arrives (postponed on purpose: a volunteer starts each email by hand), really sending email, search over past emails, modifications and cancellations, flyer and calendar entries, the communications flow (newsletter, newspaper).
 3. 🟡 **User Interface**
-   - Done: web interface (`frontend/src/App.jsx`) on top of the API (`backend/app/api.py`): email list with case status (`EmailList.jsx`), conversation and draft review (`CasePanel.jsx`, `DraftReview.jsx`), review of facts from the volunteer's input (`KnowledgeReview.jsx`), suggestion of a related case (`RelatedCase.jsx`), list of temporary information (`TemporaryInfo.jsx`), warning when sources disagree (`CaseInfo.jsx`), event details with missing mandatory ones marked, checks and steps (`CaseInfo.jsx`), live diagram of the graph (`GraphDiagram.jsx`), English and German (`strings.js`).
-   - Missing: filters, calendar preview, communications flow, sign-in.
+   - Done: web interface (`frontend/src/App.jsx`) on top of the API (`backend/app/api.py`): email list with case status (`EmailList.jsx`), conversation and draft review (`CasePanel.jsx`, `DraftReview.jsx`), review of facts from the volunteer's input (`KnowledgeReview.jsx`), suggestion of a related case (`RelatedCase.jsx`), list of temporary information (`TemporaryInfo.jsx`), warning when sources disagree (`CaseInfo.jsx`), kind of request, event details coloured by status, checks and steps (`CaseInfo.jsx`), calendar preview (`CalendarPreview.jsx`), live diagram of the graph (`GraphDiagram.jsx`), English and German (`strings.js`).
+   - Missing: filters, communications flow, sign-in.
 4. 🟡 **Technical Implementation**
    - Done: readable errors for a missing key (`triage.py`, `build_triage_model`; `llm.py`, `get_model`) and an unreachable database (`db.py`, `connect`); one failing email does not stop the others (`run_triage.py`, `main`).
    - Done: LangGraph state with reducers (`planning/state.py`, `CaseState`), conditional edge and `Command` routing, model nodes retried up to three times (`planning/graph.py`, `build_graph`), tool errors returned to the model as text (`planning/knowledge.py`, `get_calendar`), a failed run keeps the saved case (`run_case.py`, `run`).
@@ -51,7 +53,7 @@ Legend: ✅ done · 🟡 partly done · ⬜ not started
    - Done: short-term memory per case: the state is saved after every step with the SQLite checkpointer under the case's `thread_id` and survives a restart (`planning/graph.py`, `build_graph`).
    - Missing: long-term memory across cases (for example what is known about an organiser); Postgres instead of SQLite.
 3. ⬜ **One more function tool calling an external API**
-   - Groundwork: `get_calendar` tool over the invented calendar file (`planning/knowledge.py`), used by the agent in `check_calendar`.
+   - Groundwork: two local tools (`planning/knowledge.py`): `get_calendar` over the invented calendar file, used by the agents in `check_calendar` and `answer_general_request`, and `read_document` over the Kulturraum documents.
    - Missing: a tool that calls a real external service. Candidates: calendar, WordPress.
 4. ⬜ **User authentication and personalisation**
    - Missing: everything. Planned roles: drafter, sender, admin.
@@ -70,7 +72,7 @@ Legend: ✅ done · 🟡 partly done · ⬜ not started
 ### Hard
 
 1. ⬜ **Agentic RAG**
-   - Groundwork: the Kulturraum's reference documents compiled into one Markdown file per topic (`backend/knowledge/`); each check loads its fixed set of files as context (`planning/knowledge.py`, `load_info`; `planning/nodes.py`, `VALUES_DOCS` etc.). No retrieval yet.
+   - Groundwork: the Kulturraum's reference documents compiled into one Markdown file per topic (`backend/knowledge/`); each check loads its fixed set of files as context (`planning/knowledge.py`, `load_info`; `planning/nodes.py`, `VALUES_DOCS` etc.). The general path lets its agent choose which files to read (`read_document` tool), a first step towards agentic retrieval. No search yet.
    - Missing: retrieval over past emails and these documents.
 2. ⬜ **LLM observability** (LangSmith, Langfuse, ...)
    - Missing: everything.
