@@ -1,6 +1,9 @@
 // Top of the middle column: the assistant's graph, with the nodes coloured
-// by what they are doing for the selected case. The drawing fills the width
-// of the column; "Enlarge" shows it across the whole page.
+// by what they are doing for the selected case. The drawing fills the panel
+// as far as it can (the bar below the panel changes its height); "Enlarge"
+// shows it across the whole page. Three buttons in the title set its height:
+// full (the default), small (a low strip, still readable at a glance) and
+// closed (only the title).
 //
 // The API sends the graph as Mermaid text (a small language for diagrams).
 // This component adds a few lines that colour the nodes, and lets the Mermaid
@@ -20,12 +23,18 @@ const STYLES = `
 	classDef waiting fill:#a5d8ff,stroke:#1c7ed6,stroke-width:2px;
 `;
 
-// The tools are not nodes of the graph: they are used inside these agent nodes.
-const TOOL_USERS = {
-  get_calendar: ["check_calendar", "answer_general_request", "revise_draft"],
-  change_calendar: ["revise_draft"],
-  read_document: ["answer_general_request"],
+// The tools are not nodes of the graph: they are used inside agent nodes.
+// Each tool box in the drawing: {box id: [tool name, agents next to it]}.
+// get_calendar is drawn twice (see DIAGRAM_TOOLS in backend/app/planning/graph.py).
+const TOOL_NODES = {
+  get_calendar: ["get_calendar", ["check_calendar", "answer_general_request"]],
+  read_document: ["read_document", ["answer_general_request"]],
+  revise_get_calendar: ["get_calendar", ["revise_draft"]],
+  change_calendar: ["change_calendar", ["revise_draft"]],
 };
+
+// The three heights of the diagram panel, chosen with the buttons in its title.
+export const DIAGRAM_SIZES = ["full", "small", "closed"];
 
 // Work out which nodes are running, done or waiting, as Mermaid "class" lines.
 function colourLines(caseData) {
@@ -44,10 +53,12 @@ function colourLines(caseData) {
   if (done.size && ["reply_sent", "event_confirmed", "handled_manually"].includes(caseData.status)) {
     done.add("__end__");
   }
-  // A tool is shown as running while a node that uses it is running.
-  for (const tool of caseData.tools_used) {
-    const inUse = (TOOL_USERS[tool] || []).some((node) => running.has(node));
-    (inUse ? running : done).add(tool);
+  // A used tool is shown as running while an agent next to it is running,
+  // and as done once such an agent is done.
+  for (const [box, [tool, agents]] of Object.entries(TOOL_NODES)) {
+    if (!caseData.tools_used.includes(tool)) continue;
+    if (agents.some((agent) => running.has(agent))) running.add(box);
+    else if (agents.some((agent) => done.has(agent))) done.add(box);
   }
   // A node that runs again (or waits) is no longer shown as done.
   for (const name of [...running, ...waiting]) done.delete(name);
@@ -56,7 +67,9 @@ function colourLines(caseData) {
   return line(running, "running") + line(done, "done") + line(waiting, "waiting");
 }
 
-export default function GraphDiagram({ source, caseData, t }) {
+// `size` is one of DIAGRAM_SIZES; App.jsx keeps it, because the column
+// around the panel changes with it. `onSize` chooses another size.
+export default function GraphDiagram({ source, caseData, size, onSize, t }) {
   const box = useRef(null); // the page element the drawing is put into
   const [large, setLarge] = useState(false); // true: shown across the whole page
 
@@ -79,8 +92,11 @@ export default function GraphDiagram({ source, caseData, t }) {
     };
   }, [text]);
 
+  // "Enlarge" always shows the whole drawing, whatever the size in the column.
+  const shown = large ? "full" : size;
+
   return (
-    <section className={large ? "panel diagram diagram-large" : "panel diagram"}>
+    <section className={`panel diagram diagram-${shown}${large ? " diagram-large" : ""}`}>
       <div className="diagram-head">
         <h2>{t("diagram")}</h2>
         <span className="legend">
@@ -90,9 +106,24 @@ export default function GraphDiagram({ source, caseData, t }) {
           <button className="link diagram-toggle" onClick={() => setLarge(!large)}>
             {t(large ? "diagramSmaller" : "diagramLarger")}
           </button>
+          {!large && (
+            <span className="diagram-sizes">
+              {DIAGRAM_SIZES.map((option) => (
+                <button
+                  key={option}
+                  className={option === size ? "chip chip-active" : "chip"}
+                  onClick={() => onSize(option)}
+                >
+                  {t(`diagramSize_${option}`)}
+                </button>
+              ))}
+            </span>
+          )}
         </span>
       </div>
-      <div className="diagram-box" ref={box} />
+      {/* Kept in the page when closed (only hidden), so the drawing is not
+          lost and comes back at once. */}
+      <div className="diagram-box" ref={box} hidden={shown === "closed"} />
     </section>
   );
 }

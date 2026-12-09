@@ -144,14 +144,46 @@ def build_graph(checkpointer=None):
 # How the diagram packs nodes into boxes, to stay compact. Each box has a
 # title, the nodes inside, and optionally a prefix that is left out of the
 # node labels (the title carries it) and a direction for the nodes inside.
+#
+# The diagram runs left to right, with two columns drawn top to bottom:
+# "intake" on the left and "review" on the right (human_review at the top,
+# __end__ at the bottom). Mermaid only keeps the direction of a box if no
+# node inside it is linked to a node outside; that is why edges that cross
+# a box border are drawn from or to the box as a whole (see `graph_diagram`),
+# and why revise_draft has its own copy of the get_calendar tool.
 DIAGRAM_BOXES = {
     "intake": {
         "title": " ",
-        "nodes": ["__start__", "classify_email", "auto_response"],
-        "direction": "TB",  # these three run top to bottom
+        "nodes": ["__start__", "classify_email", "auto_response", "extract_event_details"],
+        "direction": "TB",
     },
     "checks": {"title": "check_", "nodes": CHECKS, "prefix": "check_"},
     "drafts": {"title": "draft_", "nodes": DRAFTERS, "prefix": "draft_"},
+    "review": {
+        "title": " ",
+        "nodes": [
+            "human_review",
+            "check_reviewer_input",
+            "review_knowledge",
+            "revise_draft",
+            "revise_get_calendar",
+            "change_calendar",
+            "send_reply",
+            "add_to_calendar",
+            "__end__",
+        ],
+        "direction": "TB",
+    },
+}
+
+# The tools, drawn next to the agents that use them. They are not nodes of
+# the graph: they live inside the agents. {node id: (tool name, agents)}
+# The interface colours them by the same ids (TOOL_NODES in GraphDiagram.jsx).
+DIAGRAM_TOOLS = {
+    "get_calendar": ("get_calendar", ["check_calendar", "answer_general_request"]),
+    "read_document": ("read_document", ["answer_general_request"]),
+    "revise_get_calendar": ("get_calendar", ["revise_draft"]),
+    "change_calendar": ("change_calendar", ["revise_draft"]),
 }
 
 
@@ -165,9 +197,9 @@ def graph_diagram(graph) -> str:
       crosses the border of a box is drawn from or to the box as a whole, so
       "three checks -> decide" becomes one arrow instead of three;
     - the gaps between nodes are made smaller;
-    - the tools are added by hand. They live inside the three agents
-      (`check_calendar`, `answer_general_request` and `revise_draft`) and are
-      therefore not nodes of this graph.
+    - the tools in `DIAGRAM_TOOLS` are added by hand. They live inside the
+      three agents (`check_calendar`, `answer_general_request` and
+      `revise_draft`) and are therefore not nodes of this graph.
     """
     box_of = {node: box for box, spec in DIAGRAM_BOXES.items() for node in spec["nodes"]}
 
@@ -192,6 +224,10 @@ def graph_diagram(graph) -> str:
             if "curve:" in line:  # in the settings block: less empty space
                 header += ["    nodeSpacing: 18", "    rankSpacing: 28"]
 
+    # A tool is drawn as a box with double sides: get_calendar[["get_calendar (tool)"]]
+    for tool_id, (tool, _agents) in DIAGRAM_TOOLS.items():
+        nodes[tool_id] = f'\t{tool_id}[["{tool} (tool)"]]'
+
     lines = header
     for box, spec in DIAGRAM_BOXES.items():
         lines.append(f'\tsubgraph {box}["{spec["title"]}"]')
@@ -206,10 +242,8 @@ def graph_diagram(graph) -> str:
     lines += [line for name, line in nodes.items() if name not in box_of]
     lines += edges
     lines += [
-        '\tcheck_calendar -.- get_calendar[["get_calendar (tool)"]];',
-        "\tanswer_general_request -.- get_calendar;",
-        '\tanswer_general_request -.- read_document[["read_document (tool)"]];',
-        "\trevise_draft -.- get_calendar;",
-        '\trevise_draft -.- change_calendar[["change_calendar (tool)"]];',
+        f"\t{agent} -.- {tool_id};"
+        for tool_id, (_tool, agents) in DIAGRAM_TOOLS.items()
+        for agent in agents
     ]
     return "\n".join(lines) + "\n"

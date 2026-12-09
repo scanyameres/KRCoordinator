@@ -2,15 +2,19 @@
 // for fresh data about twice a second, and hands the data to the components
 // that draw the parts of the page:
 //
-//   +---------------------------------------------------------------+
-//   | header                                                        |
-//   +------------+---------------------------+----------------------+
-//   | EmailList  | GraphDiagram: the steps,  | CaseInfo             |
-//   | (choose)   | the running one lit up    | (event details,      |
-//   |            +---------------------------+  checks, steps)      |
-//   | Temporary- | CasePanel (conversation,  |                      |
-//   | Info       | draft, buttons)           |                      |
-//   +------------+---------------------------+----------------------+
+//   +-----------------------------------------------------------------+
+//   | header                                                          |
+//   +------------+-+---------------------------+-+--------------------+
+//   | EmailList  |‹| GraphDiagram: the steps,  |›| CaseInfo           |
+//   | (choose)   | | the running one lit up    | | (event details,    |
+//   |============| |===========================| |  checks, steps)    |
+//   | Temporary- | | CasePanel (conversation,  | |                    |
+//   | Info       | | draft, buttons)           | |                    |
+//   +------------+-+---------------------------+-+--------------------+
+//
+// Layout (components/Layout.jsx): the bars marked ===== can be dragged up
+// and down (SplitColumn); the strips marked ‹ and › hide the side columns
+// or show them again (SideToggle).
 //
 // For readers coming from Streamlit: `useState` is like st.session_state.
 // When a value set with useState changes, React redraws what depends on it.
@@ -23,11 +27,17 @@ import GraphDiagram from "./components/GraphDiagram.jsx";
 import CasePanel from "./components/CasePanel.jsx";
 import CaseInfo from "./components/CaseInfo.jsx";
 import TemporaryInfo from "./components/TemporaryInfo.jsx";
+import { SideToggle, SplitColumn } from "./components/Layout.jsx";
+import Login from "./components/Login.jsx";
 
 const REFRESH_MS = 600; // how often the page asks the API for fresh data
+const USER_KEY = "krc_user"; // where the browser remembers who signed in
 
 export default function App() {
   const [language, setLanguage] = useState("en");
+  // Who is signed in (a name), or null. Demo only: see components/Login.jsx.
+  // localStorage keeps it across page reloads, like a very small cookie.
+  const [user, setUser] = useState(() => localStorage.getItem(USER_KEY));
   const [emails, setEmails] = useState([]);
   const [selectedId, setSelectedId] = useState(null);
   const [caseData, setCaseData] = useState(null); // the selected case, from the API
@@ -36,6 +46,9 @@ export default function App() {
   const [apiReachable, setApiReachable] = useState(true);
   const [actionError, setActionError] = useState("");
   const [busy, setBusy] = useState(false); // true while a button's request is on its way
+  const [leftOpen, setLeftOpen] = useState(true); // the side columns can be hidden
+  const [rightOpen, setRightOpen] = useState(true);
+  const [diagramSize, setDiagramSize] = useState("full"); // "full", "small" or "closed"
 
   // t("key") returns a text in the chosen language.
   const t = (key) => STRINGS[language][key] ?? key;
@@ -50,6 +63,7 @@ export default function App() {
   // Now and every REFRESH_MS: fetch the email list and the selected case.
   // This runs again from the start whenever another email is selected.
   useEffect(() => {
+    if (!user) return; // nothing to show before signing in
     let cancelled = false; // set when this effect is replaced; late answers are then ignored
 
     async function refresh() {
@@ -73,7 +87,7 @@ export default function App() {
       cancelled = true;
       clearInterval(timer);
     };
-  }, [selectedId]);
+  }, [selectedId, user]);
 
   function select(id) {
     setSelectedId(id);
@@ -129,7 +143,37 @@ export default function App() {
     setTemporary(await api.temporary());
   }
 
+  function signIn(name) {
+    localStorage.setItem(USER_KEY, name);
+    setUser(name);
+  }
+
+  function signOut() {
+    localStorage.removeItem(USER_KEY);
+    setUser(null);
+    setSelectedId(null);
+    setCaseData(null);
+  }
+
   const selectedEmail = emails.find((email) => email.id === selectedId);
+
+  // The EN / DE buttons, used in the header and on the sign-in page.
+  const languageSwitch = (
+    <div className="language">
+      {["en", "de"].map((code) => (
+        <button
+          key={code}
+          type="button"
+          className={code === language ? "chip chip-active" : "chip"}
+          onClick={() => setLanguage(code)}
+        >
+          {code.toUpperCase()}
+        </button>
+      ))}
+    </div>
+  );
+
+  if (!user) return <Login onSignIn={signIn} languageSwitch={languageSwitch} t={t} />;
 
   return (
     <div className="page">
@@ -138,16 +182,14 @@ export default function App() {
           <h1>{t("appTitle")}</h1>
           <span className="muted">{t("demoNote")}</span>
         </div>
-        <div className="language">
-          {["en", "de"].map((code) => (
-            <button
-              key={code}
-              className={code === language ? "chip chip-active" : "chip"}
-              onClick={() => setLanguage(code)}
-            >
-              {code.toUpperCase()}
-            </button>
-          ))}
+        <div className="header-right">
+          <span className="muted">
+            {t("signedInAs")} <strong>{user}</strong>
+          </span>
+          <button className="link" onClick={signOut}>
+            {t("signOut")}
+          </button>
+          {languageSwitch}
         </div>
       </header>
 
@@ -157,30 +199,47 @@ export default function App() {
         </div>
       )}
 
+      {/* A hidden column is only made invisible (`hidden`), not removed, so
+          an edit in progress (e.g. temporary information) is kept. */}
       <main className="columns">
-        <div className="left">
-          <EmailList
-            emails={emails}
-            selectedId={selectedId}
-            onSelect={select}
-            onResetAll={resetAll}
-            busy={busy}
-            t={t}
-          />
-          <TemporaryInfo entries={temporary} onSave={saveTemporary} t={t} />
+        <div className="left" hidden={!leftOpen}>
+          <SplitColumn initialShare={0.65} t={t}>
+            <EmailList
+              emails={emails}
+              selectedId={selectedId}
+              onSelect={select}
+              onResetAll={resetAll}
+              busy={busy}
+              t={t}
+            />
+            <TemporaryInfo entries={temporary} onSave={saveTemporary} t={t} />
+          </SplitColumn>
         </div>
+        <SideToggle side="left" open={leftOpen} onToggle={() => setLeftOpen(!leftOpen)} label={t("emails")} t={t} />
         <div className="centre">
-          <GraphDiagram source={diagram} caseData={caseData} t={t} />
-          <CasePanel
-            email={selectedEmail}
-            caseData={caseData}
-            actions={actions}
-            busy={busy}
-            actionError={actionError}
-            t={t}
-          />
+          {/* A small or closed diagram sets its own height; the case gets the rest. */}
+          <SplitColumn initialShare={0.35} fixedTop={diagramSize !== "full"} t={t}>
+            <GraphDiagram
+              source={diagram}
+              caseData={caseData}
+              size={diagramSize}
+              onSize={setDiagramSize}
+              t={t}
+            />
+            <CasePanel
+              email={selectedEmail}
+              caseData={caseData}
+              actions={actions}
+              busy={busy}
+              actionError={actionError}
+              t={t}
+            />
+          </SplitColumn>
         </div>
-        <CaseInfo caseData={caseData} t={t} />
+        <SideToggle side="right" open={rightOpen} onToggle={() => setRightOpen(!rightOpen)} label={t("caseInfo")} t={t} />
+        <div className="right" hidden={!rightOpen}>
+          <CaseInfo caseData={caseData} t={t} />
+        </div>
       </main>
     </div>
   );

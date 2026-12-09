@@ -18,7 +18,7 @@ Legend: ✅ done · 🟡 partly done · ⬜ not started
    - Done: facts in the volunteer's review input are checked and kept, updated or discarded before the reply is sent (`planning/nodes.py`, `check_reviewer_input`, `review_knowledge`); temporary facts with an end date (`planning/knowledge.py`, `add_learned_entry`, `load_info`); disagreements between documents reported by the checks (`planning/state.py`, `CheckResult.conflicts`; `nodes.py`, `decide`).
    - Missing: starting the graph automatically when an email arrives (postponed on purpose: a volunteer starts each email by hand), really sending email, search over past emails, modifications and cancellations asked for by the organiser (a volunteer can change the calendar, the agent does not do it on an email's word), flyer, a real calendar (it is a local file, `backend/app/calendar_store.py`), the communications flow (newsletter, newspaper).
 3. 🟡 **User Interface**
-   - Done: web interface (`frontend/src/App.jsx`) on top of the API (`backend/app/api.py`): email list with case status (`EmailList.jsx`), conversation and draft review (`CasePanel.jsx`, `DraftReview.jsx`), review of facts from the volunteer's input (`KnowledgeReview.jsx`), suggestion of a related case (`RelatedCase.jsx`), list of temporary information, editable (`TemporaryInfo.jsx`), warning when sources disagree (`CaseInfo.jsx`), kind of request, event details coloured by status, checks and steps (`CaseInfo.jsx`), calendar preview, editable (`CalendarPreview.jsx`), live diagram of the graph (`GraphDiagram.jsx`), English and German (`strings.js`).
+   - Done: web interface (`frontend/src/App.jsx`) on top of the API (`backend/app/api.py`): email list with case status (`EmailList.jsx`), conversation and draft review (`CasePanel.jsx`, `DraftReview.jsx`), review of facts from the volunteer's input (`KnowledgeReview.jsx`), suggestion of a related case (`RelatedCase.jsx`), list of temporary information, editable (`TemporaryInfo.jsx`), warning when sources disagree (`CaseInfo.jsx`), kind of request, event details coloured by status, checks and steps (`CaseInfo.jsx`), calendar preview, editable (`CalendarPreview.jsx`), live diagram of the graph (`GraphDiagram.jsx`), side columns that can be hidden and bars to drag between the panels (`Layout.jsx`, `SideToggle` and `SplitColumn`), English and German (`strings.js`).
    - Missing: filters, communications flow, sign-in.
 4. 🟡 **Technical Implementation**
    - Done: readable errors for a missing key (`triage.py`, `build_triage_model`; `llm.py`, `get_model`) and an unreachable database (`db.py`, `connect`); one failing email does not stop the others (`run_triage.py`, `main`).
@@ -56,7 +56,8 @@ Legend: ✅ done · 🟡 partly done · ⬜ not started
    - Groundwork: three local tools (`planning/knowledge.py`): `get_calendar` and `change_calendar` over the local calendar file, used by the agents in `check_calendar`, `answer_general_request` and `revise_draft`, and `read_document` over the Kulturraum documents.
    - Missing: a tool that calls a real external service. Candidates: calendar, WordPress.
 4. ⬜ **User authentication and personalisation**
-   - Missing: everything. Planned roles: drafter, sender, admin.
+   - Groundwork: demo sign-in page; the name is shown in the header, with sign-out (`frontend/src/components/Login.jsx`; `App.jsx`, `signIn`, `signOut`). Nothing is checked.
+   - Missing: password check and sessions in the API, roles (drafter, sender, admin), personal settings.
 5. ⬜ **Feedback loop with response ratings**
    - Missing: everything.
 6. ⬜ **Five tools, UI to enable/disable them, plugin system**

@@ -58,38 +58,143 @@ pre {
   align-items: center;
 }
 
+/* Three columns side by side, with a SideToggle strip between them:
+   left (emails above, temporary information below), centre (diagram above,
+   case below) and right (case information). The side columns have a fixed
+   width and can be hidden; the centre takes the rest. */
 .columns {
   flex: 1;
   min-height: 0; /* lets the three columns scroll on their own */
-  display: grid;
-  grid-template-columns: 260px 1fr 380px;
-  gap: 10px;
+  display: flex;
 }
 
-/* Left column: the emails above, the temporary information below. */
-/* Middle column: the diagram above, the case below. The left and right
-   columns use the whole height. */
-.centre {
+.left,
+.centre,
+.right {
   display: flex;
   flex-direction: column;
-  gap: 10px;
   min-height: 0;
-  min-width: 0; /* the wide diagram must not stretch the column */
-}
-
-.centre .panel:last-child {
-  flex: 1;
 }
 
 .left {
+  flex: 0 0 260px;
+}
+
+.centre {
+  flex: 1;
+  min-width: 0; /* the wide diagram must not stretch the column */
+}
+
+.right {
+  flex: 0 0 380px;
+}
+
+.right > .panel {
+  flex: 1;
+}
+
+/* A hidden side column. Needed because `display: flex` above would
+   otherwise win over the `hidden` attribute. */
+.columns [hidden] {
+  display: none;
+}
+
+/* SideToggle: a thin strip between two columns, with an arrow at the top.
+   A click hides the side column; when it is hidden, the strip is a little
+   wider and shows the column's name, written from top to bottom. */
+.side-toggle {
+  flex: 0 0 14px;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  align-items: center;
+  gap: 8px;
+  margin: 0 2px;
+  padding: 6px 0;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: #7b8794;
+  font-size: 16px;
+  line-height: 1;
+}
+
+.side-toggle:hover {
+  background: #e4e7eb;
+  color: #1f2933;
+}
+
+.side-toggle-closed {
+  flex-basis: 28px;
+  border: 1px solid #e4e7eb;
+  background: white;
+}
+
+.side-toggle-label {
+  writing-mode: vertical-rl;
+  font-size: 13px;
+  color: #52606d;
+}
+
+/* SplitColumn: two panels on top of each other with a bar between them.
+   The two parts start from height 0 and grow in the ratio set in
+   Layout.jsx (style flexGrow), so the bar decides how the height is shared. */
+.split {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
   min-height: 0;
 }
 
-.left .panel:first-child {
+.split-part {
+  flex-basis: 0;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.split-part > .panel {
   flex: 1;
+  min-height: 0;
+}
+
+/* A top part that sets its own height (the diagram made small or closed). */
+.split-part-fixed {
+  flex: 0 0 auto;
+}
+
+.split-part-fixed > .panel {
+  flex: none;
+}
+
+.split-gap {
+  flex: 0 0 10px;
+}
+
+/* The bar to drag: as high as the gap between the panels, with a short grip
+   line in the middle that turns blue on hover and while dragging. */
+.splitter {
+  flex: 0 0 10px;
+  position: relative;
+  cursor: row-resize;
+  touch-action: none; /* on a touch screen: drag the bar, do not scroll */
+}
+
+.splitter::after {
+  content: "";
+  position: absolute;
+  top: 4px;
+  left: calc(50% - 20px);
+  width: 40px;
+  height: 2px;
+  border-radius: 1px;
+  background: #cbd2d9;
+}
+
+.splitter:hover::after,
+.splitter-active::after {
+  left: 0;
+  width: 100%;
+  background: #1c7ed6;
 }
 
 .panel {
@@ -206,8 +311,9 @@ input[type="time"] {
 /* ---------- diagram ---------- */
 
 .diagram {
-  overflow: visible;
-  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
 }
 
 .diagram-head {
@@ -219,16 +325,30 @@ input[type="time"] {
   margin-left: 14px;
 }
 
-/* The drawing always fills the width of its box; its height follows.
-   (Mermaid limits the width to the drawing's natural size: lifted here.) */
+/* The drawing fills the space below the title as far as it can without
+   being distorted: it grows and shrinks with the panel (drag the bar below
+   it). Mermaid limits the width to the drawing's natural size: lifted here. */
 .diagram-box {
-  text-align: center;
+  flex: 1;
+  min-height: 0;
 }
 
 .diagram-box svg {
   width: 100%;
   max-width: 100% !important;
-  height: auto;
+  height: 100%;
+}
+
+/* The three sizes chosen in the title: "full" uses the rules above; "small"
+   is a low strip (the drawing shrinks to fit); "closed" hides the drawing
+   (the `hidden` attribute), leaving the title. */
+.diagram-small .diagram-box {
+  flex: none;
+  height: 120px;
+}
+
+.diagram-sizes {
+  margin-left: 10px;
 }
 
 /* "Enlarge": the same panel, laid over the page below the header. */
@@ -242,6 +362,7 @@ input[type="time"] {
 }
 
 .diagram-large .diagram-box svg {
+  height: auto;
   max-height: 75vh;
 }
 
@@ -619,4 +740,56 @@ input[type="time"] {
 .calendar-clash {
   color: #c92a2a;
   font-weight: 600;
+}
+
+/* ---------- sign-in (demo) ---------- */
+
+.header-right {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.login-page {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 100vh;
+}
+
+.login-box {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: 340px;
+  padding: 24px;
+  background: white;
+  border: 1px solid #e4e7eb;
+  border-radius: 8px;
+}
+
+.login-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+.login-box label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  color: #52606d;
+}
+
+.login-box input[type="password"] {
+  width: 100%;
+  font: inherit;
+  padding: 8px;
+  border: 1px solid #cbd2d9;
+  border-radius: 6px;
+}
+
+.login-box p {
+  margin: 0;
 }

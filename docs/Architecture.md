@@ -182,11 +182,12 @@ the checks and the steps (right, whole height).
 | Part | File | What it does |
 |---|---|---|
 | API | `backend/app/api.py` | One function per web address: list emails, read a case, start, review, review of facts (`/knowledge`), related case and attach, temporary facts and calendar events (read, and replace with an edited list), reply, retry, reset (one case, or all cases at once with `DELETE /api/cases`), graph diagram. Addresses use the email id; an attached email leads to its case |
-| Diagram | `backend/app/planning/graph.py`, `graph_diagram` | The graph as Mermaid text, taken from LangGraph, plus the three tools |
+| Diagram | `backend/app/planning/graph.py`, `graph_diagram` | The graph as Mermaid text, taken from LangGraph, plus the tools (`DIAGRAM_TOOLS`) |
 | Page | `frontend/src/App.jsx` | Keeps the data, refreshes it, lays out the page |
 | API calls | `frontend/src/api.js` | Every call to the API in one place |
 | Texts | `frontend/src/strings.js` | All interface texts in English and German |
-| Parts of the page | `frontend/src/components/` | `EmailList`, `GraphDiagram`, `CasePanel`, `DraftReview`, `KnowledgeReview` (keep / update / discard facts), `RelatedCase` (add to a case or start new), `TemporaryInfo` (list of temporary facts, editable), `CaseInfo` (kind of request, details, checks cut to two lines until expanded, warning when sources disagree), `CalendarPreview` (month view, opened from the calendar check, editable) |
+| Parts of the page | `frontend/src/components/` | `EmailList`, `GraphDiagram`, `CasePanel`, `DraftReview`, `KnowledgeReview` (keep / update / discard facts), `RelatedCase` (add to a case or start new), `TemporaryInfo` (list of temporary facts, editable), `CaseInfo` (kind of request, details, checks cut to two lines until expanded, warning when sources disagree), `CalendarPreview` (month view, opened from the calendar check, editable), `Login` (demo sign-in page) |
+| Layout | `frontend/src/components/Layout.jsx` | `SplitColumn` (two panels on top of each other, the bar between them can be dragged; sizes kept as shares of the height) and `SideToggle` (strip that hides a side column or shows it again). The sizes are not stored: a reload starts with the default layout |
 
 ## Decisions
 
@@ -227,7 +228,8 @@ the checks and the steps (right, whole height).
 | The first short reply is not stored in the conversation | It carries no information the later steps need |
 | The graph runs in a background thread and the page asks for the case about twice a second | Simple to follow (like a Streamlit rerun), and a run survives a page reload. Live streaming to the browser was not needed for this |
 | Which nodes are running is kept in memory, not in the case state | It describes the current run only. After a restart of the API the diagram shows just the waiting node |
-| The diagram is generated from the graph itself | It cannot drift from the real graph. Only the three tools are added by hand, because they live inside agents. To stay compact, `graph_diagram` packs the first steps, the three checks and the three drafters into boxes (`DIAGRAM_BOXES`) and draws one arrow per box |
+| The diagram is generated from the graph itself | It cannot drift from the real graph. Only the three tools are added by hand, because they live inside agents. To stay compact, `graph_diagram` packs nodes into boxes (`DIAGRAM_BOXES`) and draws one arrow per box: the first steps up to `extract_event_details` (a column on the left), the three checks, the three drafters, and the review steps from `human_review` to the end (a column on the right). Mermaid keeps a box's top-to-bottom direction only when none of its nodes is linked to a node outside, so `revise_draft` has its own copy of the `get_calendar` tool box |
+| Demo sign-in in the interface only: any name is accepted and remembered in the browser (`localStorage`); the API checks nothing | Shows how the sign-in will look while the app runs locally. A real sign-in (password check in the API, roles drafter / sender / admin) comes with hosting |
 | Frontend with React and Vite instead of Next.js | A single page that talks to our own API needs no server-side features, and there are fewer concepts to learn |
 | The three checks run in parallel and write to separate state keys | Faster, and no two nodes write to the same key in one step. The `steps` trail uses a reducer because all three add to it |
 | Conditional edge after `decide`, `Command` in `human_review` | The decision is in the state, so an edge can read it. The reviewer's answer only exists inside the node, so the node routes itself |

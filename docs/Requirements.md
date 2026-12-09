@@ -78,12 +78,21 @@ Newspaper: an email to the local newspaper can be drafted, with a list of upcomi
 - The emails are on the left and the case information on the right, both
   using the whole height. The diagram and the conversation share the centre; the diagram fills the
   width of the centre.
+- The left and the right column can be hidden to the side, leaving a narrow
+  strip with their name to show them again. The centre then uses the space.
+- Between the emails and the temporary information, and between the diagram
+  and the conversation, a bar can be dragged up or down to change the sizes.
+  The diagram grows and shrinks with its panel.
 - The selected email (case) shows the full list of event details as short
   values, each coloured by its status: confirmed (green), in discussion
   (orange) or missing (red).
 - A diagram of the agent's nodes and tools stays visible and highlights the
   step that is currently running, so it is clear when the agent checks the
   calendar, the infrastructure or the values. It can be enlarged.
+  It is drawn compactly: the first steps (up to extracting the event details)
+  form a column on the left, the review steps a column on the right, from
+  human_review at the top to the end at the bottom. Its height can be set to
+  full (default), small (a low strip) or hidden (only the title).
 - The calendar check has a button that opens a small calendar preview with
   the booked days and the requested date.
 - The calendar and the temporary information can be edited by the volunteer:
