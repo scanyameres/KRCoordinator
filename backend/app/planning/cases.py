@@ -234,6 +234,7 @@ def case_view(case_id: str) -> dict:
             "values": state.get("values_check"),
             "calendar": state.get("calendar_check"),
             "infrastructure": state.get("infrastructure_check"),
+            "past_emails": state.get("past_emails_check"),
         },
         "conflicts": all_conflicts(state),
         "decision": state.get("decision"),

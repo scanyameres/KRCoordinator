@@ -7,8 +7,8 @@ grow while the app is used: `learned_information.md` (lasting facts) and
 through the review, with `add_learned_entry`.
 The calendar itself is kept in `app/calendar_store.py`; here are the two
 tools through which a model reaches it: `get_calendar` (read) and
-`change_calendar` (write, only on a volunteer's word). Later the documents are
-joined by a search over past emails (RAG).
+`change_calendar` (write, only on a volunteer's word). The search over past
+emails (RAG) is in `past_emails.py`.
 """
 
 import re

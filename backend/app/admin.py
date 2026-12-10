@@ -26,16 +26,19 @@ from app.config import (
     INBOX_CACHE,
     KNOWLEDGE_DIR,
     OPENROUTER_API_KEY,
+    PAST_EMAILS_INDEX,
     REPO_ROOT,
     SENT_EMAILS,
     SETTINGS_FILE,
 )
 from app.emails import load_emails, load_sent_emails
 from app.planning.knowledge import document_topics, list_temporary
+from app.planning.past_emails import index_size
 from app.planning.nodes import (
     CALENDAR_DOCS,
     GENERAL_DOCS,
     INFRASTRUCTURE_DOCS,
+    PAST_EMAILS_DOCS,
     REVIEW_DOCS,
     VALUES_DOCS,
 )
@@ -59,10 +62,11 @@ NODES = {
         "kind": "agent",
         "settings": [
             *_MODEL, "agent_step_limit", "calendar_max_days", "confidence_threshold",
+            "embedding_model", "past_email_threads",
             "general_system", "follow_up", "draft_system", "guard",
         ],
         "documents": list(GENERAL_DOCS),
-        "tools": ["read_document", "get_calendar"],
+        "tools": ["read_document", "get_calendar", "search_past_emails"],
     },
     "extract_event_details": {"kind": "model", "settings": [*_MODEL, "extract_system", "guard"]},
     "check_values": {"kind": "model", "settings": [*_CHECK, "values_task"], "documents": list(VALUES_DOCS)},
@@ -76,6 +80,12 @@ NODES = {
         "kind": "model",
         "settings": [*_CHECK, "infrastructure_task"],
         "documents": list(INFRASTRUCTURE_DOCS),
+    },
+    "check_past_emails": {
+        "kind": "agent",
+        "settings": [*_CHECK, "agent_step_limit", "embedding_model", "past_email_threads", "past_emails_task"],
+        "documents": list(PAST_EMAILS_DOCS),
+        "tools": ["search_past_emails"],
     },
     "decide": {"kind": "code", "settings": ["confidence_threshold"]},
     "draft_confirmation": {"kind": "model", "settings": [*_DRAFT, "confirm_task"]},
@@ -129,6 +139,7 @@ def system_status() -> dict:
         "models": {
             "triage": settings.get("triage_model"),
             "agent": settings.get("agent_model"),
+            "embedding": settings.get("embedding_model"),
         },
         "storage": [
             _file("Cases (graph state)", CASES_DB, f"{_count_cases()} cases"),
@@ -136,6 +147,11 @@ def system_status() -> dict:
             _file("Emails copied from the mailbox", INBOX_CACHE, f"{_entries(INBOX_CACHE)} emails"),
             _file("Sent replies (simulated)", SENT_EMAILS, f"{len(load_sent_emails())} replies"),
             _file("Emails added to a case", EMAIL_LINKS, f"{_entries(EMAIL_LINKS)} emails"),
+            _file(
+                "Search index of past emails",
+                PAST_EMAILS_INDEX,
+                "{} emails from {} conversations".format(*index_size()),
+            ),
             _file("Changed settings", SETTINGS_FILE, f"{_entries(SETTINGS_FILE)} changed"),
             _file(
                 "Kulturraum documents",

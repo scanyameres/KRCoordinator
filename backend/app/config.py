@@ -50,6 +50,17 @@ INBOX_CACHE = REPO_ROOT / "backend" / "data" / "inbox.json"
 # compiled from the real documents
 KNOWLEDGE_DIR = REPO_ROOT / "backend" / "knowledge"
 
+# The Kulturraum's past email conversations, cleaned and anonymised (see
+# docs/KR_emails/README.md). Real emails, so the file is ignored by git and
+# stays on this computer; another place can be set in `.env`.
+PAST_EMAILS_FILE = Path(
+    os.getenv("PAST_EMAILS_FILE", REPO_ROOT / "docs" / "KR_emails" / "threads.json")
+)
+
+# The search index built from them (`uv run python -m app.build_past_emails`):
+# the text of every past email with its vector. Ignored by git.
+PAST_EMAILS_INDEX = REPO_ROOT / "backend" / "data" / "past_emails_index.json"
+
 # Local file where the graph saves the state of every case (SQLite, no Docker
 # needed). Ignored by git. Delete the file to start all cases from scratch.
 CASES_DB = REPO_ROOT / "backend" / "data" / "cases.sqlite"

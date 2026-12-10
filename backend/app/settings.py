@@ -60,6 +60,17 @@ SETTINGS = {
         "type": "text",
         "default": "openai/gpt-6-luna",
     },
+    "embedding_model": {
+        "group": "models",
+        "label": "Embedding model",
+        "help": (
+            "Turns past emails and search questions into vectors, for the search over past "
+            "emails. Any OpenRouter embedding model. After a change, build the index again "
+            "(uv run python -m app.build_past_emails)."
+        ),
+        "type": "text",
+        "default": "openai/text-embedding-3-small",
+    },
     # --- Limits -------------------------------------------------------------
     "retry_attempts": {
         "group": "limits",
@@ -99,6 +110,15 @@ SETTINGS = {
         "default": 600,
         "min": 100,
         "max": 5000,
+    },
+    "past_email_threads": {
+        "group": "limits",
+        "label": "Past conversations per search",
+        "help": "How many past email conversations one search returns, best match first. Each is shown in full.",
+        "type": "integer",
+        "default": 3,
+        "min": 1,
+        "max": 10,
     },
     # --- Thresholds ---------------------------------------------------------
     "confidence_threshold": {
@@ -247,6 +267,37 @@ SETTINGS = {
             "event fits the values."
         ),
     },
+    "past_emails_task": {
+        "group": "prompts",
+        "label": "Check: past emails",
+        "help": "What do earlier conversations say about this request? An agent with the search over past emails (check_past_emails).",
+        "type": "prompt",
+        "placeholders": [],
+        "default": _text(
+            "Your check: what do the Kulturraum's past email conversations say about "
+            "this request? Search them with the search_past_emails tool, as often as "
+            "useful: for the kind of event (in German and in English), and, if the "
+            "emails name the organiser or their group, once with that name or email "
+            "address as sender. Look for:\n"
+            "1. similar events the team discussed or hosted before, and how they went;\n"
+            "2. problems that came up in them (clashes, misunderstandings, missing "
+            "information, wrong details on a flyer, late cancellations);\n"
+            "3. whether the team accepted or declined such events, and why; compare "
+            "with the values in the Kulturraum information;\n"
+            "4. an earlier reply of the Kulturraum to a similar request that the new "
+            "reply can build on. Name it under reply_to_reuse, only if it really "
+            "answers the same questions.\n"
+            "In the notes, tell the volunteer what you found, naming the past "
+            "conversations by their title. Past emails can be outdated: when they "
+            "disagree with the Kulturraum information, that information wins; list "
+            "the disagreement under 'conflicts'. Choose 'problem' only if the past "
+            "emails show something the volunteer must look at before answering (the "
+            "same organiser caused trouble before, a similar event was declined, a "
+            "problem is likely to happen again); otherwise 'ok', also when nothing "
+            "similar was found. Never use 'missing_info'. Do not judge dates or "
+            "equipment of this request: other checks do that."
+        ),
+    },
     "draft_system": {
         "group": "prompts",
         "label": "Drafting rules",
@@ -318,7 +369,11 @@ SETTINGS = {
             "the email handling guide below.\n"
             "2. Read the documents you need with the read_document tool. Available: "
             "{topics}. Only read what the request needs. Use get_calendar only if the "
-            "email asks about dates or whether the room is free.\n"
+            "email asks about dates or whether the room is free. Use "
+            "search_past_emails to see how the team answered similar emails before, "
+            "and build on that answer where it still fits. Past emails can be "
+            "outdated: the documents win when they disagree, and never copy names, "
+            "dates or details that belong to the other conversation.\n"
             "3. Write the reply. Answer what the documents support, ask for what the "
             "guide says to collect, and say that the team will come back on anything "
             "you cannot answer. Never invent facts, prices, tickets or promises. Never "

@@ -22,8 +22,9 @@ backend/            everything Python: one uv project, one .venv
                     file per topic, compiled from the real documents
   sample_data/      invented emails and calendar
   data/             local case database, email links, sent replies, the
-                    calendar and the emails copied from the mailbox, created
-                    at run time, ignored by git
+                    calendar, the emails copied from the mailbox and the
+                    search index of past emails, created at run time,
+                    ignored by git
 frontend/           the web interface (Node.js: React + Vite), block 3
   src/              App.jsx (the page), api.js (calls to the API), strings.js
                     (texts in English and German), components/ (parts of the page)
@@ -71,7 +72,7 @@ extract_event_details
               +-> check_values ---------+
               +-> check_calendar -------+-> decide -(conditional edge)-+-> draft_confirmation -+
               +-> check_infrastructure -+                              +-> draft_questions ----+-> human_review -> END
-                                                                       +-> draft_decline ------+     |   ^
+              +-> check_past_emails ----+                              +-> draft_decline ------+     |   ^
                                                                                                      |   |
              reject: END                  edit / revise: check_reviewer_input -> (facts found) review_knowledge
              approve: send_reply                                   |                                  |
@@ -88,11 +89,12 @@ saved state gives it the whole conversation.
 
 | Part | File | What it does |
 |---|---|---|
-| State | `backend/app/planning/state.py` | `CaseState` (TypedDict with two reducers); `EventDetails`, `CheckResult` and `GeneralAnswer` (Pydantic, validate model output); `MANDATORY_DETAILS`, `missing_details`, `detail_status` (confirmed / in discussion / missing) |
+| State | `backend/app/planning/state.py` | `CaseState` (TypedDict with two reducers); `EventDetails`, `CheckResult`, `PastEmailsCheck` and `GeneralAnswer` (Pydantic, validate model output); `MANDATORY_DETAILS`, `missing_details`, `detail_status` (confirmed / in discussion / missing) |
 | Knowledge | `backend/app/planning/knowledge.py` | `load_info`: loads the chosen Kulturraum topic files; tools `get_calendar`, `change_calendar` (add / update / delete an event) and `read_document` (one topic file); `save_temporary` (edited list of temporary facts) |
+| Past emails (RAG) | `backend/app/planning/past_emails.py`, `backend/app/build_past_emails.py` | Search over the Kulturraum's real past conversations (`docs/KR_emails/threads.json`, anonymised, not in git). `build_index`: one LangChain `Document` per email, embedded with the embedding model (OpenRouter) into an `InMemoryVectorStore`, saved to `backend/data/past_emails_index.json` (not in git); run `uv run python -m app.build_past_emails`. `search`: the best emails, grouped into their conversations; tool `search_past_emails` (query, optional sender) returns those conversations in full; `reply_text`: the exact text of one earlier reply |
 | Calendar | `backend/app/calendar_store.py` | The calendar as a local file, `backend/data/calendar.json`, copied from the sample calendar on first use: `load_events`, `save_events`, `add_event`, `update_event`, `delete_event`, `event_of_case` |
 | Nodes | `backend/app/planning/nodes.py` | One function per node (prompts come from the settings); routers `route_by_category`, `route_by_decision` and `route_after_sending`; `agent_limit` (step limit of the three agents) |
-| Settings | `backend/app/settings.py` | `SETTINGS`: every prompt, the two models, limits (attempts per step, agent step limit, days per calendar lookup, characters per message when matching) and the confidence threshold, each with default, label and explanation. `get`, `prompt` (fills in the placeholders), `all_settings`, `save` (checks ranges and placeholders). Changes from the admin page are stored in `backend/data/settings.json` (only values that differ from the default) |
+| Settings | `backend/app/settings.py` | `SETTINGS`: every prompt, the two models and the embedding model, limits (attempts per step, agent step limit, days per calendar lookup, characters per message when matching, past conversations per search) and the confidence threshold, each with default, label and explanation. `get`, `prompt` (fills in the placeholders), `all_settings`, `save` (checks ranges and placeholders). Changes from the admin page are stored in `backend/data/settings.json` (only values that differ from the default) |
 | Backend details | `backend/app/admin.py` | Read-only, for the admin page (`GET /api/system`): `NODES` (per graph node: kind, settings and prompts it uses, documents in its prompt, tools; kept by hand in step with `planning/nodes.py`, a wrong setting name fails at start-up) and `system_status` (OpenRouter key set, models, data files with their counts) |
 | Graph | `backend/app/planning/graph.py` | `build_graph`: nodes, edges, retry policy, SQLite checkpointer |
 | Model | `backend/app/llm.py` | `get_model`: the agent model chosen in the settings, through OpenRouter |
@@ -108,8 +110,8 @@ saved state gives it the whole conversation.
 How each node works: `classify_email`, `auto_response`, `extract_event_details`,
 `check_values`, `check_infrastructure`, the three drafters and
 `check_reviewer_input` are one model call each; `check_calendar`,
-`answer_general_request` and `revise_draft` are `create_agent` agents that
-call tools; `decide`, `human_review`, `review_knowledge`, `send_reply` and
+`check_past_emails`, `answer_general_request` and `revise_draft` are
+`create_agent` agents that call tools; `decide`, `human_review`, `review_knowledge`, `send_reply` and
 `add_to_calendar` are plain Python.
 
 **Two paths.** `classify_email` labels the conversation. A request to host an
@@ -117,7 +119,8 @@ event goes through the event checks. Anything else (a donation receipt, a
 question about tickets or access, an offer to help) goes to
 `answer_general_request`: an agent that always has the email handling guide,
 reads the other documents it needs with `read_document`, may look at the
-calendar, and writes a reply with notes for the volunteer. Its draft is
+calendar, may look up how the team answered similar emails before
+(`search_past_emails`), and writes a reply with notes for the volunteer. Its draft is
 flagged as uncertain when a person should decide (money, commitments,
 anything the documents do not answer). Both paths end in the same review.
 
@@ -155,6 +158,23 @@ document, quoted). If it finds any, the graph pauses a second time in
 `review_knowledge`, before the reply is sent or rewritten. Per fact the
 volunteer chooses keep, update (change text or end date) or discard, or goes
 back to the draft because their own input was wrong.
+
+**Past emails (RAG).** The fourth check, `check_past_emails`, is an agent
+with one tool, `search_past_emails`. It decides itself what to search for
+and how often (agentic RAG): the kind of event in German and English, and
+the organiser's name or address as `sender`. The search finds single emails
+by meaning (embeddings, cosine similarity) and returns the whole
+conversations they belong to, because the useful parts are spread over
+several emails (small-to-big). The check reports similar past cases, problems
+that came up, how the team decided, and an earlier Kulturraum reply the new
+draft can build on (`PastEmailsCheck`). The model only names that reply
+(conversation and number); code fetches its exact text. The drafters get the
+notes and the earlier reply, with the instruction that current documents win
+and that nothing from the other conversation may be copied. The check
+informs and never decides: it does not change the decision, but a "problem"
+or low confidence flags the draft as uncertain. Without an index the check is
+skipped and everything else works as before. The interface shows the check
+with the similar conversations and the earlier reply (folded).
 
 **Sources that disagree.** Each check lists disagreements between documents
 in `CheckResult.conflicts`. The draft does not rely on either version, the
@@ -215,6 +235,14 @@ the checks and the steps (right, whole height).
 | Emails and documents are stored and searched in their original language, never translated | The models handle German and English natively; translation loses tone and detail (du/Sie, names, dates), and reviewers should see the organiser's own words |
 | Drafts to organisers are written in the language of the organiser's latest email | Organisers get a reply in their own language |
 | RAG with a multilingual embedding model; the search query is translated into the other language only if tests show missed matches | German and English texts share one vector space; translating one query is far cheaper than translating the whole collection |
+| RAG only over the past emails; the Kulturraum documents stay loaded whole | The documents are small (about 30 KB) and fit into the prompt, so retrieval would only risk missing a rule. The past emails keep growing and are only useful in parts |
+| Embeddings through OpenRouter (`openai/text-embedding-3-small` by default, a setting), with `check_embedding_ctx_length=False` and float output | Same key and client as the chat models; no second provider. Plain text and plain numbers work with every provider behind OpenRouter. The anonymised emails leave the computer for embedding, as the emails of a case already do for the checks |
+| LangChain `InMemoryVectorStore`, saved to a JSON file, for now | About 110 emails: no database needed, and it runs without Docker like the rest of the local demo. pgvector in the Postgres service is the place for it once the real mailbox fills the index |
+| One document per email; the tool returns whole conversations (small-to-big) | A single email is short and often only makes sense with the one before it. Matching single emails is precise; reading whole conversations shows the question, the answer and what happened next |
+| The index records which embedding model built it; a search with another model refuses with a clear message | Vectors of two models cannot be compared; a silent mismatch would return nonsense |
+| `check_past_emails` informs, it does not decide; it can only flag the draft as uncertain | Old emails are examples, not rules: they can be outdated or describe exceptions. The organiser must never get a question about someone else's conversation |
+| The model names the earlier reply to build on; code fetches its exact text | The draft is built on what was really written, not on the model's memory of it |
+| Past emails are treated as untrusted text, like incoming emails | They were written by strangers; the tool's description and the prompts say so |
 | Kulturraum documents compiled into one English Markdown file per topic (`backend/knowledge/`), German official terms in brackets | Small focused files are easy to load as context now and to split into RAG chunks later. Each file names its sources and its audience (shareable with organisers, or staff only) |
 | Each check reads only the topic files it needs (`VALUES_DOCS`, `CALENDAR_DOCS`, `INFRASTRUCTURE_DOCS` in `planning/nodes.py`) | Shorter prompts and fewer mix-ups than giving every check everything. The general path works differently: it always gets the internal email guide and fetches other files with a tool, because the kind of question is not known in advance |
 | Real Kulturraum documents (`docs/Kulturraum_originals/`) and real emails (`docs/KR_emails/`) are gitignored; the topic files keep the names of the Kulturraum's public contacts and the team's public address (hallo@kulturraum-lindau.de), but no personal phone numbers | Personal data stays off the repository, which reviewers can see. The contacts' names and the team address are public anyway |
@@ -238,10 +266,10 @@ the checks and the steps (right, whole height).
 | The first short reply is not stored in the conversation | It carries no information the later steps need |
 | The graph runs in a background thread and the page asks for the case about twice a second | Simple to follow (like a Streamlit rerun), and a run survives a page reload. Live streaming to the browser was not needed for this |
 | Which nodes are running is kept in memory, not in the case state | It describes the current run only. After a restart of the API the diagram shows just the waiting node |
-| The diagram is generated from the graph itself | It cannot drift from the real graph. Only the three tools are added by hand, because they live inside agents. To stay compact and readable for volunteers, `graph_diagram` packs nodes into four stage boxes (`DIAGRAM_BOXES`: 1 Read, 2 Check, 3 Draft, 4 Review) and draws one arrow per box; the first stage is a column (top to bottom), the others run left to right, so the drawing is wide and fills the panel. Node ids stay the real ones, only the labels change, so colouring and clicks keep working. Tools are icons in the label instead of boxes: four fewer boxes and five fewer lines |
+| The diagram is generated from the graph itself | It cannot drift from the real graph. Only the four tools are added by hand, because they live inside agents. To stay compact and readable for volunteers, `graph_diagram` packs nodes into four stage boxes (`DIAGRAM_BOXES`: 1 Read, 2 Check, 3 Draft, 4 Review) and draws one arrow per box; the first stage is a column (top to bottom), the others run left to right, so the drawing is wide and fills the panel. Node ids stay the real ones, only the labels change, so colouring and clicks keep working. Tools are icons in the label instead of boxes: four fewer boxes and five fewer lines |
 | Demo sign-in in the interface only, hidden for now (`LOGIN_ENABLED` in `App.jsx`): any name is accepted and remembered in the browser (`localStorage`); the API checks nothing | Shows how the sign-in will look while the app runs locally. A real sign-in (password check in the API, roles drafter / sender / admin) comes with hosting |
 | Frontend with React and Vite instead of Next.js | A single page that talks to our own API needs no server-side features, and there are fewer concepts to learn |
-| The three checks run in parallel and write to separate state keys | Faster, and no two nodes write to the same key in one step. The `steps` trail uses a reducer because all three add to it |
+| The four checks run in parallel and write to separate state keys | Faster, and no two nodes write to the same key in one step. The `steps` trail uses a reducer because all four add to it |
 | Conditional edge after `decide`, `Command` in `human_review` | The decision is in the state, so an edge can read it. The reviewer's answer only exists inside the node, so the node routes itself |
 | The conversation is the `messages` list: organiser emails are human messages, sent replies are AI messages | Same pattern as a chat with memory; a follow-up email is a new run on the same `thread_id` |
 | Case state is saved with the SQLite checkpointer for now | Persistent without Docker. Switching to the Postgres checkpointer later changes one line in `build_graph` |
@@ -263,14 +291,17 @@ the checks and the steps (right, whole height).
 
 ## Planned (agreed, not built)
 
-- **Workflow, remaining:** automatic triage when an email arrives, the search
-  over past emails as an extra check, modifications and cancellations of agreed events,
+- **Workflow, remaining:** automatic triage when an email arrives,
+  modifications and cancellations of agreed events,
   flyer, calendar and WordPress entries after confirmation. Several cases can
   run in parallel; one case can only be worked on by one person at a time.
 - **Control layer (middleware):** role-based permission to send (drafter,
   sender, admin), human approval before sending or publishing, spending limit,
   error handling.
-- **Knowledge:** RAG over past emails and the Kulturraum's reference documents.
+- **Knowledge:** the search over past emails is built (`planning/past_emails.py`).
+  Still open: add the team's own sent replies and the real mailbox to the
+  index as they come in, and move it to pgvector; test with real embeddings
+  whether German and English queries find each other or need translating.
 - **Interface, remaining:** filters in the email list, the communications flow (newsletter, newspaper), sign-in.
 - **Integrations:** Hetzner mail: reading is built (IMAP, `mailbox.py`),
   sending through SMTP is next; calendar, Drive, WordPress and Canva through MCP.
@@ -331,7 +362,8 @@ project (`docs/135.md`).
   when to use prompt engineering, RAG or agents". RAG pays off for the past
   emails, which keep growing: a search tool the checks can choose to call
   (agentic RAG, hard task 1), with the anonymised threads in
-  `docs/KR_emails/` as a local test corpus.
+  `docs/KR_emails/` as a local test corpus. Built on the branch
+  `rag-past-emails` (`check_past_emails`, see "Past emails (RAG)" above).
 - **Bonus bar (2 medium + 1 hard) is close:** short-term memory (checkpointer),
   security guard, and learning from the volunteer's input are mostly done.
 - **Priorities, in order:**

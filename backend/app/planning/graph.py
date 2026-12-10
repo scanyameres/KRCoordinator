@@ -12,10 +12,11 @@
     extract_event_details          (fills in the event details, lists what is missing)
       |
       +--> check_values ---------+
-      +--> check_calendar -------+   the three checks run in parallel
+      +--> check_calendar -------+   the four checks run in parallel
       +--> check_infrastructure -+
+      +--> check_past_emails ----+   (agent: searches past emails, RAG)
                                  |
-                               decide               (waits for all three)
+                               decide               (waits for all four)
                                  |
               +------------------+------------------+   conditional edge
               v                  v                  v
@@ -63,7 +64,7 @@ from app.planning import nodes
 from app.planning.state import CaseState
 from app.settings import get
 
-CHECKS = ["check_values", "check_calendar", "check_infrastructure"]
+CHECKS = ["check_values", "check_calendar", "check_infrastructure", "check_past_emails"]
 DRAFTERS = ["draft_confirmation", "draft_questions", "draft_decline"]
 
 
@@ -85,6 +86,7 @@ def build_graph(checkpointer=None):
     builder.add_node("check_values", nodes.check_values, retry_policy=retry)
     builder.add_node("check_calendar", nodes.check_calendar, retry_policy=retry)
     builder.add_node("check_infrastructure", nodes.check_infrastructure, retry_policy=retry)
+    builder.add_node("check_past_emails", nodes.check_past_emails, retry_policy=retry)
     builder.add_node("decide", nodes.decide)
     builder.add_node("draft_confirmation", nodes.draft_confirmation, retry_policy=retry)
     builder.add_node("draft_questions", nodes.draft_questions, retry_policy=retry)
@@ -111,7 +113,7 @@ def build_graph(checkpointer=None):
     )
     builder.add_edge("answer_general_request", "human_review")
 
-    # Fan-out: three edges from the same node start the checks in parallel.
+    # Fan-out: one edge per check from the same node starts them in parallel.
     for check in CHECKS:
         builder.add_edge("extract_event_details", check)
 
@@ -184,6 +186,7 @@ DIAGRAM_LABELS = {
     "check_values": ("Values", "Werte"),
     "check_calendar": ("Calendar", "Kalender"),
     "check_infrastructure": ("Rooms & equipment", "Räume & Technik"),
+    "check_past_emails": ("Past emails", "Frühere E-Mails"),
     "decide": ("Decide", "Entscheiden"),
     "draft_confirmation": ("Confirmation", "Zusage"),
     "draft_questions": ("Questions", "Rückfragen"),
@@ -206,6 +209,7 @@ DIAGRAM_TOOLS = {
     "get_calendar": ("📅", ["check_calendar", "answer_general_request", "revise_draft"]),
     "read_document": ("📄", ["answer_general_request"]),
     "change_calendar": ("✏️", ["revise_draft"]),
+    "search_past_emails": ("🔎", ["check_past_emails", "answer_general_request"]),
 }
 
 

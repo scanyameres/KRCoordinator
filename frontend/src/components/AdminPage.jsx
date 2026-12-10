@@ -175,6 +175,8 @@ function SystemStatus({ status, t }) {
               triage: <code>{status.models.triage}</code>
               <br />
               agent: <code>{status.models.agent}</code>
+              <br />
+              embedding: <code>{status.models.embedding}</code>
             </td>
           </tr>
           <tr>

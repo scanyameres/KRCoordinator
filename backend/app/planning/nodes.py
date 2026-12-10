@@ -12,6 +12,9 @@ wants to change. What happens inside differs per node:
     check_values          one model call with structured output
     check_calendar        an agent: the model calls the calendar tool in a loop
     check_infrastructure  one model call with structured output
+    check_past_emails     an agent: searches the past email conversations
+                          (RAG) for similar cases, past problems and a reply
+                          to build on
     decide                plain Python rules, no model
     draft_...             one model call each
     human_review          no model: pauses the graph and waits for a volunteer
@@ -43,6 +46,7 @@ from app import calendar_store
 from app.settings import get, prompt
 from app.emails import send_email
 from app.llm import get_model
+from app.planning import past_emails
 from app.planning.knowledge import (
     add_learned_entry,
     change_calendar,
@@ -58,6 +62,7 @@ from app.planning.state import (
     EventDetails,
     GeneralAnswer,
     KnowledgeNotes,
+    PastEmailsCheck,
     Revision,
     missing_details,
     unsettled_details,
@@ -82,6 +87,9 @@ INFRASTRUCTURE_DOCS = (
     "event_day_guide",
     *LEARNED_DOCS,
 )
+# The past-emails check compares what it finds with the values, and with what
+# the team learned (newer than the old emails).
+PAST_EMAILS_DOCS = ("values", *LEARNED_DOCS)
 # The general path always reads the handling guide and what the team learned;
 # the agent fetches the other documents itself with the read_document tool.
 GENERAL_DOCS = ("email_handling_guide", *LEARNED_DOCS)
@@ -167,6 +175,7 @@ def checks_text(state: CaseState) -> str:
     for name in ("values_check", "calendar_check", "infrastructure_check"):
         check = state[name]
         lines.append(f"{name} ({check['status']}): {check['notes']}")
+    lines += past_emails_text(state)
     conflicts = all_conflicts(state)
     if conflicts:
         lines.append(
@@ -176,10 +185,27 @@ def checks_text(state: CaseState) -> str:
     return "\n".join(lines)
 
 
+def past_emails_text(state: CaseState) -> list[str]:
+    """The lines about the past emails for the drafting prompts (none if not checked)."""
+    check = state.get("past_emails_check")
+    if not check:
+        return []
+    lines = [f"past_emails_check ({check['status']}): {check['notes']}"]
+    if reply := check.get("reusable_reply"):
+        lines.append(
+            "An earlier reply of the Kulturraum to a similar request. Build on its "
+            "content and tone where it still fits this conversation; the check "
+            "results above and the Kulturraum information win where they differ. "
+            "Never copy names, dates or details that belong to that other "
+            f"conversation:\n<earlier_reply date=\"{reply['date']}\">\n{reply['text']}\n</earlier_reply>"
+        )
+    return lines
+
+
 def all_conflicts(state: CaseState) -> list[str]:
     """The disagreements between sources found on the path this case took."""
     if on_event_path(state):
-        names = ("values_check", "calendar_check", "infrastructure_check")
+        names = ("values_check", "calendar_check", "infrastructure_check", "past_emails_check")
     else:
         names = ("general_check",)
     # .get: cases saved before this field existed have no "conflicts" key.
@@ -231,7 +257,7 @@ def general_agent(state: CaseState):
         system += "\n\n" + prompt("follow_up", entry=entry_text(state["calendar_event"]))
     return create_agent(
         model=get_model(),
-        tools=[read_document, get_calendar],
+        tools=[read_document, get_calendar, past_emails.search_past_emails],
         system_prompt=f"{system}\n\n{prompt('guard')}\n\n<kulturraum_info>\n{load_info(*GENERAL_DOCS)}\n</kulturraum_info>",
         response_format=ToolStrategy(GeneralAnswer),  # final answer must be a GeneralAnswer
     )
@@ -250,6 +276,9 @@ def tool_steps(node: str, output: dict) -> list[str]:
                 )
             elif call["name"] == "read_document":
                 steps.append(f"{node}: read the document {args.get('topic')}")
+            elif call["name"] == "search_past_emails":
+                sender = f" (sender: {args['sender']})" if args.get("sender") else ""
+                steps.append(f"{node}: searched past emails for \"{args.get('query')}\"{sender}")
             elif call["name"] == "change_calendar":
                 what = args.get("title") or f"event {args.get('event_id')}"
                 steps.append(f"{node}: calendar, {args.get('action')} {what}")
@@ -416,6 +445,51 @@ def check_infrastructure(state: CaseState) -> dict:
     }
 
 
+def check_past_emails(state: CaseState) -> dict:
+    """Step 2: what do the past email conversations say about this request?
+
+    An agent searches the past conversations (RAG, `planning/past_emails.py`)
+    as often as it needs: similar events, problems that came up, how the team
+    decided, and an earlier reply the new one can build on. The model only
+    points at that reply; its exact text is fetched from the file by code.
+
+    Skipped if the search is not set up (no index): the other checks and the
+    decision work as before.
+    """
+    if not past_emails.available():
+        return {
+            "past_emails_check": None,
+            "steps": ["check_past_emails: skipped (search over past emails not set up)"],
+        }
+    agent = create_agent(
+        model=get_model(),
+        tools=[past_emails.search_past_emails],
+        system_prompt=check_system_prompt("past_emails_task", PAST_EMAILS_DOCS),
+        response_format=ToolStrategy(PastEmailsCheck),  # final answer must be a PastEmailsCheck
+    )
+    output = agent.invoke(
+        {"messages": [{"role": "user", "content": conversation_text(state)}]}, agent_limit()
+    )
+    result = output["structured_response"].model_dump()
+
+    steps = tool_steps("check_past_emails", output)
+    pointer = result.pop("reply_to_reuse")
+    result["reusable_reply"] = None
+    if pointer:
+        reply = past_emails.reply_text(pointer["thread_id"], pointer["position"])
+        if reply:
+            result["reusable_reply"] = {**reply, "why": pointer["why"]}
+        else:  # the model pointed at something that is not a Kulturraum reply
+            steps.append(
+                f"check_past_emails: ignored reply {pointer['thread_id']} #{pointer['position']} (not found)"
+            )
+    found = f"{len(result['similar'])} similar"
+    if result["reusable_reply"]:
+        found += ", a reply to build on"
+    steps.append(f"check_past_emails: {result['status']} ({found})")
+    return {"past_emails_check": result, "steps": steps}
+
+
 def decide(state: CaseState) -> dict:
     """Combine the missing details and the three checks into one decision.
 
@@ -426,6 +500,11 @@ def decide(state: CaseState) -> dict:
       - confirm   otherwise.
     The draft is flagged as uncertain if a check had low confidence or found
     sources that disagree.
+
+    The past-emails check does not change the decision: old emails are
+    examples, not rules, and the organiser must not get questions about
+    someone else's conversation. It flags the draft as uncertain instead when
+    it found something the volunteer should look at.
     """
     checks = [state["values_check"], state["calendar_check"], state["infrastructure_check"]]
 
@@ -443,6 +522,8 @@ def decide(state: CaseState) -> dict:
     # Uncertain: a check is not sure, or the sources disagree with each other.
     uncertain = any(check["confidence"] < get("confidence_threshold") for check in checks)
     uncertain = uncertain or bool(all_conflicts(state))
+    if past := state.get("past_emails_check"):
+        uncertain = uncertain or past["status"] != "ok" or past["confidence"] < get("confidence_threshold")
     return {
         "decision": decision,
         "uncertain": uncertain,

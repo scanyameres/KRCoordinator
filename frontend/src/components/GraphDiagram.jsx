@@ -50,6 +50,7 @@ const TOOL_NODES = {
   get_calendar: ["check_calendar", "answer_general_request", "revise_draft"],
   read_document: ["answer_general_request"],
   change_calendar: ["revise_draft"],
+  search_past_emails: ["check_past_emails", "answer_general_request"],
 };
 
 // The three heights of the diagram panel, chosen with the buttons in its title.

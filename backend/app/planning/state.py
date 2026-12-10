@@ -51,6 +51,37 @@ class CheckResult(BaseModel):
     )
 
 
+class PastCase(BaseModel):
+    """One earlier conversation that resembles the current request."""
+
+    thread_id: str = Field(description="The id of the past conversation, as given by the search.")
+    why: str = Field(description="One short sentence in English: how it is similar, and how it went.")
+
+
+class PastReply(BaseModel):
+    """Points at one earlier Kulturraum reply. The code fetches its exact text."""
+
+    thread_id: str = Field(description="The id of the past conversation.")
+    position: int = Field(description="The number n of the Kulturraum's email in that conversation.")
+    why: str = Field(description="One short sentence in English: which questions it answers that the new reply also needs to answer.")
+
+
+class PastEmailsCheck(CheckResult):
+    """What the check of the past emails found: a CheckResult with two extras."""
+
+    similar: list[PastCase] = Field(
+        default_factory=list,
+        description="At most three earlier conversations about a similar event or request, best first. Empty if none.",
+    )
+    reply_to_reuse: PastReply | None = Field(
+        None,
+        description=(
+            "An earlier reply of the Kulturraum (an email from='kulturraum') that "
+            "the new reply can build on, or empty if none fits well."
+        ),
+    )
+
+
 class EventDetails(BaseModel):
     """The facts about the proposed event, collected from the conversation.
 
@@ -276,11 +307,15 @@ class CaseState(TypedDict):
     event: dict | None
     missing: list[str]
 
-    # One key per check. The three checks run in parallel, and separate keys
+    # One key per check. The four checks run in parallel, and separate keys
     # mean they never write to the same place. Each holds a CheckResult dict.
     values_check: dict | None
     calendar_check: dict | None
     infrastructure_check: dict | None
+    # What the past email conversations say (a PastEmailsCheck dict, with the
+    # exact text of a reply to build on under "reusable_reply"). None if the
+    # search over past emails is not set up. It informs; it does not decide.
+    past_emails_check: dict | None
 
     # For an email that is not an event request: what `answer_general_request`
     # found (a GeneralAnswer dict without the reply, which goes to `draft`).

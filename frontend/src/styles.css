@@ -643,6 +643,28 @@ input[type="number"] {
   margin: 4px 0 0;
 }
 
+/* Past-emails check: the similar conversations, and the earlier reply
+   (folded until clicked, then a light box like a quoted email). */
+.past-emails {
+  margin: 4px 0 0;
+  padding-left: 20px;
+}
+
+.past-reply {
+  margin-top: 4px;
+}
+
+.past-reply summary {
+  cursor: pointer;
+}
+
+.past-reply pre {
+  margin-top: 4px;
+  padding: 6px 8px;
+  background: #f5f7fa;
+  border-left: 3px solid #cbd2d9;
+}
+
 .steps {
   margin: 0;
   padding-left: 20px;

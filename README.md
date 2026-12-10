@@ -75,6 +75,25 @@ Starting the assistant on an email marks it as read in the webmail; "Start
 over" marks it unread again. Set `MAIL_SOURCE=sample` to go back to the
 invented emails.
 
+## Search over past emails (optional)
+
+The check "Past emails" searches the Kulturraum's real past conversations for
+similar events, problems that came up, and an earlier reply to build on. The
+conversations are real (anonymised) emails, so they are not in git: the app
+expects them in `docs/KR_emails/threads.json` (another place can be set as
+`PAST_EMAILS_FILE` in `.env`).
+
+Build the search index once, from the `backend` folder (costs a few cents of
+embeddings through OpenRouter):
+
+```
+uv run python -m app.build_past_emails
+```
+
+It is saved to `backend/data/past_emails_index.json` (ignored by git). Build
+it again when the conversations or the embedding model (admin page) change.
+Without the index the check is skipped and everything else works as before.
+
 ## Block 3: the web interface
 
 The quick way on Windows: double-click `start.bat` in the repository folder.

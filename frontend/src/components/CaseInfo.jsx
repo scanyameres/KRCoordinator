@@ -1,8 +1,10 @@
 // Right column: what the assistant knows about the case.
 //   - what kind of request it is (the triage result)
 //   - for an event request: the event details, each coloured by its status
-//     (confirmed, in discussion, missing), and the results of the three checks;
-//     the calendar check can open a small calendar (CalendarPreview.jsx)
+//     (confirmed, in discussion, missing), and the results of the four checks;
+//     the calendar check can open a small calendar (CalendarPreview.jsx), the
+//     past-emails check lists similar past conversations and the earlier
+//     reply the draft builds on
 //   - for any other request, and for a later email about a confirmed event:
 //     the assistant's notes on its answer
 //   - the notes of a check are cut to two lines; "Expand" shows all of them
@@ -11,7 +13,7 @@
 import { useState } from "react";
 import CalendarPreview from "./CalendarPreview.jsx";
 
-const CHECKS = ["values", "calendar", "infrastructure"];
+const CHECKS = ["values", "calendar", "infrastructure", "past_emails"];
 
 export default function CaseInfo({ caseData, t }) {
   if (!caseData) return <section className="panel" />;
@@ -59,7 +61,7 @@ export default function CaseInfo({ caseData, t }) {
   );
 }
 
-// An event request: the details table and the three checks.
+// An event request: the details table and the four checks.
 function EventInfo({ caseData, started, t }) {
   const [showCalendar, setShowCalendar] = useState(false); // opened on demand
   const requestedDate = caseData.details.find((detail) => detail.name === "date")?.value;
@@ -117,6 +119,7 @@ function EventInfo({ caseData, started, t }) {
             {name === "calendar" && showCalendar && (
               <CalendarPreview requestedDate={requestedDate} t={t} />
             )}
+            {name === "past_emails" && check && <PastEmails check={check} t={t} />}
           </Check>
         );
       })}
@@ -151,6 +154,35 @@ function Check({ title, label, labelClass, check, action, children, t }) {
       <p className={check ? (expanded ? "" : "clamp") : "muted"}>{check ? check.notes : "–"}</p>
       {children}
     </div>
+  );
+}
+
+// What the past-emails check found besides its notes: the similar past
+// conversations, and the earlier reply the draft builds on (folded away
+// until clicked, because it can be long).
+function PastEmails({ check, t }) {
+  const reply = check.reusable_reply;
+  return (
+    <>
+      {check.similar.length > 0 && (
+        <ul className="past-emails">
+          {check.similar.map((item) => (
+            <li key={item.thread_id}>
+              <code>{item.thread_id}</code>: {item.why}
+            </li>
+          ))}
+        </ul>
+      )}
+      {reply && (
+        <details className="past-reply">
+          <summary>
+            {t("pastReply")} <code>{reply.thread_id}</code> · {reply.date}
+          </summary>
+          <p className="muted">{reply.why}</p>
+          <pre>{reply.text}</pre>
+        </details>
+      )}
+    </>
   );
 }
 
