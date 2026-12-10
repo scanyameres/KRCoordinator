@@ -1144,15 +1144,56 @@ button.help-open:hover:not(:disabled) {
   padding: 3px 6px;
 }
 
-/* ---------- token usage and cost (header, UsageInfo.jsx) ---------- */
+/* ---------- costs today (admin page, CostsToday.jsx) ---------- */
 
-.usage {
-  font-size: 13px;
+/* The total next to the title, also seen while the box is folded. */
+.costs-total {
+  margin: 0 8px;
   white-space: nowrap;
 }
 
-/* The daily cost limit is reached. */
-.usage-reached {
+/* The daily cost limit is reached: the box becomes a warning. */
+.costs-reached {
+  background: var(--error-soft);
+  border: 1px solid var(--error);
+}
+
+.costs-reached .costs-total {
   color: var(--error-text);
   font-weight: 600;
+}
+
+.costs p {
+  margin: 6px 0;
+}
+
+/* One row per step and model. Wide content (long model names) may wrap. */
+.costs-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.costs-table th,
+.costs-table td {
+  padding: 3px 8px 3px 0;
+  text-align: left;
+  vertical-align: top;
+  border-bottom: 1px solid var(--green-border);
+}
+
+.costs-table th {
+  font-weight: 600;
+  color: var(--text-soft);
+}
+
+/* Numbers: right-aligned, digits of equal width, so they line up. */
+.costs-table .costs-number {
+  text-align: right;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.costs-table .costs-number:last-child {
+  padding-right: 0;
 }

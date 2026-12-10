@@ -18,8 +18,9 @@
 // marked ‹ and › hide the side columns or show them again (SideToggle).
 //
 // The "Admin" button in the header switches to the admin page
-// (components/AdminPage.jsx: the whole graph and the settings) and back. The
-// email columns are only hidden meanwhile, so nothing typed there is lost.
+// (components/AdminPage.jsx: the whole graph, the settings, and what the AI
+// models cost today) and back. The email columns are only hidden meanwhile,
+// so nothing typed there is lost.
 //
 // For readers coming from Streamlit: `useState` is like st.session_state.
 // When a value set with useState changes, React redraws what depends on it.
@@ -39,7 +40,6 @@ import AdminPage from "./components/AdminPage.jsx";
 // goes into <img src=...>; Vite puts the file into the built site.
 // The source file is frontend/design/kr_logo_bckg.png; this is a copy.
 import logo from "./assets/kr_logo_bckg.png";
-import UsageInfo from "./components/UsageInfo.jsx";
 
 const REFRESH_MS = 600; // how often the page asks the API for fresh data
 const USER_KEY = "krc_user"; // where the browser remembers who signed in
@@ -57,7 +57,6 @@ export default function App() {
   const [caseData, setCaseData] = useState(null); // the selected case, from the API
   const [diagram, setDiagram] = useState(""); // the graph as Mermaid text
   const [temporary, setTemporary] = useState([]); // facts with an end date
-  const [usage, setUsage] = useState(null); // today's tokens and cost, and the limit
   const [apiReachable, setApiReachable] = useState(true);
   const [actionError, setActionError] = useState("");
   const [busy, setBusy] = useState(false); // true while a button's request is on its way
@@ -88,11 +87,9 @@ export default function App() {
         const list = await api.emails();
         const current = selectedId ? await api.getCase(selectedId) : null;
         const facts = await api.temporary();
-        const spent = await api.usage();
         if (cancelled) return;
         setEmails(list);
         setTemporary(facts);
-        setUsage(spent);
         setCaseData(current);
         setApiReachable(true);
       } catch {
@@ -219,7 +216,6 @@ export default function App() {
               </button>
             </>
           )}
-          <UsageInfo usage={usage} language={language} t={t} />
           {languageSwitch}
         </div>
       </header>
@@ -232,7 +228,7 @@ export default function App() {
 
       {/* A hidden column is only made invisible (`hidden`), not removed, so
           an edit in progress (e.g. temporary information) is kept. */}
-      {view === "admin" && <AdminPage caseData={caseData} t={t} />}
+      {view === "admin" && <AdminPage caseData={caseData} language={language} t={t} />}
 
       <main className="columns" hidden={view !== "cases"}>
         {/* The emails column: a fifth of the page at first, the bar at its
