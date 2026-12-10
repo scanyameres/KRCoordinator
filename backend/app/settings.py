@@ -175,6 +175,20 @@ SETTINGS = {
         "min": 1,
         "max": 10,
     },
+    "daily_cost_limit": {
+        "group": "limits",
+        "label": "Daily cost limit (US dollars)",
+        "help": (
+            "Most the AI models may cost per day, for the whole app. When it is reached, the "
+            "assistant stops until the next day. A safety net against an endless loop; in "
+            "normal use it is not reached. The embedding calls of the past-emails search are "
+            "not counted."
+        ),
+        "type": "number",
+        "default": 1.0,
+        "min": 0.1,
+        "max": 20.0,
+    },
     # --- Thresholds ---------------------------------------------------------
     "confidence_threshold": {
         "group": "thresholds",

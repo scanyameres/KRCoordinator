@@ -186,6 +186,11 @@ export const STRINGS = {
     nodeDocuments: "Documents in its prompt:",
     nodeTools: "Tools it may call:",
     showAllSettings: "Show all settings",
+    usageToday: "Today:",
+    usageOf: "of",
+    usageTokens: "tokens",
+    usageHint: "What the AI models cost today, the daily limit, and the tokens used. The limit can be changed on the admin page.",
+    usageLimitReached: "The daily cost limit is reached. The assistant works again tomorrow; the limit can be raised on the admin page.",
   },
   de: {
     appTitle: "Kulturraum Koordinationsassistent",
@@ -370,5 +375,10 @@ export const STRINGS = {
     nodeDocuments: "Dokumente in seinem Prompt:",
     nodeTools: "Werkzeuge, die er aufrufen darf:",
     showAllSettings: "Alle Einstellungen zeigen",
+    usageToday: "Heute:",
+    usageOf: "von",
+    usageTokens: "Tokens",
+    usageHint: "Was die KI-Modelle heute gekostet haben, das Tageslimit und die verbrauchten Tokens. Das Limit lässt sich auf der Admin-Seite ändern.",
+    usageLimitReached: "Das Tageslimit für Kosten ist erreicht. Der Assistent arbeitet morgen wieder; das Limit lässt sich auf der Admin-Seite erhöhen.",
   },
 };

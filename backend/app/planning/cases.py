@@ -22,6 +22,7 @@ from functools import lru_cache
 from langchain_core.messages import HumanMessage
 from langgraph.types import Command
 
+from app import usage
 from app.calendar_store import forget_case_events
 from app.config import EMAIL_LINKS
 from app.emails import forget_sent_emails, load_emails, mark_read
@@ -90,7 +91,13 @@ def launch(case_id: str, graph_input, new_email: bool) -> None:
     `new_email=True` clears the list of finished nodes, because the graph
     starts from the top. A review answer continues the same run, so the
     finished nodes stay.
+
+    Refused when today's cost limit is reached (`app/usage.py`). A run that
+    reaches the limit half-way is stopped by the model's usage tracker
+    instead, and ends as an error on the case (see `_work`).
     """
+    if usage.limit_reached():
+        raise CaseError(usage.limit_message())
     with _lock:
         previous = _progress.get(case_id)
         if previous and previous["active"]:
@@ -139,6 +146,8 @@ def _work(case_id: str, graph_input) -> None:
                         progress["done"].append(name)
     except Exception as error:
         # The steps finished so far are saved; `retry` continues from there.
+        # This is also where a run stopped by the daily cost limit ends: the
+        # text of `CostLimitReached` is written for volunteers.
         with _lock:
             progress["error"] = str(error)
     finally:
