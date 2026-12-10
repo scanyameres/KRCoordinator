@@ -24,3 +24,6 @@ docs/KR_emails/
 # Real Kulturraum documents: personal data and the key-box code.
 # The app uses the topic files in backend/knowledge/ instead.
 docs/Kulturraum_originals/
+
+# Working copies of branches made by Claude Code agents
+.claude/worktrees/

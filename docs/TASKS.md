@@ -20,6 +20,7 @@ Legend: ✅ done · 🟡 partly done · ⬜ not started
    - Missing: starting the graph automatically when an email arrives (postponed on purpose: a volunteer starts each email by hand), really sending email, modifications and cancellations asked for by the organiser (a volunteer can change the calendar, the agent does not do it on an email's word), flyer, a synced calendar (it is a local file, `backend/app/calendar_store.py`, filled once from the real Google calendar; its iCal address is saved as `CALENDAR_ICAL_URL` in `backend/app/config.py` for a later sync), the communications flow (newsletter, newspaper).
 3. 🟡 **User Interface**
    - Done: web interface (`frontend/src/App.jsx`) on top of the API (`backend/app/api.py`): email list with case status (`EmailList.jsx`), conversation and draft review (`CasePanel.jsx`, `DraftReview.jsx`), review of facts from the volunteer's input (`KnowledgeReview.jsx`), suggestion of a related case (`RelatedCase.jsx`), list of temporary information, editable (`TemporaryInfo.jsx`), warning when sources disagree (`CaseInfo.jsx`), kind of request, event details coloured by status, checks (two lines, the rest behind "Expand") and steps (`CaseInfo.jsx`), calendar preview, editable (`CalendarPreview.jsx`), live diagram of the graph (`GraphDiagram.jsx`), side columns that can be hidden and bars to drag between the panels (`Layout.jsx`, `SideToggle` and `SplitColumn`), an admin page with the whole graph and the settings (`AdminPage.jsx`), English and German (`strings.js`).
+   - Done: Kulturraum look: logo and a green palette defined once as CSS variables (`frontend/src/styles.css`, `:root`; `frontend/design/palette.txt`); the emails column can be made wider by dragging (`Layout.jsx`, `ResizableSide`).
    - Missing: filters, communications flow, sign-in.
 4. 🟡 **Technical Implementation**
    - Done: readable errors for a missing key (`triage.py`, `build_triage_model`; `llm.py`, `get_model`) and an unreachable database (`db.py`, `connect`); one failing email does not stop the others (`run_triage.py`, `main`).
@@ -41,17 +42,21 @@ Legend: ✅ done · 🟡 partly done · ⬜ not started
    - Missing: everything.
 3. 🟡 **User can choose from a list of LLMs**
    - Done: the triage model and the agent model are set on the admin page (`frontend/src/components/AdminPage.jsx`; `backend/app/settings.py`, `triage_model`, `agent_model`; used in `llm.py`, `get_model`, and `triage.py`, `build_triage_model`).
-   - Missing: a list to choose from (it is a text field for any OpenRouter model id).
+   - Done: the models are chosen from dropdown lists of OpenRouter models that support tools and structured output (`backend/app/settings.py`, `CHAT_MODELS`, `EMBEDDING_MODELS`, type `choice`).
+   - Missing: the choice is for the whole app, on the admin page, not per user; the listed models other than the default have not been run through the graph.
 4. 🟡 **Model settings as sliders/fields** (temperature, max tokens, ...)
    - Done: fields on the admin page for attempts per step, the step limit of an agent, days per calendar lookup, characters per message when matching, emails copied from the mailbox, past conversations per search, the confidence threshold and the similarity needed for the past-emails check, the embedding model, and every prompt (`AdminPage.jsx`; `backend/app/settings.py`, `SETTINGS`, checked by `save`). Each setting is one line; its explanation opens with a (?) button and a prompt with "Expand" (`AdminPage.jsx`, `SettingField`). Read-only backend details on the same page: status and storage, and the prompts, settings, documents and tools of the node clicked in the diagram (`backend/app/admin.py`, `NODES`, `system_status`; `GET /api/system`).
+   - Done: every limit has a realistic range, shown next to its field; the groups of settings fold; the settings panel can be made wider by dragging.
    - Missing: temperature and max tokens.
 5. ⬜ **Interactive help feature**
    - Missing: everything.
 
 ### Medium
 
-1. ⬜ **Token usage and costs**
-   - Missing: everything. Planned as middleware together with the spending limit.
+1. 🟡 **Token usage and costs**
+   - Done: every model call is counted with its tokens and the cost OpenRouter reports, per day and broken down by graph step and model (`backend/app/usage.py`, `UsageTracker`, a LangChain callback attached in `llm.py` and `triage.py`); the embedding calls of the past-emails search are counted too (`planning/past_emails.py`, `CountedEmbeddings`). Shown on the admin page (`frontend/src/components/CostsToday.jsx`; `GET /api/usage`).
+   - Done: a daily cost limit across the whole app (setting `daily_cost_limit`, default $1): new work is refused (`planning/cases.py`, `launch`) and a running agent is stopped at its next model call (`usage.py`, `CostLimitReached`; not retried, `planning/graph.py`, `_worth_retrying`).
+   - Missing: cost per case or per user; a history view (older days are stored but not shown).
 2. 🟡 **Long-term or short-term memory**
    - Done: short-term memory per case: the state is saved after every step with the SQLite checkpointer under the case's `thread_id` and survives a restart (`planning/graph.py`, `build_graph`).
    - Missing: long-term memory across cases (for example what is known about an organiser); Postgres instead of SQLite.
@@ -72,7 +77,8 @@ Legend: ✅ done · 🟡 partly done · ⬜ not started
 8. 🟡 **Security guard; developer settings separate from user experience**
    - Done: email text is passed as untrusted content in `<email>` tags (`backend/app/settings.py`, prompt `triage_system`; `backend/app/triage.py`, `classify_email`); keys live in `.env`, away from users; models, limits and prompts are on a separate admin page (`AdminPage.jsx`), apart from the daily work.
    - Done: the same guard in every prompt of the graph (`backend/app/settings.py`, prompt `guard`, added in `planning/nodes.py`); no reply joins the conversation without a volunteer's approval (`planning/nodes.py`, `human_review`).
-   - Missing: permission middleware (who may approve).
+   - Done: a volunteer's change request is checked for scope: one that has nothing to do with the email or the Kulturraum is not carried out (`planning/nodes.py`, `check_reviewer_input`; `planning/state.py`, `KnowledgeNotes.off_topic`); middleware limits the calendar changes per request (`nodes.py`, `revise_draft`, `ToolCallLimitMiddleware`; setting `calendar_changes_per_request`).
+   - Missing: permission middleware (who may approve); a check of outgoing drafts for secrets; see `docs/Architecture.md`, "Planned".
 
 ### Hard
 

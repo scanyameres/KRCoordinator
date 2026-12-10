@@ -30,8 +30,8 @@ Our focus is event planning. When a human opens the app, they will most likely s
 1. The agent drafts an early response to the sender, thanking them for their message and saying that the team will come back within a few days. It is personalised, but does not assume that the email is about an event.
 2. An agent reviews the suitability of the event, based on content, target audience, and who the organiser is (values can be checked, RAG with past emails, calendar with similar events...)
 3. The agent analyses if there are other questions (room availability, calendar, infrastructure, ...), and answers them accordingly based on the info in the RAG (emails, room info, etc).
-4. The agent generates a draft answer, based on the outcome of 2 and 3. Should we ask questions back? Are there challenges? The draft shall also be flagged if it is "ready" or if the agent was uncertain about the output. If all the information for the event is perfectly fine, answer as described in step 7.
-5. Human intervention: potentially edit draft and send email. The sent reply is added to the conversation and stored. (Sending is simulated for now: the reply is only stored. The early response of step 1 is not kept in the conversation.) Instead of editing the text, the volunteer can also tell the agent what to change and get a new draft; while the agent rewrites, nothing can be sent. In the same text field the volunteer can tell the agent to add, change or delete an event in the calendar.
+4. The agent generates a draft answer, based on the outcome of 2 and 3. Drafts are polite and structured; with senders who write informally or have written before, a friendly phrase and their form of address are welcome. Should we ask questions back? Are there challenges? The draft shall also be flagged if it is "ready" or if the agent was uncertain about the output. If all the information for the event is perfectly fine, answer as described in step 7.
+5. Human intervention: potentially edit draft and send email. The sent reply is added to the conversation and stored. (Sending is simulated for now: the reply is only stored. The early response of step 1 is not kept in the conversation.) Instead of editing the text, the volunteer can also tell the agent what to change and get a new draft; while the agent rewrites, nothing can be sent. In the same text field the volunteer can tell the agent to add, change or delete an event in the calendar (a few events per request). A request that has nothing to do with the email or the Kulturraum (advice on investments, private information, general questions) is not carried out, and the volunteer is told so.
 
 Eventually, answers will come back from the organiser and will be shown as any other email in the GUI. When the user decides that the agent should work on it,
 
@@ -117,3 +117,15 @@ Newspaper: an email to the local newspaper can be drafted, with a list of upcomi
   prompt, which tools it may call, and lists only its prompts and settings.
   A value outside its range, or an unknown placeholder in a prompt, is
   refused with an explanation.
+- The admin page shows what the models cost today: the total against a daily
+  limit (default 1 US dollar for the whole app), and a table by step and
+  model with calls, tokens and cost, including the search over past emails.
+  At the limit the assistant stops until the next day or until the limit is
+  raised. The main page shows nothing about cost.
+- On the admin page the models are chosen from lists, every limit shows its
+  allowed range, the groups of settings can be folded, explanations appear
+  when hovering over the (?) of a setting, and the settings panel can be
+  made wider by dragging.
+- The pages use the Kulturraum's logo and greens. The emails column takes
+  about a fifth of the width and can be made wider by dragging; the emails
+  alternate between two tones.

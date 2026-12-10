@@ -315,6 +315,8 @@ the checks and the steps (right, whole height).
 | API | `backend/app/api.py` | One function per web address: list emails, read a case, start, review, review of facts (`/knowledge`), related case and attach, temporary facts and calendar events (read, and replace with an edited list), reply, retry, reset (one case, or all cases at once with `DELETE /api/cases`), graph diagram (compact with labels in `?language=en|de`, or detailed with `?detailed=true`), settings (read, and save changed values). Addresses use the email id; an attached email leads to its case |
 | Diagram | `backend/app/planning/graph.py`, `graph_diagram`, `graph_diagram_detailed` | The graph as Mermaid text, taken from LangGraph. Main page: four numbered stage boxes, readable labels in English or German (`DIAGRAM_LABELS`), the tools as icons in their agents' labels (`DIAGRAM_TOOLS`), start and end as small dots. Admin page: every node and edge with its real name, and the tools as boxes. The look (Mermaid `base` theme with the page's font and greys, status colours, soft glow on the running node) is set in `GraphDiagram.jsx` and `styles.css` |
 | Page | `frontend/src/App.jsx` | Keeps the data, refreshes it, lays out the page |
+| Look | `frontend/src/styles.css`, `frontend/design/` | All colours are CSS variables at the top of `styles.css`: the Kulturraum greens (`design/palette.txt`) plus softer tones for status, warnings and errors. The logo is in `design/` (source) and `src/assets/` (used by the page) |
+| Usage and costs | `backend/app/usage.py`, `frontend/src/components/CostsToday.jsx` | Counts tokens and cost of every model and embedding call per day, by graph step and model; enforces the daily cost limit; shown on the admin page |
 | API calls | `frontend/src/api.js` | Every call to the API in one place |
 | Texts | `frontend/src/strings.js` | All interface texts in English and German |
 | Parts of the page | `frontend/src/components/` | `EmailList`, `GraphDiagram`, `CasePanel`, `DraftReview`, `KnowledgeReview` (keep / update / discard facts), `RelatedCase` (add to a case or start new), `TemporaryInfo` (list of temporary facts, editable), `CaseInfo` (kind of request, details, checks cut to two lines until expanded, warning when sources disagree), `CalendarPreview` (month view, opened from the calendar check, editable), `Login` (demo sign-in page), `AdminPage` ("Admin" button in the header: the whole graph, a read-only status box, and all settings with Save, Discard and Reset to default; clicking a node shows what it uses and only its settings) |
@@ -395,6 +397,10 @@ the checks and the steps (right, whole height).
 | Only `revise_draft` can write to the calendar, and only volunteers reach it | Emails are untrusted text. A model that reads them must not be able to change the calendar on their word |
 | The scope of a change request is judged in `check_reviewer_input`, not by the agent that carries it out | A model asked to do something is a poor judge of whether it should. A separate call that only classifies the request decides, and code routes on it. It costs no extra call: the same call already looks for facts |
 | The number of calendar changes per request is limited by middleware, not by the prompt | Middleware sits between the model and its tools and counts in code, so the limit holds whatever the model was told. "Delete everything in January" changes three events, and says so |
+| Cost is read from OpenRouter's answer, in a callback attached to every model | No price table to maintain, and no node has to remember to count. The step a call belongs to comes from LangGraph's metadata (the first part of `langgraph_checkpoint_ns`, which is our node also for calls made inside an agent) |
+| The daily cost limit stops a run at its next model call and is not retried | Its purpose is to catch a leak or an endless loop. Calls already running may finish, so a small overshoot is possible |
+| Cost information is on the admin page only | Volunteers do not need it during daily work; at the limit an action explains itself |
+| Drafts follow the sender's tone | The drafting rules keep replies polite and structured, and allow a friendly phrase and the sender's form of address when the sender writes informally or has written before; serious matters stay formal |
 | `revise_draft` and `add_to_calendar` have no retry policy | A second try could add the same event twice |
 | The calendar is one tool with an `action` (add / update / delete) | One box in the diagram and one description for the model, instead of three |
 | Editing the calendar or the temporary facts by hand replaces the whole list | Simple, and enough for one volunteer at a time. The server checks every entry before it stores anything |
@@ -406,7 +412,7 @@ the checks and the steps (right, whole height).
   flyer, calendar and WordPress entries after confirmation. Several cases can
   run in parallel; one case can only be worked on by one person at a time.
 - **Control layer (middleware):** role-based permission to send (drafter,
-  sender, admin), human approval before sending or publishing, spending limit,
+  sender, admin), human approval before sending or publishing,
   error handling.
 - **Knowledge:** the search over past emails is built (`planning/past_emails.py`).
   Still open: add the team's own sent replies and the real mailbox to the
