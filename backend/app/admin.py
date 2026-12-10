@@ -23,6 +23,7 @@ from app.config import (
     CALENDAR,
     CASES_DB,
     EMAIL_LINKS,
+    INBOX_CACHE,
     KNOWLEDGE_DIR,
     OPENROUTER_API_KEY,
     REPO_ROOT,
@@ -132,6 +133,7 @@ def system_status() -> dict:
         "storage": [
             _file("Cases (graph state)", CASES_DB, f"{_count_cases()} cases"),
             _file("Calendar", CALENDAR, f"{len(load_events())} events"),
+            _file("Emails copied from the mailbox", INBOX_CACHE, f"{_entries(INBOX_CACHE)} emails"),
             _file("Sent replies (simulated)", SENT_EMAILS, f"{len(load_sent_emails())} replies"),
             _file("Emails added to a case", EMAIL_LINKS, f"{_entries(EMAIL_LINKS)} emails"),
             _file("Changed settings", SETTINGS_FILE, f"{_entries(SETTINGS_FILE)} changed"),

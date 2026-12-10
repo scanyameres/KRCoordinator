@@ -24,7 +24,7 @@ from langgraph.types import Command
 
 from app.calendar_store import forget_case_events
 from app.config import EMAIL_LINKS
-from app.emails import forget_sent_emails, load_emails
+from app.emails import forget_sent_emails, load_emails, mark_read
 from app.planning.graph import build_graph
 from app.planning.nodes import all_conflicts
 from app.planning.state import DETAIL_NAMES, MANDATORY_DETAILS, detail_status
@@ -256,8 +256,13 @@ def _require(case_id: str, *allowed: str) -> None:
 
 
 def start(case_id: str, email: dict) -> None:
-    """Start a case: feed its first email into the graph."""
+    """Start a case: feed its first email into the graph.
+
+    The email is marked as read in the mailbox, so the webmail shows that
+    the app is working on it.
+    """
     _require(case_id, "new")
+    mark_read([email["id"]])
     launch(case_id, {"messages": [HumanMessage(email_text(email))]}, new_email=True)
 
 
@@ -275,6 +280,7 @@ def attach_email(email: dict, case_id: str) -> None:
     links = _load_links()
     links[email["id"]] = case_id
     _save_links(links)
+    mark_read([email["id"]])
     launch(case_id, {"messages": [HumanMessage(email_text(email))]}, new_email=True)
 
 
@@ -327,8 +333,14 @@ def retry(case_id: str) -> None:
 
 
 def reset(case_id: str) -> None:
-    """Forget everything about a case, so it can be started from scratch."""
+    """Forget everything about a case, so it can be started from scratch.
+
+    Its emails (the first one and any added later) become unread again in
+    the mailbox, as before the case was started.
+    """
     _require(case_id, "new", "error", "waiting_for_review", *ANSWERED)
+    added = [email_id for email_id, case in _load_links().items() if case == case_id]
+    mark_read([case_id, *added], read=False)
     get_graph().checkpointer.delete_thread(case_id)
     forget_sent_emails(case_id)
     forget_case_events(case_id)  # also its entry in the calendar

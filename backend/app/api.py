@@ -159,11 +159,13 @@ def edit_calendar(events: list[CalendarEvent]) -> dict:
 
 
 @app.get("/api/graph")
-def get_graph_diagram(detailed: bool = False) -> dict:
-    """The graph as Mermaid text: compact for the main page, every node and
-    edge with `?detailed=true` (admin page)."""
-    draw = graph_diagram_detailed if detailed else graph_diagram
-    return {"mermaid": draw(cases.get_graph())}
+def get_graph_diagram(detailed: bool = False, language: Literal["en", "de"] = "en") -> dict:
+    """The graph as Mermaid text: compact, with readable labels in `language`,
+    for the main page; every node and edge with their real names with
+    `?detailed=true` (admin page)."""
+    if detailed:
+        return {"mermaid": graph_diagram_detailed(cases.get_graph())}
+    return {"mermaid": graph_diagram(cases.get_graph(), language)}
 
 
 # --- Admin page --------------------------------------------------------------

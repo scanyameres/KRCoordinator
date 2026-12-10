@@ -1,25 +1,40 @@
 """The incoming and the sent emails.
 
-For now the incoming emails are read from `sample_data/fake_emails.json`
-(invented data), and "sending" a reply only stores it in a local file,
-`data/sent_emails.json`. Later this module will read from and send through
-the real mailbox instead; the rest of the application only uses the
+The incoming emails come from one of two places, chosen with MAIL_SOURCE in
+`.env` (see `app/config.py`):
+
+- "sample": the invented emails in `sample_data/fake_emails.json`.
+- "imap":   the real mailbox at Hetzner (`app/mailbox.py`). The emails are
+  copied into `data/inbox.json` once and read from there, so that the page,
+  which asks for the emails twice a second, does not reach the mail server.
+  `refresh_inbox` copies them again.
+
+When a volunteer starts a case, its email is marked as read in the mailbox;
+"Start over" marks it as unread again (`mark_read`).
+
+"Sending" a reply still only stores it in a local file,
+`data/sent_emails.json`. The rest of the application only uses the
 functions below.
 """
 
+import hashlib
 import json
 from datetime import datetime
 
-from app.config import SAMPLE_DIR, SENT_EMAILS
+from app import mailbox
+from app.config import INBOX_CACHE, MAIL_SOURCE, SAMPLE_DIR, SENT_EMAILS
 
 
+# ---------------------------------------------------------------------------
+# Incoming emails
+# ---------------------------------------------------------------------------
 def load_emails() -> list[dict]:
-    """Return all emails, each with a short `id` that is safe to use in a URL."""
-    emails = json.loads((SAMPLE_DIR / "fake_emails.json").read_text(encoding="utf-8"))
-    for email in emails:
-        # "<fake-001@example.org>" -> "fake-001"
-        email["id"] = email["message_id"].strip("<>").split("@")[0]
-    return emails
+    """Return all emails, oldest first, each with a short `id` that is safe to use in a URL."""
+    if MAIL_SOURCE == "imap":
+        if not INBOX_CACHE.exists():
+            return refresh_inbox()  # first start: copy the emails once
+        return json.loads(INBOX_CACHE.read_text(encoding="utf-8"))
+    return _load_sample_emails()
 
 
 def get_email(email_id: str) -> dict | None:
@@ -27,6 +42,56 @@ def get_email(email_id: str) -> dict | None:
     return next((email for email in load_emails() if email["id"] == email_id), None)
 
 
+def refresh_inbox() -> list[dict]:
+    """Copy the newest emails from the mailbox into `INBOX_CACHE` and return them.
+
+    Raises RuntimeError with a readable message if the mailbox cannot be read.
+    """
+    emails = mailbox.fetch_inbox()
+    for email in emails:
+        email["id"] = _short_id(email["message_id"])
+    INBOX_CACHE.parent.mkdir(exist_ok=True)
+    INBOX_CACHE.write_text(json.dumps(emails, indent=2, ensure_ascii=False), encoding="utf-8")
+    return emails
+
+
+def _load_sample_emails() -> list[dict]:
+    emails = json.loads((SAMPLE_DIR / "fake_emails.json").read_text(encoding="utf-8"))
+    for email in emails:
+        # "<fake-001@example.org>" -> "fake-001"
+        email["id"] = email["message_id"].strip("<>").split("@")[0]
+    return emails
+
+
+def _short_id(message_id: str) -> str:
+    """A short id made from the Message-ID.
+
+    Real Message-IDs contain characters such as "/", "+" or "=" that do not
+    belong in a web address, so the id is the start of their hash instead.
+    The same Message-ID always gives the same id, so cases survive a refresh.
+    """
+    return hashlib.sha1(message_id.encode("utf-8")).hexdigest()[:12]
+
+
+def mark_read(email_ids: list[str], read: bool = True) -> None:
+    """Mark emails as read (or unread) in the mailbox, so the webmail shows it.
+
+    Does nothing with the invented emails. A failure is only printed: a case
+    must not fail to start because the mail server could not be reached.
+    """
+    if MAIL_SOURCE != "imap":
+        return
+    uids = [email["uid"] for email in load_emails() if email["id"] in email_ids]
+    try:
+        mailbox.set_read(uids, read)
+    except Exception as error:
+        state = "read" if read else "unread"
+        print(f"Could not mark {len(uids)} email(s) as {state} in the mailbox: {error}")
+
+
+# ---------------------------------------------------------------------------
+# Sent replies (simulated)
+# ---------------------------------------------------------------------------
 def load_sent_emails() -> list[dict]:
     """Return every reply sent so far, oldest first."""
     if not SENT_EMAILS.exists():

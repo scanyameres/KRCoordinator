@@ -23,8 +23,10 @@ function post(path, body = {}, method = "POST") {
 
 export const api = {
   emails: () => request("/emails"),
-  // The graph as Mermaid text; detailed = every node and edge (admin page).
-  graph: (detailed = false) => request(`/graph${detailed ? "?detailed=true" : ""}`),
+  // The graph as Mermaid text; detailed = every node and edge (admin page),
+  // otherwise compact with labels in `language` ("en" or "de").
+  graph: (detailed = false, language = "en") =>
+    request(detailed ? "/graph?detailed=true" : `/graph?language=${language}`),
   getCase: (id) => request(`/cases/${id}`),
   start: (id) => post(`/cases/${id}/start`),
   // answer = { action: "approve" | "edit" | "revise" | "reject", text }

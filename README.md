@@ -19,9 +19,10 @@ It helps volunteers answer the emails that arrive, above all event proposals.
 - **Block 3, web interface:** select an email, start the assistant, watch the
   graph work, and review the draft in the browser.
 
-Emails and calendar are invented, the Kulturraum documents are real (without
-personal phone numbers), and nothing is really sent: a sent reply is only stored
-in `backend/data/sent_emails.json`. Blocks 2 and 3 run without Docker.
+The emails are invented, or read from a real Hetzner mailbox (see "Real
+mailbox" below). The calendar is invented, the Kulturraum documents are real
+(without personal phone numbers), and nothing is really sent: a sent reply is
+only stored in `backend/data/sent_emails.json`. Blocks 2 and 3 run without Docker.
 
 ## Setup
 
@@ -42,6 +43,37 @@ You need [uv](https://docs.astral.sh/uv/), [Node.js](https://nodejs.org/) and an
    cd frontend
    npm install
    ```
+
+## Real mailbox (optional)
+
+By default the app shows the invented emails. To use a Hetzner mailbox instead:
+
+1. In `.env` (repository root, next to `.env.example`; ignored by git), set:
+
+   ```
+   MAIL_SOURCE=imap
+   MAIL_HOST=mail.your-server.de
+   MAIL_USER=the full email address
+   MAIL_PASSWORD=the mailbox password from konsoleH
+   ```
+
+2. Check the connection, from the `backend` folder. This only reads and
+   changes nothing in the mailbox:
+
+   ```
+   uv run python -m app.mail_probe
+   ```
+
+3. Start the app as below. The first time, it copies the newest 100 emails
+   into `backend/data/inbox.json`. To fetch emails that arrived since:
+
+   ```
+   uv run python -m app.fetch_mail
+   ```
+
+Starting the assistant on an email marks it as read in the webmail; "Start
+over" marks it unread again. Set `MAIL_SOURCE=sample` to go back to the
+invented emails.
 
 ## Block 3: the web interface
 

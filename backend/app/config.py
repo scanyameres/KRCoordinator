@@ -26,8 +26,25 @@ OPENROUTER_API_KEY = os.getenv("OPENROUTER_API_KEY", "")
 # The models, prompts and limits are not here: they are settings a volunteer
 # can change on the admin page (`app/settings.py`).
 
+# Where the incoming emails come from:
+#   "sample"  the invented emails in sample_data/fake_emails.json (default)
+#   "imap"    the real Hetzner mailbox (`app/mailbox.py`), with the login below
+MAIL_SOURCE = os.getenv("MAIL_SOURCE", "sample")
+
+# The Hetzner mailbox. "mail.your-server.de" is literally the server's name for
+# every konsoleH mailbox. The user name is the full email address. The password
+# belongs in `.env` only, never in the code or in git.
+MAIL_HOST = os.getenv("MAIL_HOST", "mail.your-server.de")
+MAIL_USER = os.getenv("MAIL_USER", "")
+MAIL_PASSWORD = os.getenv("MAIL_PASSWORD", "")
+
 # Input data for the local demo: invented emails, real calendar events
 SAMPLE_DIR = REPO_ROOT / "backend" / "sample_data"
+
+# The emails last copied from the mailbox (MAIL_SOURCE=imap), so the app does
+# not ask the mail server every time the page refreshes. Ignored by git.
+# `uv run python -m app.fetch_mail` copies them again.
+INBOX_CACHE = REPO_ROOT / "backend" / "data" / "inbox.json"
 
 # What the assistant knows about the Kulturraum: one Markdown file per topic,
 # compiled from the real documents

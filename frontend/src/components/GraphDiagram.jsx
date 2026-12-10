@@ -12,32 +12,52 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import mermaid from "mermaid";
 
-mermaid.initialize({ startOnLoad: false, theme: "neutral" });
+// The look of every drawing: Mermaid's plain "base" theme, with the font
+// and greys of the rest of the page (styles.css). Nodes are white with a
+// light border, stage boxes are a very light grey, arrows a soft grey.
+mermaid.initialize({
+  startOnLoad: false,
+  theme: "base",
+  themeVariables: {
+    fontFamily: 'system-ui, -apple-system, "Segoe UI", sans-serif',
+    fontSize: "13px",
+    primaryColor: "#ffffff", // node fill
+    primaryBorderColor: "#cbd2d9",
+    primaryTextColor: "#1f2933",
+    lineColor: "#9aa5b1", // arrows
+    clusterBkg: "#f5f7fa", // stage boxes
+    clusterBorder: "#e4e7eb",
+    titleColor: "#52606d", // stage titles
+  },
+  flowchart: { wrappingWidth: 260 }, // labels stay on one line
+});
 
 let drawings = 0; // Mermaid wants a new id for every drawing
 
-// The colours. The same ones are used for the legend in styles.css.
+// The status colours: a light fill with a stronger border. The borders are
+// the colours of the legend dots in styles.css.
 const STYLES = `
-	classDef running fill:#ffd166,stroke:#b7791f,stroke-width:2px;
-	classDef done fill:#b7e4c7,stroke:#2d6a4f;
-	classDef waiting fill:#a5d8ff,stroke:#1c7ed6,stroke-width:2px;
+	classDef running fill:#fff4d1,stroke:#f0b429,stroke-width:2px;
+	classDef done fill:#e3f6ea,stroke:#7bc496;
+	classDef waiting fill:#e7f5ff,stroke:#4dabf7,stroke-width:2px;
 `;
 
 // The tools are not nodes of the graph: they are used inside agent nodes.
-// Each tool box in the drawing: {box id: [tool name, agents next to it]}.
-// get_calendar is drawn twice (see DIAGRAM_TOOLS in backend/app/planning/graph.py).
+// Only the detailed diagram (admin page) draws them as boxes; the compact
+// one shows their icon in the agent's label. {tool name: agents using it}
+// The same list as DIAGRAM_TOOLS in backend/app/planning/graph.py.
 const TOOL_NODES = {
-  get_calendar: ["get_calendar", ["check_calendar", "answer_general_request"]],
-  read_document: ["read_document", ["answer_general_request"]],
-  revise_get_calendar: ["get_calendar", ["revise_draft"]],
-  change_calendar: ["change_calendar", ["revise_draft"]],
+  get_calendar: ["check_calendar", "answer_general_request", "revise_draft"],
+  read_document: ["answer_general_request"],
+  change_calendar: ["revise_draft"],
 };
 
 // The three heights of the diagram panel, chosen with the buttons in its title.
 export const DIAGRAM_SIZES = ["full", "small", "closed"];
 
 // Work out which nodes are running, done or waiting, as Mermaid "class" lines.
-function colourLines(caseData) {
+// `source` is the diagram's Mermaid text, to see which nodes it draws.
+function colourLines(caseData, source) {
   if (!caseData) return "";
 
   const running = new Set(caseData.running);
@@ -54,11 +74,12 @@ function colourLines(caseData) {
     done.add("__end__");
   }
   // A used tool is shown as running while an agent next to it is running,
-  // and as done once such an agent is done.
-  for (const [box, [tool, agents]] of Object.entries(TOOL_NODES)) {
-    if (!caseData.tools_used.includes(tool)) continue;
-    if (agents.some((agent) => running.has(agent))) running.add(box);
-    else if (agents.some((agent) => done.has(agent))) done.add(box);
+  // and as done once such an agent is done. Only tools drawn as a box count
+  // (the detailed diagram draws them as get_calendar[[...]]).
+  for (const [tool, agents] of Object.entries(TOOL_NODES)) {
+    if (!source.includes(`${tool}[[`) || !caseData.tools_used.includes(tool)) continue;
+    if (agents.some((agent) => running.has(agent))) running.add(tool);
+    else if (agents.some((agent) => done.has(agent))) done.add(tool);
   }
   // A node that runs again (or waits) is no longer shown as done.
   for (const name of [...running, ...waiting]) done.delete(name);
@@ -86,7 +107,7 @@ export default function GraphDiagram({ source, caseData, size = "full", onSize, 
 
   // The full Mermaid text. It only changes when a node changes colour.
   const text = useMemo(
-    () => (source ? source + STYLES + colourLines(caseData) : ""),
+    () => (source ? source + STYLES + colourLines(caseData, source) : ""),
     [source, caseData],
   );
 

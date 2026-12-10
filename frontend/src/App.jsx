@@ -62,12 +62,13 @@ export default function App() {
   // t("key") returns a text in the chosen language.
   const t = (key) => STRINGS[language][key] ?? key;
 
-  // Fetch the diagram once the API answers. It never changes afterwards.
+  // Fetch the diagram once the API answers, and again in the other language
+  // when the language is switched (its labels are in the chosen language).
   useEffect(() => {
-    if (apiReachable && !diagram) {
-      api.graph().then((data) => setDiagram(data.mermaid)).catch(() => setApiReachable(false));
+    if (apiReachable) {
+      api.graph(false, language).then((data) => setDiagram(data.mermaid)).catch(() => setApiReachable(false));
     }
-  }, [apiReachable, diagram]);
+  }, [apiReachable, language]);
 
   // Now and every REFRESH_MS: fetch the email list and the selected case.
   // This runs again from the start whenever another email is selected.

@@ -8,7 +8,8 @@ Run from the `backend` folder:
     uv run python -m app.run_case            # choose an email and work on it
     uv run python -m app.run_case --graph    # print the graph as a Mermaid diagram
 
-The emails come from `sample_data/fake_emails.json`; nothing is sent anywhere.
+The emails come from `sample_data/fake_emails.json` or the real mailbox
+(MAIL_SOURCE in `.env`, see `app/emails.py`); nothing is sent anywhere.
 Each email starts a case. (Adding an email to an existing case is only
 possible in the web interface.) The state of every case is saved in
 `backend/data/cases.sqlite`, so you can stop the program and continue later.

@@ -143,69 +143,106 @@ def build_graph(checkpointer=None):
     return builder.compile(checkpointer=checkpointer)
 
 
-# How the diagram packs nodes into boxes, to stay compact. Each box has a
-# title, the nodes inside, and optionally a prefix that is left out of the
-# node labels (the title carries it) and a direction for the nodes inside.
+# How the compact diagram packs nodes into boxes: the four stages of a case.
+# Each box has a title (English, German), the nodes inside, and optionally a
+# direction for the nodes inside.
 #
 # The diagram runs left to right, with two columns drawn top to bottom:
 # "intake" on the left and "review" on the right (human_review at the top,
 # __end__ at the bottom). Mermaid only keeps the direction of a box if no
 # node inside it is linked to a node outside; that is why edges that cross
-# a box border are drawn from or to the box as a whole (see `graph_diagram`),
-# and why revise_draft has its own copy of the get_calendar tool.
+# a box border are drawn from or to the box as a whole (see `graph_diagram`).
 DIAGRAM_BOXES = {
     "intake": {
-        "title": " ",
+        "title": ("1 · Read", "1 · Lesen"),
         "nodes": ["__start__", "classify_email", "auto_response", "extract_event_details"],
         "direction": "TB",
     },
-    "checks": {"title": "check_", "nodes": CHECKS, "prefix": "check_"},
-    "drafts": {"title": "draft_", "nodes": DRAFTERS, "prefix": "draft_"},
+    "checks": {"title": ("2 · Check", "2 · Prüfen"), "nodes": CHECKS},
+    "drafts": {"title": ("3 · Draft", "3 · Entwerfen"), "nodes": DRAFTERS},
     "review": {
-        "title": " ",
+        "title": ("4 · Review", "4 · Freigeben"),
         "nodes": [
             "human_review",
             "check_reviewer_input",
             "review_knowledge",
             "revise_draft",
-            "revise_get_calendar",
-            "change_calendar",
             "send_reply",
             "add_to_calendar",
             "__end__",
         ],
-        "direction": "TB",
     },
 }
 
-# The tools, drawn next to the agents that use them. They are not nodes of
-# the graph: they live inside the agents. {node id: (tool name, agents)}
-# The interface colours them by the same ids (TOOL_NODES in GraphDiagram.jsx).
+# The labels of the compact diagram, for volunteers: (English, German).
+# The node ids stay the same, so the interface can still colour the nodes.
+DIAGRAM_LABELS = {
+    "classify_email": ("Sort email", "E-Mail einordnen"),
+    "auto_response": ("First short reply", "Erste kurze Antwort"),
+    "extract_event_details": ("Read event details", "Veranstaltung erfassen"),
+    "answer_general_request": ("Answer question", "Frage beantworten"),
+    "check_values": ("Values", "Werte"),
+    "check_calendar": ("Calendar", "Kalender"),
+    "check_infrastructure": ("Rooms & equipment", "Räume & Technik"),
+    "decide": ("Decide", "Entscheiden"),
+    "draft_confirmation": ("Confirmation", "Zusage"),
+    "draft_questions": ("Questions", "Rückfragen"),
+    "draft_decline": ("Decline", "Absage"),
+    "human_review": ("Your review", "Deine Prüfung"),
+    "check_reviewer_input": ("Read your feedback", "Rückmeldung lesen"),
+    "review_knowledge": ("Confirm new facts", "Neue Fakten bestätigen"),
+    "revise_draft": ("Rewrite draft", "Entwurf überarbeiten"),
+    "send_reply": ("Send reply", "Antwort senden"),
+    "add_to_calendar": ("Add to calendar", "In Kalender eintragen"),
+}
+
+# The tools, and the agents that use them. They are not nodes of the graph:
+# they live inside the agents. The detailed diagram draws each tool as a box
+# next to its agents; the compact one only adds the tool's icon to the
+# agent's label. {tool name: (icon, agents)}
+# The interface colours the tool boxes by the same names (TOOL_NODES in
+# GraphDiagram.jsx).
 DIAGRAM_TOOLS = {
-    "get_calendar": ("get_calendar", ["check_calendar", "answer_general_request"]),
-    "read_document": ("read_document", ["answer_general_request"]),
-    "revise_get_calendar": ("get_calendar", ["revise_draft"]),
-    "change_calendar": ("change_calendar", ["revise_draft"]),
+    "get_calendar": ("📅", ["check_calendar", "answer_general_request", "revise_draft"]),
+    "read_document": ("📄", ["answer_general_request"]),
+    "change_calendar": ("✏️", ["revise_draft"]),
 }
 
 
-def graph_diagram(graph) -> str:
-    """Return the graph as Mermaid text, drawn left to right, for the interface.
+def _node_line(name: str, language: str) -> str:
+    """One node of the compact diagram, as Mermaid text.
+
+    Start and end are small dots. Every other node is a rounded box with its
+    readable label, followed by the icons of the tools it uses:
+    check_calendar("Calendar 📅").
+    """
+    if name == "__start__":
+        return "__start__@{ shape: sm-circ }"
+    if name == "__end__":
+        return "__end__@{ shape: fr-circ }"
+    english, german = DIAGRAM_LABELS[name]
+    label = german if language == "de" else english
+    icons = "".join(icon for icon, agents in DIAGRAM_TOOLS.values() if name in agents)
+    return f'{name}("{label} {icons}")' if icons else f'{name}("{label}")'
+
+
+def graph_diagram(graph, language: str = "en") -> str:
+    """Return the graph as Mermaid text, drawn left to right, for the main page.
 
     LangGraph lists the nodes and edges itself, so the diagram always matches
     the real graph. This function only changes how they are drawn:
 
-    - the nodes named in `DIAGRAM_BOXES` are packed into boxes. An edge that
-      crosses the border of a box is drawn from or to the box as a whole, so
-      "three checks -> decide" becomes one arrow instead of three;
-    - the gaps between nodes are made smaller;
-    - the tools in `DIAGRAM_TOOLS` are added by hand. They live inside the
-      three agents (`check_calendar`, `answer_general_request` and
-      `revise_draft`) and are therefore not nodes of this graph.
+    - the nodes named in `DIAGRAM_BOXES` are packed into four numbered stage
+      boxes. An edge that crosses the border of a box is drawn from or to the
+      box as a whole, so "three checks -> decide" becomes one arrow instead of
+      three;
+    - the nodes get readable labels (`DIAGRAM_LABELS`) in `language` ("en" or
+      "de"), plus the icons of the tools they use (`DIAGRAM_TOOLS`);
+    - the gaps between nodes are made smaller.
     """
     box_of = {node: box for box, spec in DIAGRAM_BOXES.items() for node in spec["nodes"]}
 
-    header, nodes, edges = [], {}, []
+    header, nodes, edges = [], [], []
     for line in graph.get_graph().draw_mermaid().splitlines():
         edge = re.match(r"\t(\w+) (-->|-\.->) (\w+);", line)
         node = re.match(r"\t(\w+)[(\[]", line)
@@ -220,34 +257,22 @@ def graph_diagram(graph) -> str:
             if (new := f"\t{source} {arrow} {target};") not in edges:
                 edges.append(new)
         elif node:
-            nodes[node.group(1)] = line
+            nodes.append(node.group(1))
         else:
             header.append(line.replace("graph TD;", "graph LR;"))
             if "curve:" in line:  # in the settings block: less empty space
                 header += ["    nodeSpacing: 18", "    rankSpacing: 28"]
 
-    # A tool is drawn as a box with double sides: get_calendar[["get_calendar (tool)"]]
-    for tool_id, (tool, _agents) in DIAGRAM_TOOLS.items():
-        nodes[tool_id] = f'\t{tool_id}[["{tool} (tool)"]]'
-
     lines = header
     for box, spec in DIAGRAM_BOXES.items():
-        lines.append(f'\tsubgraph {box}["{spec["title"]}"]')
+        english, german = spec["title"]
+        lines.append(f'\tsubgraph {box}["{german if language == "de" else english}"]')
         if "direction" in spec:
             lines.append(f"\t\tdirection {spec['direction']}")
-        for name in spec["nodes"]:
-            if "prefix" in spec:  # "check_values" is labelled "values"
-                lines.append(f"\t\t{name}({name.removeprefix(spec['prefix'])})")
-            else:
-                lines.append("\t" + nodes[name])
+        lines += [f"\t\t{_node_line(name, language)}" for name in spec["nodes"]]
         lines.append("\tend")
-    lines += [line for name, line in nodes.items() if name not in box_of]
+    lines += [f"\t{_node_line(name, language)}" for name in nodes if name not in box_of]
     lines += edges
-    lines += [
-        f"\t{agent} -.- {tool_id};"
-        for tool_id, (_tool, agents) in DIAGRAM_TOOLS.items()
-        for agent in agents
-    ]
     return "\n".join(lines) + "\n"
 
 
@@ -263,10 +288,11 @@ def graph_diagram_detailed(graph) -> str:
         for line in graph.get_graph().draw_mermaid().splitlines()
         if "classDef" not in line  # the interface sets its own colours
     ]
-    lines += [f'\t{tool_id}[["{tool} (tool)"]]' for tool_id, (tool, _agents) in DIAGRAM_TOOLS.items()]
+    # A tool is drawn as a box with double sides: get_calendar[["📅 get_calendar (tool)"]]
+    lines += [f'\t{tool}[["{icon} {tool} (tool)"]]' for tool, (icon, _agents) in DIAGRAM_TOOLS.items()]
     lines += [
-        f"\t{agent} -.- {tool_id};"
-        for tool_id, (_tool, agents) in DIAGRAM_TOOLS.items()
+        f"\t{agent} -.- {tool};"
+        for tool, (_icon, agents) in DIAGRAM_TOOLS.items()
         for agent in agents
     ]
     return "\n".join(lines) + "\n"

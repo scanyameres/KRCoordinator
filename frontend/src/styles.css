@@ -368,17 +368,30 @@ input[type="number"] {
   max-height: 75vh;
 }
 
-/* The running node pulses. Mermaid puts the class name on the node. */
-.diagram-box .running > * {
-  animation: pulse 1s ease-in-out infinite;
+/* Rounder node and stage boxes, thinner arrows. (The colours and the font
+   are set in GraphDiagram.jsx, in mermaid.initialize.) */
+.diagram-box .node rect,
+.diagram-box .cluster rect {
+  rx: 8px;
+  ry: 8px;
 }
 
-@keyframes pulse {
+.diagram-box .flowchart-link {
+  stroke-width: 1.2px;
+}
+
+/* The running node glows softly. Mermaid puts the class name on the node. */
+.diagram-box .running > * {
+  animation: glow 1.6s ease-in-out infinite;
+}
+
+@keyframes glow {
   50% {
-    opacity: 0.45;
+    filter: drop-shadow(0 0 6px rgba(240, 180, 41, 0.9));
   }
 }
 
+/* The legend dots: the border colours of the nodes (STYLES in GraphDiagram.jsx). */
 .dot {
   display: inline-block;
   width: 10px;
@@ -388,15 +401,15 @@ input[type="number"] {
 }
 
 .dot-running {
-  background: #ffd166;
+  background: #f0b429;
 }
 
 .dot-done {
-  background: #b7e4c7;
+  background: #7bc496;
 }
 
 .dot-waiting {
-  background: #a5d8ff;
+  background: #4dabf7;
 }
 
 /* ---------- email list ---------- */
