@@ -34,7 +34,7 @@ from app.config import (
 from app.emails import load_emails, load_sent_emails
 from app.planning.knowledge import document_topics, list_temporary
 from app.planning.past_emails import index_size
-from app.planning.nodes import (
+from app.settings import (
     CALENDAR_DOCS,
     GENERAL_DOCS,
     INFRASTRUCTURE_DOCS,
@@ -83,14 +83,17 @@ NODES = {
     },
     "check_past_emails": {
         "kind": "agent",
-        "settings": [*_CHECK, "agent_step_limit", "embedding_model", "past_email_threads", "past_emails_task"],
+        "settings": [
+            *_CHECK, "agent_step_limit", "embedding_model", "past_email_similarity",
+            "past_email_threads", "past_emails_task",
+        ],
         "documents": list(PAST_EMAILS_DOCS),
         "tools": ["search_past_emails"],
     },
     "decide": {"kind": "code", "settings": ["confidence_threshold"]},
-    "draft_confirmation": {"kind": "model", "settings": [*_DRAFT, "confirm_task"]},
-    "draft_questions": {"kind": "model", "settings": [*_DRAFT, "ask_back_task"]},
-    "draft_decline": {"kind": "model", "settings": [*_DRAFT, "decline_task"]},
+    "draft_confirmation": {"kind": "model", "settings": [*_DRAFT, "confirm_task", "conflicts_note", "earlier_reply_note"]},
+    "draft_questions": {"kind": "model", "settings": [*_DRAFT, "ask_back_task", "conflicts_note", "earlier_reply_note"]},
+    "draft_decline": {"kind": "model", "settings": [*_DRAFT, "decline_task", "conflicts_note", "earlier_reply_note"]},
     "human_review": {"kind": "pause", "settings": []},
     "check_reviewer_input": {
         "kind": "model",
@@ -100,7 +103,10 @@ NODES = {
     "review_knowledge": {"kind": "pause", "settings": []},
     "revise_draft": {
         "kind": "agent",
-        "settings": ["agent_model", "agent_step_limit", "calendar_max_days", "revise_system", "draft_system", "guard"],
+        "settings": [
+            "agent_model", "agent_step_limit", "calendar_max_days", "revise_system", "draft_system",
+            "guard", "conflicts_note", "earlier_reply_note",
+        ],
         "tools": ["get_calendar", "change_calendar"],
     },
     "send_reply": {"kind": "code", "settings": []},

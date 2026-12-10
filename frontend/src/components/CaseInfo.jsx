@@ -104,8 +104,8 @@ function EventInfo({ caseData, started, t }) {
           <Check
             key={name}
             title={t(`check_${name}`)}
-            label={check && t(`check_${check.status}`)}
-            labelClass={check && `check-${check.status}`}
+            label={check && t(check.skipped ? "check_skipped" : `check_${check.status}`)}
+            labelClass={check && (check.skipped ? "check-skipped" : `check-${check.status}`)}
             check={check}
             t={t}
             action={
@@ -139,7 +139,7 @@ function Check({ title, label, labelClass, check, action, children, t }) {
       <div className="check-head">
         {title && <strong>{title}</strong>}
         {check && <span className={`status ${labelClass}`}>{label}</span>}
-        {check && (
+        {check && !check.skipped && (
           <span className="muted" title={t("confidence")}>
             {Math.round(check.confidence * 100)}%
           </span>

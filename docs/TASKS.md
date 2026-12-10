@@ -10,7 +10,7 @@ Legend: ✅ done · 🟡 partly done · ⬜ not started
    - Missing: a short user-facing version in the final documentation.
 2. 🟡 **Core Functionality**
    - Done: email triage by kind of request (`backend/app/triage.py`, `classify_conversation`), as the first node of the graph (`planning/nodes.py`, `classify_email`, `route_by_category`) and from the terminal (`backend/app/run_triage.py`, `main`).
-   - Done: the event-planning graph (`backend/app/planning/graph.py`, `build_graph`): first short reply, three parallel checks, decision, draft, human review with approve / edit / revise / reject (`backend/app/planning/nodes.py`), a confirmed event is added to the calendar and ends the planning (`add_to_calendar`, `classify_email`), the volunteer's change request can also change the calendar (`revise_draft`, tool `change_calendar`), follow-up emails on the same case, used from the terminal (`backend/app/run_case.py`, `main`). Invented emails; the calendar starts from the real Kulturraum events of December 2026 to February 2027 (`backend/sample_data/sample_calendar.json`).
+   - Done: the event-planning graph (`backend/app/planning/graph.py`, `build_graph`): first short reply, parallel checks (values, calendar, infrastructure; a fourth is listed below), decision, draft, human review with approve / edit / revise / reject (`backend/app/planning/nodes.py`), a confirmed event is added to the calendar and ends the planning (`add_to_calendar`, `classify_email`), the volunteer's change request can also change the calendar (`revise_draft`, tool `change_calendar`), follow-up emails on the same case, used from the terminal (`backend/app/run_case.py`, `main`). Invented emails; the calendar starts from the real Kulturraum events of December 2026 to February 2027 (`backend/sample_data/sample_calendar.json`).
    - Done: emails that are not event requests are answered by an agent that reads the documents it needs (`planning/nodes.py`, `answer_general_request`; `planning/knowledge.py`, `read_document`).
    - Done: an approved reply is "sent": stored and added to the conversation (`planning/nodes.py`, `send_reply`; `app/emails.py`, `send_email`). Sending is simulated.
    - Done: event details collected into a fixed form; code works out which are confirmed, in discussion or missing (`planning/nodes.py`, `extract_event_details`; `planning/state.py`, `missing_details`, `detail_status`).
@@ -19,7 +19,7 @@ Legend: ✅ done · 🟡 partly done · ⬜ not started
    - Done: a fourth check searches the Kulturraum's past email conversations (RAG) for similar events, past problems, how the team decided, and an earlier reply the draft can build on (`planning/nodes.py`, `check_past_emails`; `planning/past_emails.py`); the general path can use the same search (`answer_general_request`). Needs the index, built once with `uv run python -m app.build_past_emails`; skipped without it.
    - Missing: starting the graph automatically when an email arrives (postponed on purpose: a volunteer starts each email by hand), really sending email, modifications and cancellations asked for by the organiser (a volunteer can change the calendar, the agent does not do it on an email's word), flyer, a synced calendar (it is a local file, `backend/app/calendar_store.py`, filled once from the real Google calendar; its iCal address is saved as `CALENDAR_ICAL_URL` in `backend/app/config.py` for a later sync), the communications flow (newsletter, newspaper).
 3. 🟡 **User Interface**
-   - Done: web interface (`frontend/src/App.jsx`) on top of the API (`backend/app/api.py`): email list with case status (`EmailList.jsx`), conversation and draft review (`CasePanel.jsx`, `DraftReview.jsx`), review of facts from the volunteer's input (`KnowledgeReview.jsx`), suggestion of a related case (`RelatedCase.jsx`), list of temporary information, editable (`TemporaryInfo.jsx`), warning when sources disagree (`CaseInfo.jsx`), kind of request, event details coloured by status, checks and steps (`CaseInfo.jsx`), calendar preview, editable (`CalendarPreview.jsx`), live diagram of the graph (`GraphDiagram.jsx`), side columns that can be hidden and bars to drag between the panels (`Layout.jsx`, `SideToggle` and `SplitColumn`), English and German (`strings.js`).
+   - Done: web interface (`frontend/src/App.jsx`) on top of the API (`backend/app/api.py`): email list with case status (`EmailList.jsx`), conversation and draft review (`CasePanel.jsx`, `DraftReview.jsx`), review of facts from the volunteer's input (`KnowledgeReview.jsx`), suggestion of a related case (`RelatedCase.jsx`), list of temporary information, editable (`TemporaryInfo.jsx`), warning when sources disagree (`CaseInfo.jsx`), kind of request, event details coloured by status, checks (two lines, the rest behind "Expand") and steps (`CaseInfo.jsx`), calendar preview, editable (`CalendarPreview.jsx`), live diagram of the graph (`GraphDiagram.jsx`), side columns that can be hidden and bars to drag between the panels (`Layout.jsx`, `SideToggle` and `SplitColumn`), an admin page with the whole graph and the settings (`AdminPage.jsx`), English and German (`strings.js`).
    - Missing: filters, communications flow, sign-in.
 4. 🟡 **Technical Implementation**
    - Done: readable errors for a missing key (`triage.py`, `build_triage_model`; `llm.py`, `get_model`) and an unreachable database (`db.py`, `connect`); one failing email does not stop the others (`run_triage.py`, `main`).
@@ -39,11 +39,11 @@ Legend: ✅ done · 🟡 partly done · ⬜ not started
    - Missing: everything.
 2. ⬜ **Agent personality**
    - Missing: everything.
-3. ⬜ **User can choose from a list of LLMs**
+3. 🟡 **User can choose from a list of LLMs**
    - Done: the triage model and the agent model are set on the admin page (`frontend/src/components/AdminPage.jsx`; `backend/app/settings.py`, `triage_model`, `agent_model`; used in `llm.py`, `get_model`, and `triage.py`, `build_triage_model`).
    - Missing: a list to choose from (it is a text field for any OpenRouter model id).
 4. 🟡 **Model settings as sliders/fields** (temperature, max tokens, ...)
-   - Done: fields on the admin page for attempts per step, the step limit of an agent, days per calendar lookup, characters per message when matching and the confidence threshold, and every prompt (`AdminPage.jsx`; `backend/app/settings.py`, `SETTINGS`, checked by `save`). Read-only backend details on the same page: status and storage, and the prompts, settings, documents and tools of the node clicked in the diagram (`backend/app/admin.py`, `NODES`, `system_status`; `GET /api/system`).
+   - Done: fields on the admin page for attempts per step, the step limit of an agent, days per calendar lookup, characters per message when matching, emails copied from the mailbox, past conversations per search, the confidence threshold and the similarity needed for the past-emails check, the embedding model, and every prompt (`AdminPage.jsx`; `backend/app/settings.py`, `SETTINGS`, checked by `save`). Each setting is one line; its explanation opens with a (?) button and a prompt with "Expand" (`AdminPage.jsx`, `SettingField`). Read-only backend details on the same page: status and storage, and the prompts, settings, documents and tools of the node clicked in the diagram (`backend/app/admin.py`, `NODES`, `system_status`; `GET /api/system`).
    - Missing: temperature and max tokens.
 5. ⬜ **Interactive help feature**
    - Missing: everything.
@@ -56,7 +56,7 @@ Legend: ✅ done · 🟡 partly done · ⬜ not started
    - Done: short-term memory per case: the state is saved after every step with the SQLite checkpointer under the case's `thread_id` and survives a restart (`planning/graph.py`, `build_graph`).
    - Missing: long-term memory across cases (for example what is known about an organiser); Postgres instead of SQLite.
 3. ⬜ **One more function tool calling an external API**
-   - Groundwork: three local tools (`planning/knowledge.py`): `get_calendar` and `change_calendar` over the local calendar file, used by the agents in `check_calendar`, `answer_general_request` and `revise_draft`, and `read_document` over the Kulturraum documents.
+   - Groundwork: four tools. Three are local (`planning/knowledge.py`): `get_calendar` and `change_calendar` over the local calendar file, used by the agents in `check_calendar`, `answer_general_request` and `revise_draft`, and `read_document` over the Kulturraum documents. The fourth, `search_past_emails` (`planning/past_emails.py`), calls the embedding model through OpenRouter for every search.
    - Missing: a tool that calls a real external service. Candidates: calendar, WordPress.
 4. ⬜ **User authentication and personalisation**
    - Groundwork (hidden for now, `LOGIN_ENABLED` in `App.jsx`): demo sign-in page; the name is shown in the header, with sign-out (`frontend/src/components/Login.jsx`; `App.jsx`, `signIn`, `signOut`). Nothing is checked.
@@ -64,7 +64,8 @@ Legend: ✅ done · 🟡 partly done · ⬜ not started
 5. ⬜ **Feedback loop with response ratings**
    - Missing: everything.
 6. ⬜ **Five tools, UI to enable/disable them, plugin system**
-   - Missing: everything.
+   - Groundwork: four tools exist (see task 3); the admin page shows which node uses which tool (`backend/app/admin.py`, `NODES`).
+   - Missing: a fifth tool, switching tools on and off, a plugin system.
 7. ⬜ **Multi-model support**
    - Groundwork: two models, one for triage and one for every other step, set on the admin page (`backend/app/settings.py`).
    - Missing: selection per user or per step.
@@ -76,8 +77,9 @@ Legend: ✅ done · 🟡 partly done · ⬜ not started
 ### Hard
 
 1. 🟡 **Agentic RAG**
+   - Done: the check first tests in code whether a past email is very similar (`planning/past_emails.py`, `best_match`; threshold `past_email_similarity` on the admin page) and only then runs its agent; otherwise it shows "not needed" with the best score.
    - Done: search over the 30 anonymised past conversations (112 emails): one document per email, embedded through OpenRouter (`embedding_model` setting) into LangChain's `InMemoryVectorStore`, saved to `backend/data/past_emails_index.json` (`planning/past_emails.py`, `build_index`; runner `app/build_past_emails.py`). The tool `search_past_emails` (query, optional sender) returns whole conversations (small-to-big). Two agents decide themselves when and what to search: `check_past_emails` (similar cases, past problems, precedent for the values, a reply to build on; `PastEmailsCheck` in `planning/state.py`) and `answer_general_request`. The earlier reply's exact text is fetched by code (`reply_text`) and given to the drafters (`nodes.py`, `past_emails_text`). Shown in the interface (`CaseInfo.jsx`, `PastEmails`), the diagram and the admin page.
-   - Done on purpose without RAG: the Kulturraum documents (about 30 KB) are loaded whole; each check gets its fixed set (`planning/nodes.py`, `VALUES_DOCS` etc.), the general agent picks files with `read_document`.
+   - Done on purpose without RAG: the Kulturraum documents (about 30 KB) are loaded whole; each check gets its fixed set (`app/settings.py`, `VALUES_DOCS` etc.), the general agent picks files with `read_document`.
    - Missing: tested with the real embedding model only by the developer (the automated test used a fake one); adding newly sent replies and the real mailbox to the index; pgvector instead of the JSON file; an evaluation of the retrieval.
 2. ⬜ **LLM observability** (LangSmith, Langfuse, ...)
    - Missing: everything.

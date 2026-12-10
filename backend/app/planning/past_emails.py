@@ -204,6 +204,34 @@ def search(query: str, sender: str | None = None) -> list[dict]:
     return list(found.values())
 
 
+def best_match(texts: list[str]) -> dict | None:
+    """The past email most similar to any of `texts`, or None if there are none.
+
+    Plain code, no model: one embedding call for all texts together, then a
+    comparison with every stored vector (fast: about a hundred vectors).
+    Returns {"score": 0.71, "thread_id": ..., "title": ...}. The score is the
+    cosine similarity, from 0 (unrelated) to 1 (the same meaning).
+    """
+    store = _store()
+    texts = [text for text in texts if text.strip()]
+    if not texts:
+        return None
+    best = None
+    for vector in store.embedding.embed_documents(texts):
+        hits = store.similarity_search_with_score_by_vector(vector, k=1)
+        if hits and (best is None or hits[0][1] > best[1]):
+            best = hits[0]
+    if best is None:
+        return None
+    document, score = best
+    thread = _cache["threads"].get(document.metadata["thread_id"], {})
+    return {
+        "score": round(score, 2),
+        "thread_id": document.metadata["thread_id"],
+        "title": thread.get("title", document.metadata["thread_id"]),
+    }
+
+
 def _day(timestamp: str | None) -> str:
     return datetime.fromisoformat(timestamp).date().isoformat() if timestamp else "unknown"
 

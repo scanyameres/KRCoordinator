@@ -18,10 +18,7 @@ from imap_tools import MailBox, MailMessage, MailMessageFlags
 from imap_tools.errors import MailboxLoginError
 
 from app.config import MAIL_HOST, MAIL_PASSWORD, MAIL_USER
-
-# Only the newest emails are copied. Enough for the test account; the real
-# Kulturraum mailbox holds thousands of emails, which the app does not need.
-FETCH_LIMIT = 100
+from app.settings import get
 
 
 def connect() -> MailBox:
@@ -47,15 +44,19 @@ def connect() -> MailBox:
         raise RuntimeError(f"Could not reach the mail server {MAIL_HOST}: {error}") from None
 
 
-def fetch_inbox(limit: int = FETCH_LIMIT) -> list[dict]:
+def fetch_inbox(limit: int | None = None) -> list[dict]:
     """Return the newest `limit` emails of the Inbox, oldest first.
+
+    Without `limit`, the setting `mail_fetch_limit` (admin page) is used: only
+    the newest emails are copied, because the real Kulturraum mailbox holds
+    thousands, which the app does not need.
 
     The emails are read without marking them as read (`mark_seen=False`, in
     IMAP terms "BODY.PEEK"): only the volunteers decide what counts as read.
     """
     with connect() as mailbox:
         # reverse=True: newest first, so `limit` keeps the newest ones.
-        messages = mailbox.fetch(limit=limit, reverse=True, mark_seen=False, bulk=True)
+        messages = mailbox.fetch(limit=limit or get("mail_fetch_limit"), reverse=True, mark_seen=False, bulk=True)
         emails = [to_email(message) for message in messages]
     return emails[::-1]
 

@@ -13,6 +13,8 @@ from langgraph.graph.message import add_messages
 from pydantic import BaseModel, Field
 from typing_extensions import TypedDict
 
+from app.settings import MANDATORY_DETAILS
+
 
 class CheckResult(BaseModel):
     """What one check found. The field descriptions are sent to the model.
@@ -137,19 +139,10 @@ class EventDetails(BaseModel):
     )
 
 
-# The details that must be known before an event can be confirmed. The other
-# fields of EventDetails are optional (equipment, recurrence) or have a default
-# (open_to_everyone, free_entry: True unless the organiser says otherwise).
-MANDATORY_DETAILS = [
-    "title",
-    "description",
-    "organiser_name",
-    "organiser_contact",
-    "date",
-    "start_time",
-    "end_time",
-    "expected_people",
-]
+# The details that must be known before an event can be confirmed are listed
+# in `app/settings.py` (MANDATORY_DETAILS). They must be fields of EventDetails:
+# a typo fails at start-up.
+assert all(name in EventDetails.model_fields for name in MANDATORY_DETAILS), "MANDATORY_DETAILS: unknown field"
 
 
 # The fields of EventDetails that describe the event (all but the bookkeeping list).

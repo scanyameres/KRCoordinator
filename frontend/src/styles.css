@@ -476,6 +476,10 @@ input[type="number"] {
   background: #ffe8a1;
 }
 
+.check-skipped {
+  background: #e4e7eb;
+}
+
 /* ---------- case panel ---------- */
 
 .case-head {
@@ -868,20 +872,51 @@ input[type="number"] {
 }
 
 .admin-settings h3 {
-  margin-top: 18px;
+  margin: 12px 0 2px;
 }
 
+/* One setting is one line; the explanation and a prompt's text field open
+   below it. */
 .setting {
   display: flex;
   flex-direction: column;
   gap: 4px;
-  margin-bottom: 14px;
+  padding: 3px 0;
+  border-bottom: 1px solid #eef0f2;
 }
 
 .setting-head {
   display: flex;
   align-items: center;
   gap: 8px;
+}
+
+/* The input field, or a prompt's "Expand" link, sits at the right end. */
+.setting-input {
+  margin-left: auto;
+}
+
+.setting input[type="text"] {
+  width: 260px;
+  padding: 3px 6px;
+}
+
+/* The round (?) button that shows an explanation. */
+button.help {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border-radius: 50%;
+  font-size: 11px;
+  line-height: 1;
+  color: #52606d;
+}
+
+button.help-open {
+  background: #1c7ed6;
+  border-color: #1c7ed6;
+  color: white;
 }
 
 /* The status and the clicked node: a light box above the settings. */
@@ -912,5 +947,6 @@ input[type="number"] {
 }
 
 .setting input[type="number"] {
-  width: 110px;
+  width: 90px;
+  padding: 3px 6px;
 }

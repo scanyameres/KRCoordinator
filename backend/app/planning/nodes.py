@@ -12,7 +12,8 @@ wants to change. What happens inside differs per node:
     check_values          one model call with structured output
     check_calendar        an agent: the model calls the calendar tool in a loop
     check_infrastructure  one model call with structured output
-    check_past_emails     an agent: searches the past email conversations
+    check_past_emails     plain code first: is a past email very similar? Only
+                          then an agent searches the past email conversations
                           (RAG) for similar cases, past problems and a reply
                           to build on
     decide                plain Python rules, no model
@@ -43,7 +44,16 @@ from langgraph.graph import END
 from langgraph.types import Command, interrupt
 
 from app import calendar_store
-from app.settings import get, prompt
+from app.settings import (
+    CALENDAR_DOCS,
+    GENERAL_DOCS,
+    INFRASTRUCTURE_DOCS,
+    PAST_EMAILS_DOCS,
+    REVIEW_DOCS,
+    VALUES_DOCS,
+    get,
+    prompt,
+)
 from app.emails import send_email
 from app.llm import get_model
 from app.planning import past_emails
@@ -69,32 +79,7 @@ from app.planning.state import (
 )
 from app.triage import EVENT, classify_conversation
 
-# Which Kulturraum documents (files in `backend/knowledge`) each check
-# reads. Each check only gets what it needs: shorter prompts, fewer mix-ups.
-# `learned_information` holds what the team learned in practice, kept apart
-# from the official documents because it may be newer, or less certain.
-# `temporary_information` holds facts with an end date (expired ones are
-# left out by `load_info`). Every check reads both.
-LEARNED_DOCS = ("learned_information", "temporary_information")
-VALUES_DOCS = ("about", "values", "usage_agreement", "inclusion_tips", *LEARNED_DOCS)
-CALENDAR_DOCS = ("event_request_form", *LEARNED_DOCS)  # e.g. a series has at most 6 dates
-INFRASTRUCTURE_DOCS = (
-    "about",
-    "room_and_equipment",
-    "accessibility",
-    "event_request_form",
-    "usage_agreement",
-    "event_day_guide",
-    *LEARNED_DOCS,
-)
-# The past-emails check compares what it finds with the values, and with what
-# the team learned (newer than the old emails).
-PAST_EMAILS_DOCS = ("values", *LEARNED_DOCS)
-# The general path always reads the handling guide and what the team learned;
-# the agent fetches the other documents itself with the read_document tool.
-GENERAL_DOCS = ("email_handling_guide", *LEARNED_DOCS)
-# What the volunteer's review input is compared with: everything above, once.
-REVIEW_DOCS = tuple(dict.fromkeys(VALUES_DOCS + INFRASTRUCTURE_DOCS + CALENDAR_DOCS))
+# Which documents each step reads (VALUES_DOCS etc.) is set in `app/settings.py`.
 
 
 # ---------------------------------------------------------------------------
@@ -163,7 +148,7 @@ def checks_text(state: CaseState) -> str:
     if not on_event_path(state):  # general path: only the agent's notes
         lines = [f"Notes from reading the Kulturraum documents: {state['general_check']['notes']}"]
         if conflicts := all_conflicts(state):
-            lines.append("Sources that disagree (do not state either version as a fact): " + " | ".join(conflicts))
+            lines.append(f"{prompt('conflicts_note')} " + " | ".join(conflicts))
         return "\n".join(lines)
 
     missing = ", ".join(state["missing"]) or "none"
@@ -178,28 +163,34 @@ def checks_text(state: CaseState) -> str:
     lines += past_emails_text(state)
     conflicts = all_conflicts(state)
     if conflicts:
-        lines.append(
-            "Sources that disagree (do not state either version as a fact; "
-            "staff will clarify): " + " | ".join(conflicts)
-        )
+        lines.append(f"{prompt('conflicts_note')} " + " | ".join(conflicts))
     return "\n".join(lines)
 
 
 def past_emails_text(state: CaseState) -> list[str]:
-    """The lines about the past emails for the drafting prompts (none if not checked)."""
+    """The lines about the past emails for the drafting prompts (none if the
+    check was skipped)."""
     check = state.get("past_emails_check")
-    if not check:
+    if not check or check.get("skipped"):
         return []
     lines = [f"past_emails_check ({check['status']}): {check['notes']}"]
     if reply := check.get("reusable_reply"):
         lines.append(
-            "An earlier reply of the Kulturraum to a similar request. Build on its "
-            "content and tone where it still fits this conversation; the check "
-            "results above and the Kulturraum information win where they differ. "
-            "Never copy names, dates or details that belong to that other "
-            f"conversation:\n<earlier_reply date=\"{reply['date']}\">\n{reply['text']}\n</earlier_reply>"
+            f"{prompt('earlier_reply_note')}\n"
+            f"<earlier_reply date=\"{reply['date']}\">\n{reply['text']}\n</earlier_reply>"
         )
     return lines
+
+
+def skipped_check(notes: str) -> dict:
+    """The result of a past-emails check that did not run, for the interface.
+
+    "skipped" tells the interface, the drafters and `decide` to ignore it.
+    """
+    return {
+        "status": "ok", "notes": notes, "confidence": 1.0, "conflicts": [],
+        "similar": [], "reusable_reply": None, "skipped": True,
+    }
 
 
 def all_conflicts(state: CaseState) -> list[str]:
@@ -448,19 +439,37 @@ def check_infrastructure(state: CaseState) -> dict:
 def check_past_emails(state: CaseState) -> dict:
     """Step 2: what do the past email conversations say about this request?
 
-    An agent searches the past conversations (RAG, `planning/past_emails.py`)
-    as often as it needs: similar events, problems that came up, how the team
-    decided, and an earlier reply the new one can build on. The model only
-    points at that reply; its exact text is fetched from the file by code.
+    First a quick test in plain code, without a model: is any email of this
+    case very similar to a past email (`past_emails.best_match`, one embedding
+    call)? Only then does an agent search the past conversations (RAG,
+    `planning/past_emails.py`) as often as it needs: similar events, problems
+    that came up, how the team decided, and an earlier reply the new one can
+    build on. The model only points at that reply; its exact text is fetched
+    from the file by code.
 
-    Skipped if the search is not set up (no index): the other checks and the
-    decision work as before.
+    Skipped if nothing is similar enough (`past_email_similarity`, a setting)
+    or the search is not set up: the other three checks carry the decision
+    either way.
     """
     if not past_emails.available():
+        notes = "The search over past emails is not set up (no index)."
         return {
-            "past_emails_check": None,
+            "past_emails_check": skipped_check(notes),
             "steps": ["check_past_emails: skipped (search over past emails not set up)"],
         }
+
+    organiser_emails = [m.content for m in state["messages"] if m.type == "human"]
+    best = past_emails.best_match(organiser_emails)
+    needed = get("past_email_similarity")
+    if best is None or best["score"] < needed:
+        found = f"{best['title']}, {best['score']:.2f}" if best else "none"
+        return {
+            "past_emails_check": skipped_check(
+                f"No similar past conversation. Most similar: {found}; needed: {needed:.2f}."
+            ),
+            "steps": [f"check_past_emails: skipped, nothing similar enough (best: {found}; needed {needed:.2f})"],
+        }
+
     agent = create_agent(
         model=get_model(),
         tools=[past_emails.search_past_emails],
@@ -486,6 +495,7 @@ def check_past_emails(state: CaseState) -> dict:
     found = f"{len(result['similar'])} similar"
     if result["reusable_reply"]:
         found += ", a reply to build on"
+    steps.insert(0, f"check_past_emails: similar past conversation found ({best['title']}, {best['score']:.2f})")
     steps.append(f"check_past_emails: {result['status']} ({found})")
     return {"past_emails_check": result, "steps": steps}
 
@@ -522,7 +532,8 @@ def decide(state: CaseState) -> dict:
     # Uncertain: a check is not sure, or the sources disagree with each other.
     uncertain = any(check["confidence"] < get("confidence_threshold") for check in checks)
     uncertain = uncertain or bool(all_conflicts(state))
-    if past := state.get("past_emails_check"):
+    past = state.get("past_emails_check")
+    if past and not past.get("skipped"):
         uncertain = uncertain or past["status"] != "ok" or past["confidence"] < get("confidence_threshold")
     return {
         "decision": decision,

@@ -36,7 +36,53 @@ def _text(*parts: str) -> str:
 
 
 # ---------------------------------------------------------------------------
-# The settings. Keys of each entry:
+# Fixed in code. Not on the admin page: change them here.
+# ---------------------------------------------------------------------------
+# Which Kulturraum documents (files in `backend/knowledge`, without ".md")
+# each step puts into its prompt. Each check only gets what it needs: shorter
+# prompts, fewer mix-ups. `learned_information` holds what the team learned in
+# practice, kept apart from the official documents because it may be newer,
+# or less certain. `temporary_information` holds facts with an end date
+# (expired ones are left out). Every check reads both.
+LEARNED_DOCS = ("learned_information", "temporary_information")
+VALUES_DOCS = ("about", "values", "usage_agreement", "inclusion_tips", *LEARNED_DOCS)
+CALENDAR_DOCS = ("event_request_form", *LEARNED_DOCS)  # e.g. a series has at most 6 dates
+INFRASTRUCTURE_DOCS = (
+    "about",
+    "room_and_equipment",
+    "accessibility",
+    "event_request_form",
+    "usage_agreement",
+    "event_day_guide",
+    *LEARNED_DOCS,
+)
+# The past-emails check compares what it finds with the values, and with what
+# the team learned (newer than the old emails).
+PAST_EMAILS_DOCS = ("values", *LEARNED_DOCS)
+# The general path always reads the handling guide and what the team learned;
+# its agent fetches the other documents itself with the read_document tool.
+GENERAL_DOCS = ("email_handling_guide", *LEARNED_DOCS)
+# What the volunteer's review input is compared with: everything above, once.
+REVIEW_DOCS = tuple(dict.fromkeys(VALUES_DOCS + INFRASTRUCTURE_DOCS + CALENDAR_DOCS))
+
+# The details that must be known before an event can be confirmed (names of
+# the fields of `EventDetails` in `planning/state.py`). The other fields are
+# optional (equipment, recurrence) or have a default (open_to_everyone,
+# free_entry: True unless the organiser says otherwise).
+MANDATORY_DETAILS = [
+    "title",
+    "description",
+    "organiser_name",
+    "organiser_contact",
+    "date",
+    "start_time",
+    "end_time",
+    "expected_people",
+]
+
+
+# ---------------------------------------------------------------------------
+# On the admin page. Keys of each entry:
 #   group         where the admin page shows it: models, limits, thresholds, prompts
 #   label, help   what the admin page says about it
 #   type          "text", "integer", "number" or "prompt"
@@ -111,6 +157,15 @@ SETTINGS = {
         "min": 100,
         "max": 5000,
     },
+    "mail_fetch_limit": {
+        "group": "limits",
+        "label": "Emails copied from the mailbox",
+        "help": "How many of the newest Inbox emails are copied into the app (only with the real mailbox, MAIL_SOURCE=imap).",
+        "type": "integer",
+        "default": 100,
+        "min": 10,
+        "max": 1000,
+    },
     "past_email_threads": {
         "group": "limits",
         "label": "Past conversations per search",
@@ -127,6 +182,20 @@ SETTINGS = {
         "help": "A draft is marked as uncertain when a check (or the general answer) is less sure than this, from 0 to 1.",
         "type": "number",
         "default": 0.7,
+        "min": 0.0,
+        "max": 1.0,
+    },
+    "past_email_similarity": {
+        "group": "thresholds",
+        "label": "Similarity needed for the past-emails check",
+        "help": (
+            "The past-emails check only runs when an email of the case is at least this similar "
+            "to a past email, from 0 to 1. Below it, the check is skipped (fast, and no model "
+            "call). The steps of each case show the best score, to help choose the value. "
+            "Depends on the embedding model."
+        ),
+        "type": "number",
+        "default": 0.55,
         "min": 0.0,
         "max": 1.0,
     },
@@ -296,6 +365,30 @@ SETTINGS = {
             "problem is likely to happen again); otherwise 'ok', also when nothing "
             "similar was found. Never use 'missing_info'. Do not judge dates or "
             "equipment of this request: other checks do that."
+        ),
+    },
+    "conflicts_note": {
+        "group": "prompts",
+        "label": "Drafts: sources that disagree",
+        "help": "Put before the list of disagreements between sources, when the drafts get the check results.",
+        "type": "prompt",
+        "placeholders": [],
+        "default": _text(
+            "Sources that disagree (do not state either version as a fact; staff "
+            "will clarify):"
+        ),
+    },
+    "earlier_reply_note": {
+        "group": "prompts",
+        "label": "Drafts: earlier reply to build on",
+        "help": "Put before an earlier Kulturraum reply that the past-emails check found, when the drafts get the check results.",
+        "type": "prompt",
+        "placeholders": [],
+        "default": _text(
+            "An earlier reply of the Kulturraum to a similar request. Build on its "
+            "content and tone where it still fits this conversation; the check "
+            "results above and the Kulturraum information win where they differ. "
+            "Never copy names, dates or details that belong to that other conversation:"
         ),
     },
     "draft_system": {

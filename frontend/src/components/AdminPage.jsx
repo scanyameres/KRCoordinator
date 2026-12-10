@@ -9,7 +9,8 @@
 //   +-------------------------------+-------------------------+
 //
 // The settings come from the API (backend/app/settings.py), each with its
-// label, explanation, current value and default. While editing, the changes
+// label, explanation, current value and default. Each setting is one line;
+// its explanation is behind a (?) button, and a prompt opens with "Expand". While editing, the changes
 // are kept in `edits` ({name: new value}); nothing is stored until "Save".
 // The API checks every value; if one is wrong, nothing is stored and the
 // reason is shown.
@@ -203,13 +204,20 @@ function SystemStatus({ status, t }) {
   );
 }
 
-// One setting: label, explanation, the input field, and "Reset to default"
-// when the value differs from the default.
+// One setting, kept short:
+//   - a number or a short text is one line: label, (?), the input field;
+//   - a prompt is one line too, until "Expand" opens its text field.
+// The explanation is hidden behind the (?) button: a click shows it below the
+// line, a second click hides it. "Reset" appears when the value differs from
+// the default.
 function SettingField({ setting, value, onChange, t }) {
+  const [help, setHelp] = useState(false); // is the explanation shown?
+  const [open, setOpen] = useState(false); // is the prompt's text field shown?
   const isDefault = String(value) === String(setting.default);
+  const isPrompt = setting.type === "prompt";
 
   let input;
-  if (setting.type === "prompt") {
+  if (isPrompt) {
     input = <textarea rows={8} value={value} onChange={(event) => onChange(event.target.value)} />;
   } else if (setting.type === "text") {
     input = <input type="text" value={value} onChange={(event) => onChange(event.target.value)} />;
@@ -230,23 +238,40 @@ function SettingField({ setting, value, onChange, t }) {
   return (
     <div className="setting">
       <div className="setting-head">
-        <strong>{setting.label}</strong>
+        <span className="setting-label">{setting.label}</span>
+        <button
+          className={help ? "help help-open" : "help"}
+          title={setting.help}
+          aria-label={t("settingHelp")}
+          onClick={() => setHelp(!help)}
+        >
+          ?
+        </button>
         {!isDefault && (
-          <>
-            <span className="flag flag-uncertain">{t("settingChanged")}</span>
-            <button className="link" onClick={() => onChange(setting.default)}>
-              {t("resetDefault")}
-            </button>
-          </>
+          <button className="link" title={t("settingChanged")} onClick={() => onChange(setting.default)}>
+            {t("resetDefault")}
+          </button>
+        )}
+        {isPrompt ? (
+          <button className="link setting-input" onClick={() => setOpen(!open)}>
+            {t(open ? "collapse" : "expand")}
+          </button>
+        ) : (
+          <span className="setting-input">{input}</span>
         )}
       </div>
-      <div className="muted">{setting.help}</div>
-      {input}
-      {setting.type === "prompt" && setting.placeholders.length > 0 && (
+      {help && (
         <div className="muted">
-          {t("placeholdersHint")} {setting.placeholders.map((name) => `{${name}}`).join(", ")}
+          {setting.help}
+          {isPrompt && setting.placeholders.length > 0 && (
+            <>
+              {" "}
+              {t("placeholdersHint")} {setting.placeholders.map((name) => `{${name}}`).join(", ")}
+            </>
+          )}
         </div>
       )}
+      {isPrompt && open && input}
     </div>
   );
 }
