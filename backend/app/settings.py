@@ -225,8 +225,9 @@ SETTINGS = {
         "help": (
             "Most the AI models may cost per day, for the whole app. When it is reached, the "
             "assistant stops until the next day. A safety net against an endless loop; in "
-            "normal use it is not reached. The embedding calls of the past-emails search are "
-            "not counted."
+            "normal use it is not reached. The embedding calls of the past-emails search count "
+            "too, but are never stopped by the limit. What caused today's cost is listed under "
+            "'Costs today'."
         ),
         "type": "number",
         "default": 1.0,

@@ -201,8 +201,9 @@ def get_system() -> dict:
 
 @app.get("/api/usage")
 def get_usage() -> dict:
-    """Today's model calls, tokens and cost, the daily cost limit, and
-    whether it is reached (`app/usage.py`)."""
+    """Today's model calls, tokens and cost, the same split up by who caused
+    them and with which model (`breakdown`), the daily cost limit, and
+    whether it is reached (`app/usage.py`). Shown on the admin page."""
     return usage.today()
 
 

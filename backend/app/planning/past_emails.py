@@ -21,16 +21,21 @@ How it works, in three parts:
 
 The model reaches the search through one tool, `search_past_emails`. It
 decides itself what to search for, and how often (agentic RAG).
+
+Every embedding call is counted in `app/usage.py` (`CountedEmbeddings`), so
+the admin page shows what the search and the index cost.
 """
 
 import json
 from datetime import datetime
 
 from langchain_core.documents import Document
+from langchain_core.embeddings import Embeddings
 from langchain_core.tools import tool
 from langchain_core.vectorstores import InMemoryVectorStore
-from langchain_openai import OpenAIEmbeddings
+from openai import OpenAI
 
+from app import usage
 from app.config import OPENROUTER_API_KEY, OPENROUTER_BASE_URL, PAST_EMAILS_FILE, PAST_EMAILS_INDEX
 from app.planning.knowledge import report_tool_use
 from app.settings import get
@@ -106,20 +111,66 @@ def to_documents(threads: dict[str, dict]) -> list[Document]:
 # ---------------------------------------------------------------------------
 # The index
 # ---------------------------------------------------------------------------
-def embeddings() -> OpenAIEmbeddings:
-    """The embedding model, reached through OpenRouter like the chat models."""
+class CountedEmbeddings(Embeddings):
+    """The embedding model, with every call counted in `app/usage.py`.
+
+    LangChain's own `OpenAIEmbeddings` throws away what the answer says about
+    tokens and cost. So this small class asks the embeddings endpoint itself,
+    through the `openai` client (OpenRouter speaks the same API), and reports
+    the usage of every answer. It implements LangChain's `Embeddings`
+    interface (the two `embed_...` methods), which is all the vector store needs.
+
+    `source` is the name the calls get on the admin page:
+    "past_emails_index" (building the index) or "past_emails_search".
+    """
+
+    BATCH = 100  # texts per call when embedding many (building the index)
+
+    def __init__(self, model: str, source: str, client: OpenAI) -> None:
+        self.model = model
+        self.source = source
+        self.client = client
+
+    def embed_documents(self, texts: list[str]) -> list[list[float]]:
+        """One vector per text, in the same order; one call per `BATCH` texts."""
+        vectors = []
+        for start in range(0, len(texts), self.BATCH):
+            response = self.client.embeddings.create(
+                model=self.model,
+                input=texts[start : start + self.BATCH],
+                encoding_format="float",  # plain numbers, not the compressed base64 form
+            )
+            self._count(response)
+            # The answer numbers its vectors; sorted, they are in the order of the texts.
+            vectors += [item.embedding for item in sorted(response.data, key=lambda item: item.index)]
+        return vectors
+
+    def embed_query(self, text: str) -> list[float]:
+        """The vector of one search question."""
+        return self.embed_documents([text])[0]
+
+    def _count(self, response) -> None:
+        """Report one call. An embedding call has only input tokens. OpenRouter
+        adds `cost` to the usage; if an answer has no usage or no cost, the
+        call is still counted, with what there is. Counting must never make
+        a search fail, so any problem with it is ignored."""
+        try:
+            reported = getattr(response, "usage", None)
+            tokens = getattr(reported, "prompt_tokens", None) or getattr(reported, "total_tokens", None) or 0
+            cost = getattr(reported, "cost", None)
+            model = getattr(response, "model", None) or self.model
+            usage.add(self.source, model, tokens, 0, cost if isinstance(cost, (int, float)) else None)
+        except Exception:
+            pass
+
+
+def embeddings(source: str) -> CountedEmbeddings:
+    """The embedding model, reached through OpenRouter like the chat models.
+    `source` names what its calls are for (see `CountedEmbeddings`)."""
     if not OPENROUTER_API_KEY:
         raise RuntimeError("OPENROUTER_API_KEY is missing. Copy .env.example to .env and add your key.")
-    return OpenAIEmbeddings(
-        model=get("embedding_model"),
-        base_url=OPENROUTER_BASE_URL,
-        api_key=OPENROUTER_API_KEY,
-        # Send the text itself, not OpenAI's token numbers: other providers
-        # behind OpenRouter only understand text.
-        check_embedding_ctx_length=False,
-        # Ask for plain numbers instead of the compressed base64 form.
-        model_kwargs={"encoding_format": "float"},
-    )
+    client = OpenAI(base_url=OPENROUTER_BASE_URL, api_key=OPENROUTER_API_KEY)
+    return CountedEmbeddings(get("embedding_model"), source, client)
 
 
 def build_index() -> tuple[int, int]:
@@ -130,7 +181,7 @@ def build_index() -> tuple[int, int]:
     """
     threads = load_threads()
     documents = to_documents(threads)
-    store = InMemoryVectorStore(embeddings())
+    store = InMemoryVectorStore(embeddings("past_emails_index"))
     store.add_documents(documents)
     PAST_EMAILS_INDEX.parent.mkdir(exist_ok=True)
     store.dump(str(PAST_EMAILS_INDEX))
@@ -147,7 +198,7 @@ def _store() -> InMemoryVectorStore:
         )
     key = (PAST_EMAILS_INDEX.stat().st_mtime, get("embedding_model"))
     if _cache.get("key") != key:
-        store = InMemoryVectorStore.load(str(PAST_EMAILS_INDEX), embeddings())
+        store = InMemoryVectorStore.load(str(PAST_EMAILS_INDEX), embeddings("past_emails_search"))
         built_with = next(iter(store.store.values()), {}).get("metadata", {}).get("embedding_model")
         if built_with != get("embedding_model"):
             raise NotAvailable(

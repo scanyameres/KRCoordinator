@@ -21,7 +21,7 @@ from pydantic import BaseModel, Field
 
 from app.config import OPENROUTER_API_KEY, OPENROUTER_BASE_URL
 from app.settings import get, prompt
-from app.usage import tracker
+from app.usage import named, tracker
 
 # The category that sends a case through the event checks.
 EVENT = "event_planning"
@@ -75,18 +75,24 @@ def _triage_model(name: str):
     return llm.with_structured_output(TriageResult, method="function_calling")
 
 
-def classify_conversation(conversation: str) -> TriageResult:
-    """Label a conversation. `conversation` holds the emails in <email> tags."""
+def classify_conversation(conversation: str, source: str | None = None) -> TriageResult:
+    """Label a conversation. `conversation` holds the emails in <email> tags.
+
+    `source` names the caller for the cost table (`app/usage.py`) when the
+    call is not made by a node of the graph; a node needs no name.
+    """
     return build_triage_model().invoke(
         [
             {"role": "system", "content": prompt("triage_system")},
             {"role": "user", "content": conversation},
-        ]
+        ],
+        named(source) if source else None,
     )
 
 
 def classify_email(sender: str, subject: str, body: str) -> TriageResult:
     """Label one single email (used by `run_triage`)."""
     return classify_conversation(
-        f"<email>\nFrom: {sender}\nSubject: {subject}\n\n{body}\n</email>"
+        f"<email>\nFrom: {sender}\nSubject: {subject}\n\n{body}\n</email>",
+        source="run_triage",
     )

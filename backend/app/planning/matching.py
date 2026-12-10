@@ -18,6 +18,7 @@ import re
 
 from pydantic import BaseModel, Field
 
+from app import usage
 from app.llm import get_model
 from app.planning.cases import open_cases
 from app.settings import get, prompt
@@ -85,7 +86,10 @@ def find_related_case(email: dict) -> dict:
         + f"{email['body']}\n</email>"
     )
     model = get_model().with_structured_output(CaseMatch, method="function_calling")
-    match = model.invoke([{"role": "system", "content": prompt("match_system")}, {"role": "user", "content": request}])
+    match = model.invoke(
+        [{"role": "system", "content": prompt("match_system")}, {"role": "user", "content": request}],
+        usage.named("related_case"),  # this call is not made by a node: name it for the cost table
+    )
 
     # Never trust an id the model made up.
     if match.case_id not in {case["id"] for case in cases}:
