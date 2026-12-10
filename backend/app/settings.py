@@ -85,25 +85,58 @@ MANDATORY_DETAILS = [
 # On the admin page. Keys of each entry:
 #   group         where the admin page shows it: models, limits, thresholds, prompts
 #   label, help   what the admin page says about it
-#   type          "text", "integer", "number" or "prompt"
+#   type          "choice", "integer", "number" or "prompt" ("text" also works:
+#                 a free text field, not used at the moment)
 #   default       the value used until a volunteer changes it
-#   min, max      allowed range (integer and number only)
+#   options       the values to choose from, shown as a dropdown menu (choice only)
+#   min, max      allowed range (integer and number only). Keep it realistic:
+#                 the admin page shows it next to the field, and `save`
+#                 refuses anything outside it.
 #   placeholders  the {names} a prompt may use (prompt only)
 # ---------------------------------------------------------------------------
+# The models offered in the dropdown menus of the admin page. Each is an
+# OpenRouter model id, checked against OpenRouter's public lists in December
+# 2026 (https://openrouter.ai/api/v1/models and .../embeddings/models).
+# OpenRouter adds and retires models over time: check an id there before
+# adding it here.
+#
+# Chat models: all of these support tool calling and structured output, which
+# the graph needs. Prices are US dollars per million tokens (input / output),
+# as a rough guide for the daily cost limit.
+CHAT_MODELS = [
+    "openai/gpt-6-luna",  # 0.10 / 0.50, the default
+    "openai/gpt-6-luna-pro",  # 0.10 / 0.50
+    "anthropic/claude-haiku-5.5",  # 0.10 / 0.50
+    "deepseek/deepseek-v4.1-flash",  # 0.12 / 0.48
+    "mistralai/mistral-small-2603",  # 0.15 / 0.60 (Mistral Small 4, a European provider)
+    "google/gemini-3.5-flash-lite",  # 0.30 / 2.50
+    "google/gemini-3.8-flash",  # 0.83 / 4.13
+    "openai/gpt-6.1-terra",  # 1.00 / 5.00, the strongest and most expensive here
+]
+# Embedding models. Vectors of different models cannot be compared: after a
+# change the index must be built again (see the help text of the setting).
+EMBEDDING_MODELS = [
+    "openai/text-embedding-3-small",  # the default
+    "openai/text-embedding-3-large",  # more precise, about 6 times the price
+    "baai/bge-m3",  # open model, made for many languages (German and English)
+]
+
 SETTINGS = {
     # --- Models -------------------------------------------------------------
     "triage_model": {
         "group": "models",
         "label": "Triage model",
-        "help": "Sorts each email into a kind of request. Any OpenRouter model id that supports tool calling.",
-        "type": "text",
+        "help": "Sorts each email into a kind of request. The cheapest model in the list is usually enough.",
+        "type": "choice",
+        "options": CHAT_MODELS,
         "default": "openai/gpt-6-luna",
     },
     "agent_model": {
         "group": "models",
         "label": "Agent model",
         "help": "Used by every other step: checks, drafts, agents, matching of related emails.",
-        "type": "text",
+        "type": "choice",
+        "options": CHAT_MODELS,
         "default": "openai/gpt-6-luna",
     },
     "embedding_model": {
@@ -111,10 +144,11 @@ SETTINGS = {
         "label": "Embedding model",
         "help": (
             "Turns past emails and search questions into vectors, for the search over past "
-            "emails. Any OpenRouter embedding model. After a change, build the index again "
+            "emails. After a change, build the index again "
             "(uv run python -m app.build_past_emails)."
         ),
-        "type": "text",
+        "type": "choice",
+        "options": EMBEDDING_MODELS,
         "default": "openai/text-embedding-3-small",
     },
     # --- Limits -------------------------------------------------------------
@@ -124,8 +158,9 @@ SETTINGS = {
         "help": "How often a step that calls the model is tried before the case shows an error (network hiccups).",
         "type": "integer",
         "default": 3,
+        # More than 5 tries only makes a volunteer wait longer for the error.
         "min": 1,
-        "max": 10,
+        "max": 5,
     },
     "agent_step_limit": {
         "group": "limits",
@@ -136,8 +171,10 @@ SETTINGS = {
         ),
         "type": "integer",
         "default": 25,
-        "min": 5,
-        "max": 100,
+        # An agent needs about 2 steps per tool call plus its answer: under 10
+        # a normal calendar check fails; one that is not done after 50 runs in circles.
+        "min": 10,
+        "max": 50,
     },
     "calendar_max_days": {
         "group": "limits",
@@ -145,8 +182,10 @@ SETTINGS = {
         "help": "Longest period one calendar lookup may cover.",
         "type": "integer",
         "default": 62,
-        "min": 7,
-        "max": 366,
+        # One line per day goes to the model. 14: enough to see the days around a
+        # date; 186: half a year, e.g. a monthly series (at most 6 dates).
+        "min": 14,
+        "max": 186,
     },
     "match_excerpt_chars": {
         "group": "limits",
@@ -154,8 +193,10 @@ SETTINGS = {
         "help": "How much of each earlier message the model sees when it looks for the case a new email belongs to.",
         "type": "integer",
         "default": 600,
-        "min": 100,
-        "max": 5000,
+        # Under 200 the model sees little more than the greeting; two messages of
+        # every open case are sent, so more than 2000 makes the prompt long and costly.
+        "min": 200,
+        "max": 2000,
     },
     "mail_fetch_limit": {
         "group": "limits",
@@ -163,8 +204,10 @@ SETTINGS = {
         "help": "How many of the newest Inbox emails are copied into the app (only with the real mailbox, MAIL_SOURCE=imap).",
         "type": "integer",
         "default": 100,
+        # Every copied email is a line in the emails list; more than 300 is slow
+        # to load from the mail server and too long to work through.
         "min": 10,
-        "max": 1000,
+        "max": 300,
     },
     "past_email_threads": {
         "group": "limits",
@@ -172,8 +215,9 @@ SETTINGS = {
         "help": "How many past email conversations one search returns, best match first. Each is shown in full.",
         "type": "integer",
         "default": 3,
+        # Each conversation goes to the model in full, on every search of an agent.
         "min": 1,
-        "max": 10,
+        "max": 5,
     },
     "daily_cost_limit": {
         "group": "limits",
@@ -637,6 +681,13 @@ def _check(name: str, value):
     text = str(value or "").strip()
     if not text:
         raise ValueError(f"{label}: cannot be empty.")
+    if spec["type"] == "choice":
+        # One of the options. A value stored earlier that is not in the list
+        # (typed in before the lists existed) may be kept, so it is not lost;
+        # once another value has been saved it cannot be chosen again.
+        if text not in spec["options"] and text != _changed().get(name):
+            raise ValueError(f"{label}: '{text}' is not in the list. Choose one of: {', '.join(spec['options'])}.")
+        return text
     if spec["type"] == "prompt" and spec["placeholders"]:
         # Only the listed {names} may appear, and every bracket must be closed.
         try:
