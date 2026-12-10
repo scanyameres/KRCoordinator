@@ -2,10 +2,11 @@
 //
 //   +-------------------------------+-------------------------+
 //   | GraphDiagram, detailed: every | Status (read-only)      |
-//   | node and edge of the graph,   | The clicked node        |
-//   | coloured for the selected     | Settings: models,       |
-//   | case. Click a node to see     | limits, thresholds and  |
-//   | what it uses.                 | prompts; Save / Discard |
+//   | node and edge of the graph,   | Costs today (read-only) |
+//   | coloured for the selected     | The clicked node        |
+//   | case. Click a node to see     | Settings: models,       |
+//   | what it uses.                 | limits, thresholds and  |
+//   |                               | prompts; Save / Discard |
 //   +-------------------------------+-+-----------------------+
 //                                   ║ drag this bar to make the settings
 //                                     wider or narrower (ResizableSide)
@@ -24,9 +25,14 @@
 // The status and what each node uses come from GET /api/system
 // (backend/app/admin.py) and cannot be changed here. When a node is clicked,
 // only the settings of that node are listed, in the order the node uses them.
+//
+// "Costs today" (components/CostsToday.jsx) shows what the AI models cost
+// today and which step caused it, from GET /api/usage (backend/app/usage.py).
+// It is the only place of the interface that shows costs.
 
 import { useEffect, useState } from "react";
 import { api } from "../api.js";
+import CostsToday from "./CostsToday.jsx";
 import GraphDiagram from "./GraphDiagram.jsx";
 import { ResizableSide } from "./Layout.jsx";
 
@@ -35,13 +41,16 @@ const GROUPS = ["models", "limits", "thresholds", "prompts"]; // in this order o
 const OPEN_AT_FIRST = { models: true, limits: true, thresholds: true, prompts: false };
 const TIP_WIDTH = 320; // the widest the explanation shown on hover may be, in pixels
 
-export default function AdminPage({ caseData, t }) {
+const USAGE_REFRESH_MS = 5000; // how often "Costs today" asks the API for fresh numbers
+
+export default function AdminPage({ caseData, language, t }) {
   const [diagram, setDiagram] = useState(""); // the detailed graph as Mermaid text
   const [settings, setSettings] = useState([]); // as stored, from the API
   const [edits, setEdits] = useState({}); // unsaved changes: {name: value}
   const [error, setError] = useState("");
   const [saved, setSaved] = useState(false); // shows "Saved." after a save
   const [system, setSystem] = useState(null); // { status, nodes } from the API
+  const [usage, setUsage] = useState(null); // today's calls, tokens and cost, from the API
   const [node, setNode] = useState(null); // the clicked node, or null: all settings
   const [openGroups, setOpenGroups] = useState(OPEN_AT_FIRST); // {group: unfolded?}
 
@@ -50,6 +59,16 @@ export default function AdminPage({ caseData, t }) {
     api.graph(true).then((data) => setDiagram(data.mermaid)).catch((e) => setError(e.message));
     api.settings().then(setSettings).catch((e) => setError(e.message));
     api.system().then(setSystem).catch((e) => setError(e.message));
+  }, []);
+
+  // Today's costs: now, and every few seconds while the page is open, so a
+  // run going on is seen. The timer is stopped when the page is left. A
+  // failed request is ignored: the numbers shown simply stay until the next one.
+  useEffect(() => {
+    const refresh = () => api.usage().then(setUsage).catch(() => {});
+    refresh();
+    const timer = setInterval(refresh, USAGE_REFRESH_MS);
+    return () => clearInterval(timer);
   }, []);
 
   function change(name, value) {
@@ -123,6 +142,7 @@ export default function AdminPage({ caseData, t }) {
         <p className="muted">{t("settingsNote")}</p>
 
         {system && <SystemStatus status={system.status} t={t} />}
+        <CostsToday usage={usage} language={language} t={t} />
 
         {!node && <p className="node-card muted">{t("nodeHint")}</p>}
         {node && (

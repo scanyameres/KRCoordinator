@@ -49,7 +49,9 @@ export const api = {
   // Admin page, read-only: { status: { openrouter_key_set, models, storage, emails_in_inbox },
   //                         nodes: { node: { kind, settings, documents, tools } } }
   system: () => request("/system"),
-  // Today's use of the models: { calls, input_tokens, output_tokens, cost, limit, limit_reached }
+  // Admin page, today's use of the models:
+  //   { calls, input_tokens, output_tokens, cost, limit, limit_reached,
+  //     breakdown: [{ source, model, calls, input_tokens, output_tokens, cost, calls_without_cost }] }
   usage: () => request("/usage"),
   retry: (id) => post(`/cases/${id}/retry`),
   reset: (id) => request(`/cases/${id}`, { method: "DELETE" }),
