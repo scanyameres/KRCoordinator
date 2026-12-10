@@ -218,9 +218,22 @@ class KnowledgeNote(BaseModel):
 
 
 class KnowledgeNotes(BaseModel):
-    """All notes found in one review input; usually none."""
+    """What `check_reviewer_input` found in one review input; usually nothing."""
 
     notes: list[KnowledgeNote] = Field(default_factory=list)
+    off_topic: str | None = Field(
+        None,
+        description=(
+            "Leave empty in the normal case: the volunteer changes the reply, "
+            "or tells you something about the Kulturraum, its room, calendar, "
+            "events, or the people involved. Fill in only if the input asks "
+            "the assistant for something that has nothing to do with this "
+            "email or the Kulturraum, for example advice on investments, law "
+            "or health, private information about a person, general knowledge "
+            "questions, or writing an unrelated text. Then: one short sentence "
+            "in English naming what was asked."
+        ),
+    )
 
 
 class GeneralAnswer(BaseModel):
@@ -331,6 +344,10 @@ class CaseState(TypedDict):
     # (KnowledgeNote dicts). Both are cleared when the review continues.
     review_answer: dict | None
     knowledge_notes: list[dict] | None
+
+    # A message for the volunteer next to the draft, e.g. why a change request
+    # was not carried out. Cleared with the volunteer's next answer.
+    review_note: str | None
 
     # Where the case stands: "in_review", "reply_sent", "event_confirmed"
     # (confirmation sent and event in the calendar) or "handled_manually".

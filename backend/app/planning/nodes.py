@@ -37,6 +37,7 @@ from datetime import date
 from typing import Literal
 
 from langchain.agents import create_agent
+from langchain.agents.middleware import ToolCallLimitMiddleware
 from langchain.agents.structured_output import ToolStrategy
 from langchain_core.messages import AIMessage
 from langchain_core.runnables import RunnableConfig
@@ -257,6 +258,8 @@ def general_agent(state: CaseState):
 def tool_steps(node: str, output: dict) -> list[str]:
     """List the tool calls an agent made, so the volunteer can follow them."""
     steps = []
+    # What each tool call answered, by the id of the call.
+    results = {m.tool_call_id: str(m.content) for m in output["messages"] if m.type == "tool"}
     for message in output["messages"]:
         for call in getattr(message, "tool_calls", []):
             args = call["args"]
@@ -272,8 +275,21 @@ def tool_steps(node: str, output: dict) -> list[str]:
                 steps.append(f"{node}: searched past emails for \"{args.get('query')}\"{sender}")
             elif call["name"] == "change_calendar":
                 what = args.get("title") or f"event {args.get('event_id')}"
-                steps.append(f"{node}: calendar, {args.get('action')} {what}")
+                step = f"{node}: calendar, {args.get('action')} {what}"
+                if not calendar_changed(results.get(call["id"], "")):
+                    step += " (NOT done: blocked or failed)"
+                steps.append(step)
     return steps
+
+
+def calendar_changed(result: str) -> bool:
+    """True if this answer of `change_calendar` reports a change that was made.
+
+    The tool answers "Added: ...", "Updated: ..." or "Deleted: ...". Anything
+    else is an error text, or the message of the middleware that blocks calls
+    beyond the limit.
+    """
+    return result.startswith(("Added:", "Updated:", "Deleted:"))
 
 
 # ---------------------------------------------------------------------------
@@ -614,7 +630,11 @@ def human_review(
 
     if action in ("edit", "revise"):
         return Command(
-            update={"review_answer": answer, "steps": [f"human_review: {action}"]},
+            update={
+                "review_answer": answer,
+                "review_note": None,  # a note about the previous answer is outdated
+                "steps": [f"human_review: {action}"],
+            },
             goto="check_reviewer_input",
         )
 
@@ -711,13 +731,20 @@ def add_to_calendar(state: CaseState, config: RunnableConfig) -> dict:
 
 def check_reviewer_input(
     state: CaseState,
-) -> Command[Literal["review_knowledge", "revise_draft", "send_reply"]]:
-    """Look for Kulturraum facts in the volunteer's edit or change request.
+) -> Command[Literal["review_knowledge", "revise_draft", "send_reply", "human_review"]]:
+    """Check the volunteer's edit or change request before anything acts on it.
 
-    Facts that are new, temporary, or contradict the documents go to
-    `review_knowledge`, where the volunteer decides about each of them. The
-    volunteer may also be mistaken: a contradiction is shown before the reply
-    is sent. If nothing is found, the review simply continues.
+    1. Scope. The assistant's job is this email and the Kulturraum. A change
+       request that asks for something else (investment advice, private
+       information, general questions) is not carried out: the case goes back
+       to `human_review` with a note, and the writing agent never sees it.
+       This is decided here, by a model call that only judges the request, and
+       not by the agent that would have to carry it out.
+    2. Kulturraum facts. Facts that are new, temporary, or contradict the
+       documents go to `review_knowledge`, where the volunteer decides about
+       each of them. The volunteer may also be mistaken: a contradiction is
+       shown before the reply is sent.
+    If nothing is found, the review simply continues.
     """
     answer = state["review_answer"]
     if answer["action"] == "edit":
@@ -737,7 +764,7 @@ def check_reviewer_input(
         topics=", ".join(learned_topics()), today=today.isoformat(), weekday=f"{today:%A}"
     )
     model = get_model().with_structured_output(KnowledgeNotes, method="function_calling")
-    notes = model.invoke(
+    found = model.invoke(
         [
             {
                 "role": "system",
@@ -748,7 +775,21 @@ def check_reviewer_input(
                 "content": f"Conversation so far:\n{conversation_text(state)}\n\n{volunteer_input}",
             },
         ]
-    ).notes
+    )
+    notes = found.notes
+
+    # Out of scope: only a change request is refused. An edit is the
+    # volunteer's own text; the assistant writes nothing for it.
+    if found.off_topic and answer["action"] == "revise":
+        return Command(
+            update={
+                "review_answer": None,
+                "knowledge_notes": None,
+                "review_note": f"Not carried out, it is outside what the assistant does: {found.off_topic}",
+                "steps": ["check_reviewer_input: change request refused (off topic)"],
+            },
+            goto="human_review",
+        )
 
     if not notes:
         return continue_review(state, answer, "check_reviewer_input: no new facts")
@@ -806,7 +847,9 @@ def revise_draft(state: CaseState, config: RunnableConfig) -> dict:
     This is an agent, because the feedback may also ask for a change in the
     calendar ("the Sprachcafé on the 21st is cancelled, delete it"). It is the
     only place where a model can write to the calendar, and it is only reached
-    through a volunteer's request.
+    through a volunteer's request that passed the scope check in
+    `check_reviewer_input`. The number of calendar changes per request is
+    limited by middleware.
     """
     system = f"{prompt('revise_system', today=date.today().isoformat())}\n\n{prompt('draft_system')}\n\n{prompt('guard')}"
     entry = state.get("calendar_event")
@@ -822,11 +865,33 @@ def revise_draft(state: CaseState, config: RunnableConfig) -> dict:
         tools=[get_calendar, change_calendar],
         system_prompt=system,
         response_format=ToolStrategy(Revision),  # final answer must be a Revision
+        # Middleware sits between the model and its tools. This one counts the
+        # calls of change_calendar and blocks them beyond the limit (the model
+        # is told so and carries on), whatever the feedback asked for.
+        middleware=[
+            ToolCallLimitMiddleware(
+                tool_name="change_calendar",
+                run_limit=get("calendar_changes_per_request"),
+            )
+        ],
     )
     output = agent.invoke({"messages": [{"role": "user", "content": task}]}, agent_limit())
+
+    # Calendar changes that were asked for but not made (limit, or an error):
+    # tell the volunteer, next to the draft.
+    steps = tool_steps("revise_draft", output)
+    not_done = sum("NOT done" in step for step in steps)
+    note = None
+    if not_done:
+        note = (
+            f"{not_done} calendar change(s) were not made: at most "
+            f"{get('calendar_changes_per_request')} per change request, or the change "
+            "failed. See the steps; the calendar can also be edited by hand."
+        )
     return {
+        "review_note": note,
         "draft": output["structured_response"].draft.strip(),
         # The agent may have added, changed or deleted this case's entry.
         "calendar_event": calendar_store.event_of_case(config["configurable"]["thread_id"]),
-        "steps": tool_steps("revise_draft", output) + ["revise_draft: draft rewritten"],
+        "steps": steps + ["revise_draft: draft rewritten"],
     }
