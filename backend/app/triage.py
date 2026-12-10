@@ -21,6 +21,7 @@ from pydantic import BaseModel, Field
 
 from app.config import OPENROUTER_API_KEY, OPENROUTER_BASE_URL
 from app.settings import get, prompt
+from app.usage import tracker
 
 # The category that sends a case through the event checks.
 EVENT = "event_planning"
@@ -69,6 +70,7 @@ def _triage_model(name: str):
         model=name,
         base_url=OPENROUTER_BASE_URL,
         api_key=OPENROUTER_API_KEY,
+        callbacks=[tracker],  # counts tokens and cost, enforces the daily limit
     )
     return llm.with_structured_output(TriageResult, method="function_calling")
 

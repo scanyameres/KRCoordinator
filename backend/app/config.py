@@ -83,6 +83,11 @@ CALENDAR = REPO_ROOT / "backend" / "data" / "calendar.json"
 # Delete the file to go back to all defaults.
 SETTINGS_FILE = REPO_ROOT / "backend" / "data" / "settings.json"
 
+# How many tokens the models used and what they cost, per day (`app/usage.py`).
+# The daily cost limit is checked against it. Ignored by git. Delete the file
+# to start counting from zero.
+USAGE_FILE = REPO_ROOT / "backend" / "data" / "usage.json"
+
 # The real Kulturraum calendar (public Google calendar, iCal format). Not used
 # by the code yet: `sample_data/sample_calendar.json` was copied from it once.
 # Later the local calendar will be synced with it from time to time.

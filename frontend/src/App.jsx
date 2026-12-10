@@ -34,6 +34,7 @@ import TemporaryInfo from "./components/TemporaryInfo.jsx";
 import { SideToggle, SplitColumn } from "./components/Layout.jsx";
 import Login from "./components/Login.jsx";
 import AdminPage from "./components/AdminPage.jsx";
+import UsageInfo from "./components/UsageInfo.jsx";
 
 const REFRESH_MS = 600; // how often the page asks the API for fresh data
 const USER_KEY = "krc_user"; // where the browser remembers who signed in
@@ -51,6 +52,7 @@ export default function App() {
   const [caseData, setCaseData] = useState(null); // the selected case, from the API
   const [diagram, setDiagram] = useState(""); // the graph as Mermaid text
   const [temporary, setTemporary] = useState([]); // facts with an end date
+  const [usage, setUsage] = useState(null); // today's tokens and cost, and the limit
   const [apiReachable, setApiReachable] = useState(true);
   const [actionError, setActionError] = useState("");
   const [busy, setBusy] = useState(false); // true while a button's request is on its way
@@ -81,9 +83,11 @@ export default function App() {
         const list = await api.emails();
         const current = selectedId ? await api.getCase(selectedId) : null;
         const facts = await api.temporary();
+        const spent = await api.usage();
         if (cancelled) return;
         setEmails(list);
         setTemporary(facts);
+        setUsage(spent);
         setCaseData(current);
         setApiReachable(true);
       } catch {
@@ -206,6 +210,7 @@ export default function App() {
               </button>
             </>
           )}
+          <UsageInfo usage={usage} language={language} t={t} />
           {languageSwitch}
         </div>
       </header>

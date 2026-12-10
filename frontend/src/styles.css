@@ -950,3 +950,16 @@ button.help-open {
   width: 90px;
   padding: 3px 6px;
 }
+
+/* ---------- token usage and cost (header, UsageInfo.jsx) ---------- */
+
+.usage {
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+/* The daily cost limit is reached. */
+.usage-reached {
+  color: #c92a2a;
+  font-weight: 600;
+}

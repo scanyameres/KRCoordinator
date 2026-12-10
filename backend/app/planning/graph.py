@@ -57,15 +57,26 @@ import sqlite3
 
 from langgraph.checkpoint.sqlite import SqliteSaver
 from langgraph.graph import END, START, StateGraph
-from langgraph.types import RetryPolicy
+from langgraph.types import RetryPolicy, default_retry_on
 
 from app.config import CASES_DB
 from app.planning import nodes
 from app.planning.state import CaseState
 from app.settings import get
+from app.usage import CostLimitReached
 
 CHECKS = ["check_values", "check_calendar", "check_infrastructure", "check_past_emails"]
 DRAFTERS = ["draft_confirmation", "draft_questions", "draft_decline"]
+
+
+def _worth_retrying(error: Exception) -> bool:
+    """Which errors of a model node are tried again.
+
+    LangGraph's own rule (network and server errors yes, programming errors
+    no), with one addition: when the daily cost limit is reached, trying
+    again cannot help.
+    """
+    return not isinstance(error, CostLimitReached) and default_retry_on(error)
 
 
 def build_graph(checkpointer=None):
@@ -76,7 +87,7 @@ def build_graph(checkpointer=None):
     """
     # Nodes that call a model are tried several times (network hiccups). The
     # number is a setting; the graph is built again when it changes (api.py).
-    retry = RetryPolicy(max_attempts=get("retry_attempts"))
+    retry = RetryPolicy(max_attempts=get("retry_attempts"), retry_on=_worth_retrying)
 
     builder = StateGraph(CaseState)
     builder.add_node("classify_email", nodes.classify_email, retry_policy=retry)

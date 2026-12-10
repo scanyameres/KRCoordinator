@@ -30,6 +30,7 @@ from app.config import (
     REPO_ROOT,
     SENT_EMAILS,
     SETTINGS_FILE,
+    USAGE_FILE,
 )
 from app.emails import load_emails, load_sent_emails
 from app.planning.knowledge import document_topics, list_temporary
@@ -159,6 +160,7 @@ def system_status() -> dict:
                 "{} emails from {} conversations".format(*index_size()),
             ),
             _file("Changed settings", SETTINGS_FILE, f"{_entries(SETTINGS_FILE)} changed"),
+            _file("Token usage and cost per day", USAGE_FILE, f"{_entries(USAGE_FILE)} days"),
             _file(
                 "Kulturraum documents",
                 KNOWLEDGE_DIR,

@@ -21,7 +21,7 @@ from typing import Literal
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel, Field
 
-from app import admin, settings
+from app import admin, settings, usage
 from app.emails import get_email, load_emails
 from app.planning import cases
 from app.planning.graph import graph_diagram, graph_diagram_detailed
@@ -197,6 +197,13 @@ def get_system() -> dict:
     """Read-only details for the admin page: status, storage, and what each
     node of the graph uses (`app/admin.py`)."""
     return {"status": admin.system_status(), "nodes": admin.NODES}
+
+
+@app.get("/api/usage")
+def get_usage() -> dict:
+    """Today's model calls, tokens and cost, the daily cost limit, and
+    whether it is reached (`app/usage.py`)."""
+    return usage.today()
 
 
 @app.get("/api/cases/{email_id}")

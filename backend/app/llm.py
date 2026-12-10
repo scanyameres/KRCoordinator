@@ -1,4 +1,8 @@
-"""The chat model used by the event-planning graph."""
+"""The chat model used by the event-planning graph.
+
+Every model carries the usage tracker (`app/usage.py`): it counts the tokens
+and cost of each call, and refuses calls once today's cost limit is reached.
+"""
 
 from functools import lru_cache
 
@@ -6,6 +10,7 @@ from langchain_openai import ChatOpenAI
 
 from app.config import OPENROUTER_API_KEY, OPENROUTER_BASE_URL
 from app.settings import get
+from app.usage import tracker
 
 
 def get_model() -> ChatOpenAI:
@@ -23,4 +28,5 @@ def _build(name: str) -> ChatOpenAI:
         model=name,
         base_url=OPENROUTER_BASE_URL,
         api_key=OPENROUTER_API_KEY,
+        callbacks=[tracker],  # counts tokens and cost, enforces the daily limit
     )
