@@ -967,12 +967,13 @@ input[type="number"] {
 
 /* ---------- admin page (components/AdminPage.jsx) ---------- */
 
-/* The whole graph on the left, the settings on the right; each scrolls on its own. */
+/* The whole graph on the left, the settings on the right; each scrolls on
+   its own. Between them is the bar that changes the width of the settings
+   (ResizableSide in Layout.jsx); the bar is also the gap between the two. */
 .admin {
   flex: 1;
   min-height: 0;
   display: flex;
-  gap: 10px;
 }
 
 .admin-diagram {
@@ -986,8 +987,8 @@ input[type="number"] {
 }
 
 .admin-settings {
-  width: 560px;
-  flex: none;
+  flex: 0 0 40%; /* the starting width; ResizableSide overrides it */
+  min-width: 420px; /* a label and its field still fit on one line */
 }
 
 /* The title with Save stays visible while the settings scroll below it. */
@@ -1001,18 +1002,51 @@ input[type="number"] {
   z-index: 1;
 }
 
-.admin-settings h3 {
-  margin: 12px 0 2px;
+/* A group of settings (Models, Limits, ...): a click on its title folds or
+   unfolds it. The title is a heading inside <summary>, kept on one line with
+   the "not saved yet" mark. */
+.setting-group {
+  margin-top: 12px;
+}
+
+.setting-group summary {
+  cursor: pointer;
+  margin-bottom: 2px;
+}
+
+.setting-group summary h3 {
+  display: inline;
+  margin: 0;
+}
+
+.setting-group summary .flag {
+  margin-left: 8px;
+}
+
+/* The list of a clicked node has no title above it. */
+.admin-settings > .setting-list {
+  margin-top: 8px;
 }
 
 /* One setting is one line; the explanation and a prompt's text field open
-   below it. */
+   below it, inside the same row. */
 .setting {
   display: flex;
   flex-direction: column;
   gap: 4px;
-  padding: 3px 0;
-  border-bottom: 1px solid var(--surface-soft);
+  padding: 4px 8px;
+  border-radius: 4px;
+}
+
+/* Every second row is a little darker, so the eye can follow a line from
+   the label to its field. An open explanation or prompt belongs to its row
+   and has the row's colour. */
+.setting-list > .setting:nth-child(odd) {
+  background: var(--surface);
+}
+
+.setting-list > .setting:nth-child(even) {
+  background: var(--surface-soft);
 }
 
 .setting-head {
@@ -1021,14 +1055,42 @@ input[type="number"] {
   gap: 8px;
 }
 
-/* The input field, or a prompt's "Expand" link, sits at the right end. */
+/* The input field (with the allowed range before it), or a prompt's
+   "Expand" link, sits at the right end. */
 .setting-input {
   margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
 
-.setting input[type="text"] {
+/* The allowed range of a number, e.g. "1–5". */
+.setting-range {
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.setting input[type="text"],
+.setting select {
   width: 260px;
   padding: 3px 6px;
+}
+
+/* The explanation shown at once when the mouse is over a (?) button. It is
+   placed on the screen (`fixed`; SettingField in AdminPage.jsx works out
+   where), above everything else, so nothing cuts it off. The mouse cannot
+   touch it (`pointer-events`), so it never gets in the way of a click. */
+.help-tip {
+  position: fixed;
+  z-index: 20;
+  padding: 6px 9px;
+  border-radius: 6px;
+  background: var(--green-deep);
+  color: white;
+  font-size: 12.5px;
+  line-height: 1.4;
+  box-shadow: 0 2px 8px rgba(22, 36, 15, 0.25);
+  pointer-events: none;
 }
 
 /* The round (?) button that shows an explanation. */

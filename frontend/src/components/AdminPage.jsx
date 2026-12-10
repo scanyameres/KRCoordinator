@@ -6,14 +6,20 @@
 //   | coloured for the selected     | Settings: models,       |
 //   | case. Click a node to see     | limits, thresholds and  |
 //   | what it uses.                 | prompts; Save / Discard |
-//   +-------------------------------+-------------------------+
+//   +-------------------------------+-+-----------------------+
+//                                   ║ drag this bar to make the settings
+//                                     wider or narrower (ResizableSide)
 //
 // The settings come from the API (backend/app/settings.py), each with its
 // label, explanation, current value and default. Each setting is one line;
-// its explanation is behind a (?) button, and a prompt opens with "Expand". While editing, the changes
+// its explanation is behind a (?) button, and a prompt opens with "Expand".
+// The four groups (models, limits, thresholds, prompts) can be folded; the
+// prompts start folded, because they are many. While editing, the changes
 // are kept in `edits` ({name: new value}); nothing is stored until "Save".
-// The API checks every value; if one is wrong, nothing is stored and the
-// reason is shown.
+// A group with a change that is not saved yet shows a mark next to its
+// title, so the change is noticed even when the group is folded. The API
+// checks every value; if one is wrong, nothing is stored and the reason is
+// shown.
 //
 // The status and what each node uses come from GET /api/system
 // (backend/app/admin.py) and cannot be changed here. When a node is clicked,
@@ -22,8 +28,12 @@
 import { useEffect, useState } from "react";
 import { api } from "../api.js";
 import GraphDiagram from "./GraphDiagram.jsx";
+import { ResizableSide } from "./Layout.jsx";
 
 const GROUPS = ["models", "limits", "thresholds", "prompts"]; // in this order on the page
+// Which groups are unfolded when the page opens: all but the long prompts.
+const OPEN_AT_FIRST = { models: true, limits: true, thresholds: true, prompts: false };
+const TIP_WIDTH = 320; // the widest the explanation shown on hover may be, in pixels
 
 export default function AdminPage({ caseData, t }) {
   const [diagram, setDiagram] = useState(""); // the detailed graph as Mermaid text
@@ -33,6 +43,7 @@ export default function AdminPage({ caseData, t }) {
   const [saved, setSaved] = useState(false); // shows "Saved." after a save
   const [system, setSystem] = useState(null); // { status, nodes } from the API
   const [node, setNode] = useState(null); // the clicked node, or null: all settings
+  const [openGroups, setOpenGroups] = useState(OPEN_AT_FIRST); // {group: unfolded?}
 
   // Load the diagram, the settings and the status once, when the page opens.
   useEffect(() => {
@@ -86,7 +97,16 @@ export default function AdminPage({ caseData, t }) {
         />
       </div>
 
-      <section className="panel admin-settings">
+      {/* The settings: 40 % of the page at first, the bar at their left edge
+          changes that (between 25 % and 60 %). */}
+      <ResizableSide
+        side="right"
+        className="panel admin-settings"
+        initialShare={0.4}
+        minShare={0.25}
+        maxShare={0.6}
+        t={t}
+      >
         <div className="panel-head">
           <h2>{t("settingsTitle")}</h2>
           <div className="row">
@@ -136,21 +156,43 @@ export default function AdminPage({ caseData, t }) {
           </div>
         )}
 
-        {nodeInfo
-          ? // Only the settings of the clicked node, in the order it uses them.
-            nodeInfo.settings
+        {nodeInfo ? (
+          // Only the settings of the clicked node, in the order it uses them.
+          <div className="setting-list">
+            {nodeInfo.settings
               .map((name) => settings.find((setting) => setting.name === name))
               .filter(Boolean)
-              .map(field)
-          : // No node clicked: every setting, by group.
-            !node &&
-            GROUPS.map((group) => (
-              <div key={group}>
-                <h3>{t(`settingsGroup_${group}`)}</h3>
-                {settings.filter((setting) => setting.group === group).map(field)}
-              </div>
-            ))}
-      </section>
+              .map(field)}
+          </div>
+        ) : (
+          // No node clicked: every setting, by group. A click on a group's
+          // title folds or unfolds it (<details>, as in the status above).
+          !node &&
+          GROUPS.map((group) => {
+            const inGroup = settings.filter((setting) => setting.group === group);
+            return (
+              <details
+                key={group}
+                className="setting-group"
+                open={openGroups[group]}
+                onToggle={(event) => {
+                  const open = event.currentTarget.open; // read now: the event is reused
+                  setOpenGroups((groups) => ({ ...groups, [group]: open }));
+                }}
+              >
+                <summary>
+                  <h3>{t(`settingsGroup_${group}`)}</h3>
+                  {/* A change that is not saved yet: also seen when folded. */}
+                  {inGroup.some((setting) => setting.name in edits) && (
+                    <span className="flag flag-uncertain">{t("unsavedChange")}</span>
+                  )}
+                </summary>
+                <div className="setting-list">{inGroup.map(field)}</div>
+              </details>
+            );
+          })
+        )}
+      </ResizableSide>
     </div>
   );
 }
@@ -205,20 +247,83 @@ function SystemStatus({ status, t }) {
 }
 
 // One setting, kept short:
-//   - a number or a short text is one line: label, (?), the input field;
+//   - a number or a choice is one line: label, (?), the allowed range of a
+//     number, the input field (a dropdown menu for a choice);
 //   - a prompt is one line too, until "Expand" opens its text field.
-// The explanation is hidden behind the (?) button: a click shows it below the
-// line, a second click hides it. "Reset" appears when the value differs from
-// the default.
+// The explanation is behind the (?) button, in two ways:
+//   - the mouse over the button (or the Tab key reaching it) shows it at
+//     once in a small box next to the button (`tip`);
+//   - a click shows it below the line until a second click hides it. This is
+//     what works on a touch screen, where there is no mouse to hover with.
+// "Reset" appears when the value differs from the default.
 function SettingField({ setting, value, onChange, t }) {
-  const [help, setHelp] = useState(false); // is the explanation shown?
+  const [help, setHelp] = useState(false); // is the explanation shown below the line?
   const [open, setOpen] = useState(false); // is the prompt's text field shown?
+  const [tip, setTip] = useState(null); // where the hover box goes on the screen, or null
   const isDefault = String(value) === String(setting.default);
   const isPrompt = setting.type === "prompt";
+  const isNumber = setting.type === "integer" || setting.type === "number";
+
+  // The hover box is placed on the screen, not inside the panel (CSS
+  // `position: fixed`), so the panel's edges and its sticky title cannot cut
+  // it off. It goes below the button, or above it when there is little room
+  // below, and is moved left when it would leave the window.
+  function showTip(event) {
+    const button = event.currentTarget.getBoundingClientRect();
+    const width = Math.min(TIP_WIDTH, window.innerWidth - 16);
+    const left = Math.max(8, Math.min(button.left, window.innerWidth - width - 8));
+    const roomBelow = window.innerHeight - button.bottom;
+    setTip(
+      roomBelow > 200
+        ? { left, width, top: button.bottom + 6 }
+        : { left, width, bottom: window.innerHeight - button.top + 6 }
+    );
+  }
+
+  // While the box is shown: hide it when anything scrolls, because the
+  // button moves away from under it. (`true`: also scrolling inside a panel.)
+  useEffect(() => {
+    if (!tip) return;
+    const hide = () => setTip(null);
+    window.addEventListener("scroll", hide, true);
+    return () => window.removeEventListener("scroll", hide, true);
+  }, [tip]);
+
+  // The explanation, used for the hover box and below the line.
+  const explanation = (
+    <>
+      {setting.help}
+      {isPrompt && setting.placeholders.length > 0 && (
+        <>
+          {" "}
+          {t("placeholdersHint")} {setting.placeholders.map((name) => `{${name}}`).join(", ")}
+        </>
+      )}
+    </>
+  );
 
   let input;
   if (isPrompt) {
     input = <textarea rows={8} value={value} onChange={(event) => onChange(event.target.value)} />;
+  } else if (setting.type === "choice") {
+    // A dropdown menu. A value stored earlier that is not in the list (typed
+    // in before the list existed) is added as one more option, so it is
+    // shown as it is and can be kept.
+    const stored = setting.options.includes(setting.value) ? null : setting.value;
+    input = (
+      <select value={value} onChange={(event) => onChange(event.target.value)}>
+        {setting.options.map((option) => (
+          <option key={option} value={option}>
+            {option}
+          </option>
+        ))}
+        {stored && (
+          <option value={stored}>
+            {stored} ({t("notInList")})
+          </option>
+        )}
+      </select>
+    );
   } else if (setting.type === "text") {
     input = <input type="text" value={value} onChange={(event) => onChange(event.target.value)} />;
   } else {
@@ -241,12 +346,24 @@ function SettingField({ setting, value, onChange, t }) {
         <span className="setting-label">{setting.label}</span>
         <button
           className={help ? "help help-open" : "help"}
-          title={setting.help}
           aria-label={t("settingHelp")}
-          onClick={() => setHelp(!help)}
+          onClick={() => {
+            setHelp(!help);
+            setTip(null); // the click answers the hover: no box on top of it
+          }}
+          onMouseEnter={showTip}
+          onMouseLeave={() => setTip(null)}
+          onFocus={showTip}
+          onBlur={() => setTip(null)}
         >
           ?
         </button>
+        {/* The hover box; not needed while the explanation is open below. */}
+        {tip && !help && (
+          <div className="help-tip" role="tooltip" style={tip}>
+            {explanation}
+          </div>
+        )}
         {!isDefault && (
           <button className="link" title={t("settingChanged")} onClick={() => onChange(setting.default)}>
             {t("resetDefault")}
@@ -257,20 +374,18 @@ function SettingField({ setting, value, onChange, t }) {
             {t(open ? "collapse" : "expand")}
           </button>
         ) : (
-          <span className="setting-input">{input}</span>
+          <span className="setting-input">
+            {/* The allowed range of a number, e.g. "1–5"; the API enforces it. */}
+            {isNumber && (
+              <span className="setting-range muted" title={t("allowedRange")}>
+                {setting.min}–{setting.max}
+              </span>
+            )}
+            {input}
+          </span>
         )}
       </div>
-      {help && (
-        <div className="muted">
-          {setting.help}
-          {isPrompt && setting.placeholders.length > 0 && (
-            <>
-              {" "}
-              {t("placeholdersHint")} {setting.placeholders.map((name) => `{${name}}`).join(", ")}
-            </>
-          )}
-        </div>
-      )}
+      {help && <div className="muted">{explanation}</div>}
       {isPrompt && open && input}
     </div>
   );
