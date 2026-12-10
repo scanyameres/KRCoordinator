@@ -251,6 +251,8 @@ def case_view(case_id: str) -> dict:
         "draft": state.get("draft"),
         "review_type": review_type(case_id),
         "knowledge_notes": state.get("knowledge_notes") or [],
+        # A message for the volunteer next to the draft (e.g. a refused request).
+        "review_note": state.get("review_note"),
         "steps": state.get("steps", []),
     }
 

@@ -47,6 +47,11 @@ export default function DraftReview({ caseData, onAnswer, busy, locked = false, 
         onChange={(event) => setText(event.target.value)}
       />
       <p className="muted">{t(locked ? "draftLocked" : "draftHint")}</p>
+      {/* The assistant's note on the last change request, e.g. that it was
+          outside its job and not carried out. Written in English by the model. */}
+      {caseData.review_note && !locked && (
+        <p className="banner banner-warning">{caseData.review_note}</p>
+      )}
 
       <div className="row">
         <button className="primary" disabled={disabled || !text.trim()} onClick={approve}>

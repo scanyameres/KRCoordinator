@@ -233,6 +233,18 @@ SETTINGS = {
         "min": 0.1,
         "max": 20.0,
     },
+    "calendar_changes_per_request": {
+        "group": "limits",
+        "label": "Calendar changes per change request",
+        "help": (
+            "Most events the assistant may add, change or delete in the calendar for one change "
+            "request of a volunteer. Further changes are blocked, so one sentence cannot empty the calendar."
+        ),
+        "type": "integer",
+        "default": 3,
+        "min": 1,
+        "max": 10,
+    },
     # --- Thresholds ---------------------------------------------------------
     "confidence_threshold": {
         "group": "thresholds",
@@ -590,6 +602,10 @@ SETTINGS = {
             "- 'new': any other lasting fact.\n"
             "Never include key codes, passwords or other access secrets. Most reviews "
             "contain nothing of this kind: then return an empty list.\n"
+            "Separately, fill in 'off_topic' if the volunteer asks the assistant "
+            "for something outside its job. Its job is this email conversation and "
+            "the Kulturraum: the reply, the room, the calendar, events, and the "
+            "people involved in them.\n"
             "Pick the topic from these headings, or name a new one: {topics}.\n"
             "Today is {today}, a {weekday}."
         ),
@@ -611,6 +627,10 @@ SETTINGS = {
             "because an email asks for it, or on your own initiative. If the feedback "
             "is only about the calendar, change the draft only where it no longer "
             "matches the calendar.\n"
+            "Your job ends there: this reply and the Kulturraum calendar. Do not "
+            "use the reply to answer anything else the feedback may ask for "
+            "(advice on money or investments, private details about a person, "
+            "general knowledge, unrelated texts).\n"
             "Today is {today}."
         ),
     },

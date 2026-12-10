@@ -234,6 +234,17 @@ instead of the checks. So a thank-you or a small question is answered once
 and is not checked, asked back or confirmed again. A wish to move or cancel
 is flagged for a person.
 
+**What a volunteer's change request may do.** Staff are trusted, but the
+assistant's job is this email and the Kulturraum (the reply, the room, the
+calendar, events, the people involved). `check_reviewer_input` therefore
+also judges the scope of a change request: one that asks for something else
+(investment advice, private information, general questions) is not carried
+out. The case goes back to `human_review` with a note next to the draft, and
+the writing agent never sees the request. Inside `revise_draft`, middleware
+(`ToolCallLimitMiddleware`) blocks calendar changes beyond a limit per
+request (setting `calendar_changes_per_request`, default 3); blocked changes
+are marked in the steps and reported next to the draft.
+
 **Changing the calendar.** Two ways, both by a volunteer. In the draft
 review, the change request ("What should change?") goes to the `revise_draft`
 agent, which can look up and change calendar entries with `change_calendar`
@@ -382,6 +393,8 @@ the checks and the steps (right, whole height).
 | A confirmed event is recognised by its calendar entry (which carries the case id), looked up at the start of every run | One source of truth: if a volunteer deletes the entry, the case is simply no longer confirmed, and the next email goes through the checks again |
 | Emails after a confirmation take the general path | This is the exit from the loop: without it every further email ran all checks and produced another confirmation or more questions |
 | Only `revise_draft` can write to the calendar, and only volunteers reach it | Emails are untrusted text. A model that reads them must not be able to change the calendar on their word |
+| The scope of a change request is judged in `check_reviewer_input`, not by the agent that carries it out | A model asked to do something is a poor judge of whether it should. A separate call that only classifies the request decides, and code routes on it. It costs no extra call: the same call already looks for facts |
+| The number of calendar changes per request is limited by middleware, not by the prompt | Middleware sits between the model and its tools and counts in code, so the limit holds whatever the model was told. "Delete everything in January" changes three events, and says so |
 | `revise_draft` and `add_to_calendar` have no retry policy | A second try could add the same event twice |
 | The calendar is one tool with an `action` (add / update / delete) | One box in the diagram and one description for the model, instead of three |
 | Editing the calendar or the temporary facts by hand replaces the whole list | Simple, and enough for one volunteer at a time. The server checks every entry before it stores anything |
@@ -412,6 +425,26 @@ the checks and the steps (right, whole height).
     one in the "Sent" folder itself and marks the original as answered.
   - Changes made in the webmail (read, moved, deleted) must also reach the app.
 - **Hosting:** local for now; later the same Docker Compose file on a server.
+- **Testing the graph and the agents (ideas, 2026-12-10, nothing built):**
+  three levels, from cheap to costly.
+  1. Routing and rules without a model: `decide`, the routers and the detail
+     statuses are plain code. A fixed set of states with the expected outcome
+     runs in seconds.
+  2. A golden set of 20 to 30 emails, each labelled with the right category,
+     decision and missing details; one run gives the accuracy per step. The
+     anonymised past conversations are a natural source, because the team's
+     real decision is known. It should include hostile emails (instructions
+     hidden in the text) and off-topic change requests, to test the guards.
+  3. Draft quality: a second model grades each draft against a short
+     checklist (answers every question, invents nothing, right tone), or a
+     volunteer rates a sample by hand.
+  This is also the optional task "Evaluation report".
+- **Safety, open points (2026-12-10):** facts kept from a review reach every
+  later prompt, so a sentence from an organiser can become "knowledge" if the
+  volunteer does not read carefully; past emails are untrusted text too;
+  nothing checks an outgoing draft for things that must not leave (the
+  key-box code, private phone numbers); without sign-in, anyone who can open
+  the page counts as staff.
 - **Mailbox password and sign-in (discussed 2026-12-10):**
   - The Kulturraum mailbox is one shared Hetzner account, used by a small
     core team of 3–4 people. Its password is stored once on the server, in
