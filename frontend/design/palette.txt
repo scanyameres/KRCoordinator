@@ -1,0 +1,17 @@
+Kulturraum palette
+==================
+The greens of the Kulturraum website. They set the tone of the interface.
+In the code they are defined once, as CSS variables at the top of
+frontend/src/styles.css; change a colour there and the whole site follows.
+
+#4A7A48  dark         text accents or dark backgrounds, instead of black   (--green-dark)
+#6C9C2E  buttons      buttons                                              (--green-button)
+#C8DEC8  borders      borders, details, soft touches                       (--green-border)
+#D7E6D6  backgrounds  backgrounds                                          (--green-bg)
+#D7F0D2  boxes        boxes, blocks                                        (--green-box)
+
+Readability: white text on #6C9C2E is too faint (contrast about 3.3:1), so
+button labels on it are very dark green. White on #4A7A48 (about 5:1) is fine.
+
+Logo: kr_logo_bckg.png in this folder is the source file. The interface
+loads the copy in frontend/src/assets/.

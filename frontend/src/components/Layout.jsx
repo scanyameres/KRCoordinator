@@ -1,11 +1,13 @@
-// Two small helpers for the layout of the page (used in App.jsx):
+// Three small helpers for the layout of the page (used in App.jsx):
 //
-//   SplitColumn  two panels on top of each other, with a bar between them
-//                that can be dragged up or down to change their sizes
-//   SideToggle   the thin strip next to a side column; a click hides the
-//                column or shows it again
+//   SplitColumn   two panels on top of each other, with a bar between them
+//                 that can be dragged up or down to change their sizes
+//   ResizableSide a side column with a bar at its right edge that can be
+//                 dragged left or right to change the column's width
+//   SideToggle    the thin strip next to a side column; a click hides the
+//                 column or shows it again
 //
-// Neither knows anything about emails or cases: they only arrange the
+// None of them knows anything about emails or cases: they only arrange the
 // panels they are given.
 
 import { useRef, useState } from "react";
@@ -61,6 +63,57 @@ export function SplitColumn({ initialShare, fixedTop = false, t, children }) {
         {bottom}
       </div>
     </div>
+  );
+}
+
+// The narrowest and widest a ResizableSide may be dragged, as a share of the
+// width of the row of columns (styles.css adds a smallest width in pixels).
+const MIN_SIDE_SHARE = 0.12;
+const MAX_SIDE_SHARE = 0.45;
+
+// A column at the left of the page whose width can be changed: the same
+// idea as SplitColumn, turned sideways. `children` is what the column shows.
+// `initialShare` is the part of the page width it gets at first (0.2 = 20 %).
+// The width is kept as a share, not in pixels, so it follows the window.
+// `className` is the column's class in styles.css. `hidden`: the column and
+// its bar are not shown (SideToggle hides the column); the chosen width is
+// kept for when it is shown again.
+export function ResizableSide({ initialShare, className, hidden, t, children }) {
+  const [share, setShare] = useState(initialShare);
+  const [dragging, setDragging] = useState(false);
+  const column = useRef(null); // the page element of the column
+
+  // As in SplitColumn: the bar captures the mouse while its button is held.
+  function startDrag(event) {
+    event.preventDefault(); // do not select text while dragging
+    event.currentTarget.setPointerCapture(event.pointerId);
+    setDragging(true);
+  }
+
+  // The column reaches from its left edge to the mouse; the row of columns
+  // around it (its parent) is the 100 % the share is measured against.
+  function drag(event) {
+    if (!dragging) return;
+    const row = column.current.parentElement.getBoundingClientRect();
+    const left = column.current.getBoundingClientRect().left;
+    const position = (event.clientX - left) / row.width;
+    setShare(Math.min(MAX_SIDE_SHARE, Math.max(MIN_SIDE_SHARE, position)));
+  }
+
+  return (
+    <>
+      <div className={className} ref={column} hidden={hidden} style={{ flexBasis: `${share * 100}%` }}>
+        {children}
+      </div>
+      <div
+        className={dragging ? "splitter splitter-side splitter-active" : "splitter splitter-side"}
+        title={t("dragToResize")}
+        hidden={hidden}
+        onPointerDown={startDrag}
+        onPointerMove={drag}
+        onLostPointerCapture={() => setDragging(false)} // the mouse button was released
+      />
+    </>
   );
 }
 

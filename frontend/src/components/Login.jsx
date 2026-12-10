@@ -8,7 +8,8 @@
 
 import { useState } from "react";
 
-export default function Login({ onSignIn, languageSwitch, t }) {
+// `logo` is the address of the Kulturraum logo (imported in App.jsx).
+export default function Login({ onSignIn, languageSwitch, logo, t }) {
   const [name, setName] = useState("");
   const [password, setPassword] = useState("");
 
@@ -21,7 +22,10 @@ export default function Login({ onSignIn, languageSwitch, t }) {
     <div className="login-page">
       <form className="login-box" onSubmit={submit}>
         <div className="login-head">
-          <h1>{t("appTitle")}</h1>
+          <div className="header-title">
+            <img className="logo" src={logo} alt="Kulturraum" />
+            <h1>{t("appTitle")}</h1>
+          </div>
           {languageSwitch}
         </div>
         <label>

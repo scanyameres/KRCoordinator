@@ -13,21 +13,23 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import mermaid from "mermaid";
 
 // The look of every drawing: Mermaid's plain "base" theme, with the font
-// and greys of the rest of the page (styles.css). Nodes are white with a
-// light border, stage boxes are a very light grey, arrows a soft grey.
+// and greens of the rest of the page. Nodes are white with a light green
+// border, stage boxes are a very light green, arrows a soft green.
+// Mermaid needs the colour values themselves, so they are repeated here:
+// each comment names the variable in styles.css (":root") it must match.
 mermaid.initialize({
   startOnLoad: false,
   theme: "base",
   themeVariables: {
     fontFamily: 'system-ui, -apple-system, "Segoe UI", sans-serif',
     fontSize: "13px",
-    primaryColor: "#ffffff", // node fill
-    primaryBorderColor: "#cbd2d9",
-    primaryTextColor: "#1f2933",
-    lineColor: "#9aa5b1", // arrows
-    clusterBkg: "#f5f7fa", // stage boxes
-    clusterBorder: "#e4e7eb",
-    titleColor: "#52606d", // stage titles
+    primaryColor: "#ffffff", // node fill (--surface)
+    primaryBorderColor: "#9dbb9c", // (--green-line)
+    primaryTextColor: "#16240f", // (--text)
+    lineColor: "#7d9a7c", // arrows: a little darker than --green-line
+    clusterBkg: "#eef5ed", // stage boxes (--surface-soft)
+    clusterBorder: "#c8dec8", // (--green-border)
+    titleColor: "#365c34", // stage titles (--green-deep)
   },
   flowchart: { wrappingWidth: 260 }, // labels stay on one line
 });
@@ -35,11 +37,15 @@ mermaid.initialize({
 let drawings = 0; // Mermaid wants a new id for every drawing
 
 // The status colours: a light fill with a stronger border. The borders are
-// the colours of the legend dots in styles.css.
+// the colours of the legend dots in styles.css (.dot-running, .dot-done,
+// .dot-waiting), which use these variables; keep both in sync:
+//   running  amber       fill --warn-soft, border --warn
+//   done     green       fill --green-box, border --ok (= --green-button)
+//   waiting  blue-green  fill --info-bg,   border --info
 const STYLES = `
-	classDef running fill:#fff4d1,stroke:#f0b429,stroke-width:2px;
-	classDef done fill:#e3f6ea,stroke:#7bc496;
-	classDef waiting fill:#e7f5ff,stroke:#4dabf7,stroke-width:2px;
+	classDef running fill:#fbf2d3,stroke:#d39a1c,stroke-width:2px;
+	classDef done fill:#d7f0d2,stroke:#6c9c2e;
+	classDef waiting fill:#c9e4e1,stroke:#4a9d9a,stroke-width:2px;
 `;
 
 // The tools are not nodes of the graph: they are used inside agent nodes.

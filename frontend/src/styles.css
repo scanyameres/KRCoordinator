@@ -1,6 +1,47 @@
 /* All styling of the interface. Class names match the `className` values in
    the components. */
 
+/* The colours, defined once. Everything below uses these names, so the look
+   of the whole site can be changed here. The five greens are the Kulturraum
+   palette (see frontend/design/palette.txt); the rest are helpers chosen to
+   sit well next to them.
+   Readability rule: text needs a contrast of at least 4.5:1 with what is
+   behind it. White on --green-button is too faint, so labels on it use --text. */
+:root {
+  /* Kulturraum palette */
+  --green-dark: #4a7a48; /* dark backgrounds (with white text), strong accents */
+  --green-button: #6c9c2e; /* the main buttons, "done" marks */
+  --green-border: #c8dec8; /* borders, lines, soft touches */
+  --green-bg: #d7e6d6; /* the page background */
+  --green-box: #d7f0d2; /* boxes and blocks, the selected email */
+
+  /* Helpers */
+  --green-deep: #365c34; /* a darker --green-dark for small text: headings, links */
+  --green-line: #9dbb9c; /* a stronger --green-border: edges of buttons and inputs */
+  --surface: #ffffff; /* panels: white, so text is easy to read */
+  --surface-soft: #eef5ed; /* a very light green: every second email, quotes */
+  --text: #16240f; /* body text: nearly black, slightly green */
+  --text-soft: #3d4f41; /* labels and less important text */
+  --muted: #55665a; /* notes and hints */
+
+  /* Colours with a meaning, softened to fit the greens. Each has a light
+     tone (-soft: large areas), a label tone (-bg) and a strong tone (lines,
+     dots). GraphDiagram.jsx repeats some of them: keep both in sync. */
+  --ok-soft: #e4f3df;
+  --ok-bg: #c3e4b6;
+  --ok: #6c9c2e;
+  --warn-soft: #fbf2d3; /* amber: running, in discussion, warnings */
+  --warn-bg: #f4e3a6;
+  --warn: #d39a1c;
+  --error-soft: #fae4df; /* red: errors, missing, clashes */
+  --error-bg: #f3cdc5;
+  --error: #c2503f;
+  --error-text: #9c3526;
+  --info-bg: #c9e4e1; /* blue-green: waiting for the volunteer, busy days */
+  --info: #4a9d9a;
+  --neutral-bg: #d6e2d5; /* a label without a meaning (e.g. "new") */
+}
+
 * {
   box-sizing: border-box;
 }
@@ -9,8 +50,8 @@ body {
   margin: 0;
   font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
   font-size: 14px;
-  color: #1f2933;
-  background: #f3f4f6;
+  color: var(--text);
+  background: var(--green-bg);
 }
 
 h1 {
@@ -23,13 +64,13 @@ h2 {
   font-size: 14px;
   text-transform: uppercase;
   letter-spacing: 0.04em;
-  color: #52606d;
+  color: var(--green-deep);
 }
 
 h3 {
   margin: 0 0 6px;
   font-size: 13px;
-  color: #52606d;
+  color: var(--green-deep);
 }
 
 pre {
@@ -39,7 +80,7 @@ pre {
 }
 
 .muted {
-  color: #7b8794;
+  color: var(--muted);
 }
 
 /* ---------- page layout ---------- */
@@ -56,12 +97,35 @@ pre {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  gap: 12px;
+}
+
+/* The left part of the header, all on one line: logo, title, demo note. */
+.header-title {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+/* The Kulturraum logo (frontend/src/assets/kr_logo_bckg.png). It has its own
+   light green background, so the corners are rounded to make it a small tile. */
+.logo {
+  flex: none;
+  height: 42px;
+  border-radius: 6px;
+}
+
+.demo-note {
+  font-size: 12px;
 }
 
 /* Three columns side by side, with a SideToggle strip between them:
    left (emails above, temporary information below), centre (diagram above,
-   case below) and right (case information). The side columns have a fixed
-   width and can be hidden; the centre takes the rest. */
+   case below) and right (case information). The side columns can be hidden;
+   the centre takes the rest. The left column's width is set by dragging the
+   bar at its right edge (ResizableSide in Layout.jsx, which sets flex-basis);
+   the right column has a fixed width. */
 .columns {
   flex: 1;
   min-height: 0; /* lets the three columns scroll on their own */
@@ -77,7 +141,8 @@ pre {
 }
 
 .left {
-  flex: 0 0 260px;
+  flex: 0 0 20%; /* the starting width; ResizableSide overrides it */
+  min-width: 180px; /* never too narrow to read, even in a small window */
 }
 
 .centre {
@@ -114,26 +179,26 @@ pre {
   border: none;
   border-radius: 6px;
   background: transparent;
-  color: #7b8794;
+  color: var(--text-soft);
   font-size: 16px;
   line-height: 1;
 }
 
-.side-toggle:hover {
-  background: #e4e7eb;
-  color: #1f2933;
+.side-toggle:hover:not(:disabled) {
+  background: var(--green-border);
+  color: var(--text);
 }
 
 .side-toggle-closed {
   flex-basis: 28px;
-  border: 1px solid #e4e7eb;
-  background: white;
+  border: 1px solid var(--green-border);
+  background: var(--surface);
 }
 
 .side-toggle-label {
   writing-mode: vertical-rl;
   font-size: 13px;
-  color: #52606d;
+  color: var(--text-soft);
 }
 
 /* SplitColumn: two panels on top of each other with a bar between them.
@@ -172,7 +237,7 @@ pre {
 }
 
 /* The bar to drag: as high as the gap between the panels, with a short grip
-   line in the middle that turns blue on hover and while dragging. */
+   line in the middle that turns dark green on hover and while dragging. */
 .splitter {
   flex: 0 0 10px;
   position: relative;
@@ -188,19 +253,42 @@ pre {
   width: 40px;
   height: 2px;
   border-radius: 1px;
-  background: #cbd2d9;
+  background: var(--green-line);
 }
 
 .splitter:hover::after,
 .splitter-active::after {
   left: 0;
   width: 100%;
-  background: #1c7ed6;
+  background: var(--green-dark);
+}
+
+/* The same bar turned upright: the right edge of the emails column
+   (ResizableSide in Layout.jsx). It is dragged left and right, so its grip
+   line is vertical. */
+.splitter-side {
+  flex: 0 0 8px;
+  cursor: col-resize;
+}
+
+.splitter-side::after {
+  top: calc(50% - 20px);
+  left: 3px;
+  width: 2px;
+  height: 40px;
+}
+
+.splitter-side:hover::after,
+.splitter-side.splitter-active::after {
+  top: 0;
+  left: 3px;
+  width: 2px;
+  height: 100%;
 }
 
 .panel {
-  background: white;
-  border: 1px solid #e4e7eb;
+  background: var(--surface);
+  border: 1px solid var(--green-border);
   border-radius: 8px;
   padding: 12px;
   overflow-y: auto;
@@ -214,11 +302,16 @@ pre {
 
 button {
   font: inherit;
+  color: var(--text);
   padding: 6px 12px;
-  border: 1px solid #cbd2d9;
+  border: 1px solid var(--green-line);
   border-radius: 6px;
-  background: white;
+  background: var(--surface);
   cursor: pointer;
+}
+
+button:hover:not(:disabled) {
+  background: var(--green-box);
 }
 
 button:disabled {
@@ -226,16 +319,27 @@ button:disabled {
   cursor: default;
 }
 
+/* The main button of a group. Its label is dark, not white: white on this
+   green would be too faint to read. */
 button.primary {
-  background: #1c7ed6;
-  border-color: #1c7ed6;
-  color: white;
+  background: var(--green-button);
+  border-color: var(--green-button);
+  color: var(--text);
+  font-weight: 600;
 }
 
-button.link {
+button.primary:hover:not(:disabled) {
+  background: var(--green-button);
+  filter: brightness(1.08);
+}
+
+/* A button that looks like a link (no box). */
+button.link,
+button.link:hover:not(:disabled) {
   border: none;
   padding: 0;
-  color: #1c7ed6;
+  background: none;
+  color: var(--green-deep);
   text-decoration: underline;
 }
 
@@ -245,8 +349,16 @@ input[type="text"] {
   width: 100%;
   font: inherit;
   padding: 8px;
-  border: 1px solid #cbd2d9;
+  border: 1px solid var(--green-line);
   border-radius: 6px;
+}
+
+/* The field being typed in gets a dark green edge. */
+textarea:focus,
+select:focus,
+input:focus {
+  outline: 2px solid var(--green-dark);
+  outline-offset: -1px;
 }
 
 input[type="date"],
@@ -254,7 +366,7 @@ input[type="time"],
 input[type="number"] {
   font: inherit;
   padding: 3px 4px;
-  border: 1px solid #cbd2d9;
+  border: 1px solid var(--green-line);
   border-radius: 6px;
 }
 
@@ -268,7 +380,7 @@ input[type="number"] {
 /* One entry while a list is being edited (temporary facts, calendar). */
 .edit-row {
   padding: 6px 0;
-  border-bottom: 1px solid #e4e7eb;
+  border-bottom: 1px solid var(--green-border);
 }
 
 .edit-row input[type="text"],
@@ -304,9 +416,10 @@ input[type="number"] {
   margin-left: 4px;
 }
 
-.chip-active {
-  background: #1f2933;
-  border-color: #1f2933;
+.chip-active,
+.chip-active:hover:not(:disabled) {
+  background: var(--green-dark);
+  border-color: var(--green-dark);
   color: white;
 }
 
@@ -360,7 +473,7 @@ input[type="number"] {
   left: 10px;
   right: 10px;
   z-index: 10;
-  box-shadow: 0 8px 30px rgba(0, 0, 0, 0.25);
+  box-shadow: 0 8px 30px rgba(22, 36, 15, 0.3);
 }
 
 .diagram-large .diagram-box svg {
@@ -387,11 +500,12 @@ input[type="number"] {
 
 @keyframes glow {
   50% {
-    filter: drop-shadow(0 0 6px rgba(240, 180, 41, 0.9));
+    filter: drop-shadow(0 0 6px rgba(211, 154, 28, 0.9)); /* --warn */
   }
 }
 
-/* The legend dots: the border colours of the nodes (STYLES in GraphDiagram.jsx). */
+/* The legend dots: the border colours of the nodes (STYLES in
+   GraphDiagram.jsx, which has to repeat the colour values: keep in sync). */
 .dot {
   display: inline-block;
   width: 10px;
@@ -401,15 +515,15 @@ input[type="number"] {
 }
 
 .dot-running {
-  background: #f0b429;
+  background: var(--warn);
 }
 
 .dot-done {
-  background: #7bc496;
+  background: var(--ok);
 }
 
 .dot-waiting {
-  background: #4dabf7;
+  background: var(--info);
 }
 
 /* ---------- email list ---------- */
@@ -430,9 +544,22 @@ input[type="number"] {
   text-align: left;
 }
 
-.email-selected {
-  border-color: #1c7ed6;
-  background: #e7f5ff;
+/* Every second email is a shade darker, so the boxes are easy to tell apart. */
+.email-list li:nth-child(even) .email {
+  background: var(--surface-soft);
+}
+
+.email-list li .email:hover {
+  background: var(--green-box);
+}
+
+/* The selected email: the box green, a dark edge and a thick bar on the
+   left. Written with .email-list in front so it wins over the rules above. */
+.email-list .email-selected,
+.email-list li:nth-child(even) .email-selected {
+  border-color: var(--green-dark);
+  background: var(--green-box);
+  box-shadow: inset 4px 0 0 var(--green-dark);
 }
 
 .email-subject {
@@ -447,37 +574,37 @@ input[type="number"] {
   padding: 1px 8px;
   border-radius: 10px;
   font-size: 12px;
-  background: #e4e7eb;
+  background: var(--neutral-bg);
 }
 
 .status-running {
-  background: #ffd166;
+  background: var(--warn-bg);
 }
 
 .status-waiting_for_review {
-  background: #a5d8ff;
+  background: var(--info-bg);
 }
 
 .status-reply_sent,
 .status-event_confirmed,
 .check-ok,
 .flag-ready {
-  background: #b7e4c7;
+  background: var(--ok-bg);
 }
 
 .status-error,
 .check-problem,
 .flag-missing {
-  background: #ffc9c9;
+  background: var(--error-bg);
 }
 
 .check-missing_info,
 .flag-uncertain {
-  background: #ffe8a1;
+  background: var(--warn-bg);
 }
 
 .check-skipped {
-  background: #e4e7eb;
+  background: var(--neutral-bg);
 }
 
 /* ---------- case panel ---------- */
@@ -494,30 +621,30 @@ input[type="number"] {
   text-transform: none;
   letter-spacing: 0;
   font-size: 16px;
-  color: #1f2933;
+  color: var(--text);
 }
 
 .message {
   padding: 10px;
   margin-bottom: 10px;
   border-radius: 8px;
-  background: #f5f7fa;
+  background: var(--surface-soft); /* an email from outside */
 }
 
 .message-kulturraum {
-  background: #e6fcf5;
+  background: var(--green-box); /* a reply of the Kulturraum */
 }
 
 .message-draft {
-  background: #fff9db;
+  background: var(--warn-soft); /* not sent yet */
 }
 
 .box {
   padding: 12px;
   margin-top: 10px;
-  border: 1px solid #a5d8ff;
+  border: 1px solid var(--green-border);
   border-radius: 8px;
-  background: #f8fbff;
+  background: var(--green-box);
 }
 
 .box p {
@@ -535,16 +662,17 @@ input[type="number"] {
 }
 
 .banner-error {
-  background: #ffe3e3;
+  background: var(--error-soft);
+  border-left: 4px solid var(--error);
 }
 
 .banner-working {
-  background: #fff3bf;
+  background: var(--warn-soft);
 }
 
 .banner-ok {
   margin-top: 0;
-  background: #e3f6ea;
+  background: var(--ok-soft);
 }
 
 /* ---------- case info ---------- */
@@ -560,7 +688,7 @@ input[type="number"] {
   text-align: left;
   vertical-align: top;
   font-weight: normal;
-  color: #52606d;
+  color: var(--text-soft);
 }
 
 .details td {
@@ -573,51 +701,51 @@ input[type="number"] {
 }
 
 .details tr {
-  border-bottom: 2px solid white; /* a small gap between the coloured rows */
+  border-bottom: 2px solid var(--surface); /* a small gap between the coloured rows */
 }
 
 /* The status of a detail: the row is tinted, with a stronger bar on the left.
    The same classes colour the dots of the legend above the table. */
 .detail-confirmed {
-  background: #e3f6ea;
+  background: var(--ok-soft);
 }
 
 .detail-in_discussion {
-  background: #fff0cc;
+  background: var(--warn-soft);
 }
 
 .detail-missing {
-  background: #ffe0e0;
+  background: var(--error-soft);
 }
 
 .detail-confirmed th {
-  border-left-color: #2f9e44;
+  border-left-color: var(--ok);
 }
 
 .detail-in_discussion th {
-  border-left-color: #f08c00;
+  border-left-color: var(--warn);
 }
 
 .detail-missing th {
-  border-left-color: #e03131;
+  border-left-color: var(--error);
 }
 
 .dot.detail-confirmed {
-  background: #2f9e44;
+  background: var(--ok);
 }
 
 .dot.detail-in_discussion {
-  background: #f08c00;
+  background: var(--warn);
 }
 
 .dot.detail-missing {
-  background: #e03131;
+  background: var(--error);
 }
 
 .detail-legend {
   margin: 0 0 6px;
   font-size: 12px;
-  color: #52606d;
+  color: var(--text-soft);
 }
 
 .detail-legend .dot:first-child {
@@ -665,21 +793,21 @@ input[type="number"] {
 .past-reply pre {
   margin-top: 4px;
   padding: 6px 8px;
-  background: #f5f7fa;
-  border-left: 3px solid #cbd2d9;
+  background: var(--surface-soft);
+  border-left: 3px solid var(--green-line);
 }
 
 .steps {
   margin: 0;
   padding-left: 20px;
-  color: #52606d;
+  color: var(--text-soft);
 }
 
 /* ---------- warnings: sources disagree, facts to review ---------- */
 
 .banner-warning {
-  background: #fff3bf;
-  border-left: 4px solid #f59f00;
+  background: var(--warn-soft);
+  border-left: 4px solid var(--warn);
 }
 
 .banner-warning ul {
@@ -688,25 +816,25 @@ input[type="number"] {
 }
 
 .box-warning {
-  border-color: #f59f00;
-  background: #fffbeb;
+  border-color: var(--warn);
+  background: var(--warn-soft);
 }
 
 .note {
   padding: 8px 0;
-  border-bottom: 1px solid #f0e6c8;
+  border-bottom: 1px solid var(--warn-bg);
 }
 
 .kind-new {
-  background: #b7e4c7;
+  background: var(--ok-bg);
 }
 
 .kind-temporary {
-  background: #a5d8ff;
+  background: var(--info-bg);
 }
 
 .kind-conflict {
-  background: #ffc9c9;
+  background: var(--error-bg);
 }
 
 .temporary {
@@ -719,8 +847,9 @@ input[type="number"] {
 .calendar {
   margin-top: 8px;
   padding: 10px;
-  border: 1px solid #e4e7eb;
+  border: 1px solid var(--green-border);
   border-radius: 8px;
+  background: var(--surface);
 }
 
 .calendar-head {
@@ -735,7 +864,8 @@ input[type="number"] {
   text-decoration: none;
 }
 
-/* Seven columns: one per weekday. */
+/* Seven columns: one per weekday. The marks: a day with an event is filled
+   blue-green, the requested day has an amber ring, a clash is written in red. */
 .calendar-grid {
   display: grid;
   grid-template-columns: repeat(7, 1fr);
@@ -746,7 +876,7 @@ input[type="number"] {
 
 .calendar-weekday {
   font-size: 11px;
-  color: #7b8794;
+  color: var(--muted);
 }
 
 .calendar-day {
@@ -756,17 +886,17 @@ input[type="number"] {
 }
 
 .calendar-busy {
-  background: #a5d8ff;
+  background: var(--info-bg);
 }
 
 .calendar-day.calendar-requested {
-  border-color: #f08c00;
+  border-color: var(--warn);
   font-weight: 600;
 }
 
 .dot.calendar-requested {
-  background: white;
-  border: 2px solid #f08c00;
+  background: var(--surface);
+  border: 2px solid var(--warn);
 }
 
 .calendar-events {
@@ -774,12 +904,12 @@ input[type="number"] {
   padding: 0;
   list-style: none;
   font-size: 12px;
-  color: #52606d;
+  color: var(--text-soft);
 }
 
 /* An event on the requested day. */
 .calendar-clash {
-  color: #c92a2a;
+  color: var(--error-text);
   font-weight: 600;
 }
 
@@ -802,10 +932,10 @@ input[type="number"] {
   display: flex;
   flex-direction: column;
   gap: 12px;
-  width: 340px;
+  width: 420px;
   padding: 24px;
-  background: white;
-  border: 1px solid #e4e7eb;
+  background: var(--surface);
+  border: 1px solid var(--green-border);
   border-radius: 8px;
 }
 
@@ -820,14 +950,14 @@ input[type="number"] {
   display: flex;
   flex-direction: column;
   gap: 4px;
-  color: #52606d;
+  color: var(--text-soft);
 }
 
 .login-box input[type="password"] {
   width: 100%;
   font: inherit;
   padding: 8px;
-  border: 1px solid #cbd2d9;
+  border: 1px solid var(--green-line);
   border-radius: 6px;
 }
 
@@ -866,8 +996,8 @@ input[type="number"] {
   top: -12px; /* the panel's padding */
   margin: -12px -12px 0;
   padding: 12px;
-  background: white;
-  border-bottom: 1px solid #e4e7eb;
+  background: var(--surface);
+  border-bottom: 1px solid var(--green-border);
   z-index: 1;
 }
 
@@ -882,7 +1012,7 @@ input[type="number"] {
   flex-direction: column;
   gap: 4px;
   padding: 3px 0;
-  border-bottom: 1px solid #eef0f2;
+  border-bottom: 1px solid var(--surface-soft);
 }
 
 .setting-head {
@@ -910,12 +1040,13 @@ button.help {
   border-radius: 50%;
   font-size: 11px;
   line-height: 1;
-  color: #52606d;
+  color: var(--text-soft);
 }
 
-button.help-open {
-  background: #1c7ed6;
-  border-color: #1c7ed6;
+button.help-open,
+button.help-open:hover:not(:disabled) {
+  background: var(--green-dark);
+  border-color: var(--green-dark);
   color: white;
 }
 
@@ -923,7 +1054,7 @@ button.help-open {
 .node-card {
   margin-top: 12px;
   padding: 8px 10px;
-  background: #f4f6f8;
+  background: var(--surface-soft);
   border-radius: 6px;
 }
 
@@ -938,7 +1069,7 @@ button.help-open {
 
 .status-table td:first-child {
   white-space: nowrap;
-  color: #52606d;
+  color: var(--text-soft);
 }
 
 /* On the admin page the nodes of the diagram can be clicked. */

@@ -3,18 +3,19 @@
 // that draw the parts of the page:
 //
 //   +-----------------------------------------------------------------+
-//   | header                                                          |
-//   +------------+-+---------------------------+-+--------------------+
-//   | EmailList  |‹| GraphDiagram: the steps,  |›| CaseInfo           |
-//   | (choose)   | | the running one lit up    | | (event details,    |
-//   |============| |===========================| |  checks, steps)    |
-//   | Temporary- | | CasePanel (conversation,  | |                    |
-//   | Info       | | draft, buttons)           | |                    |
-//   +------------+-+---------------------------+-+--------------------+
+//   | header (logo, title, demo note)                                 |
+//   +------------+-+-+-------------------------+-+--------------------+
+//   | EmailList  |║|‹| GraphDiagram: the steps,|›| CaseInfo           |
+//   | (choose)   |║| | the running one lit up  | | (event details,    |
+//   |============|║| |=========================| |  checks, steps)    |
+//   | Temporary- |║| | CasePanel (conversation,| |                    |
+//   | Info       |║| | draft, buttons)         | |                    |
+//   +------------+-+-+-------------------------+-+--------------------+
 //
 // Layout (components/Layout.jsx): the bars marked ===== can be dragged up
-// and down (SplitColumn); the strips marked ‹ and › hide the side columns
-// or show them again (SideToggle).
+// and down (SplitColumn); the bar marked ║ can be dragged left and right to
+// make the emails column wider or narrower (ResizableSide); the strips
+// marked ‹ and › hide the side columns or show them again (SideToggle).
 //
 // The "Admin" button in the header switches to the admin page
 // (components/AdminPage.jsx: the whole graph and the settings) and back. The
@@ -31,9 +32,13 @@ import GraphDiagram from "./components/GraphDiagram.jsx";
 import CasePanel from "./components/CasePanel.jsx";
 import CaseInfo from "./components/CaseInfo.jsx";
 import TemporaryInfo from "./components/TemporaryInfo.jsx";
-import { SideToggle, SplitColumn } from "./components/Layout.jsx";
+import { ResizableSide, SideToggle, SplitColumn } from "./components/Layout.jsx";
 import Login from "./components/Login.jsx";
 import AdminPage from "./components/AdminPage.jsx";
+// The Kulturraum logo. Importing a picture gives its address (a text), which
+// goes into <img src=...>; Vite puts the file into the built site.
+// The source file is frontend/design/kr_logo_bckg.png; this is a copy.
+import logo from "./assets/kr_logo_bckg.png";
 
 const REFRESH_MS = 600; // how often the page asks the API for fresh data
 const USER_KEY = "krc_user"; // where the browser remembers who signed in
@@ -183,14 +188,18 @@ export default function App() {
     </div>
   );
 
-  if (LOGIN_ENABLED && !user) return <Login onSignIn={signIn} languageSwitch={languageSwitch} t={t} />;
+  if (LOGIN_ENABLED && !user) {
+    return <Login onSignIn={signIn} languageSwitch={languageSwitch} logo={logo} t={t} />;
+  }
 
   return (
     <div className="page">
       <header className="header">
-        <div>
+        {/* One line: the logo, the title and, smaller, the demo note. */}
+        <div className="header-title">
+          <img className="logo" src={logo} alt="Kulturraum" />
           <h1>{t("appTitle")}</h1>
-          <span className="muted">{t("demoNote")}</span>
+          <span className="muted demo-note">{t("demoNote")}</span>
         </div>
         <div className="header-right">
           <button className="link" onClick={() => setView(view === "admin" ? "cases" : "admin")}>
@@ -221,7 +230,9 @@ export default function App() {
       {view === "admin" && <AdminPage caseData={caseData} t={t} />}
 
       <main className="columns" hidden={view !== "cases"}>
-        <div className="left" hidden={!leftOpen}>
+        {/* The emails column: a fifth of the page at first, the bar at its
+            right edge changes that. */}
+        <ResizableSide className="left" initialShare={0.2} hidden={!leftOpen} t={t}>
           <SplitColumn initialShare={0.65} t={t}>
             <EmailList
               emails={emails}
@@ -233,7 +244,7 @@ export default function App() {
             />
             <TemporaryInfo entries={temporary} onSave={saveTemporary} t={t} />
           </SplitColumn>
-        </div>
+        </ResizableSide>
         <SideToggle side="left" open={leftOpen} onToggle={() => setLeftOpen(!leftOpen)} label={t("emails")} t={t} />
         <div className="centre">
           {/* A small or closed diagram sets its own height; the case gets the rest. */}

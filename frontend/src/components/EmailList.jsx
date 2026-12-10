@@ -1,5 +1,7 @@
 // Left column: the incoming emails, each with the status of its case.
 // "Start over" next to the title forgets every case (see `resetAll` in App.jsx).
+// The boxes alternate between two background tones and the selected one is
+// green with a dark bar: that is done in styles.css (".email-list").
 
 export default function EmailList({ emails, selectedId, onSelect, onResetAll, busy, t }) {
   return (
