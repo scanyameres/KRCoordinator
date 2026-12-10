@@ -24,7 +24,8 @@ Legend: ✅ done · 🟡 partly done · ⬜ not started
    - Done: readable errors for a missing key (`triage.py`, `build_triage_model`; `llm.py`, `get_model`) and an unreachable database (`db.py`, `connect`); one failing email does not stop the others (`run_triage.py`, `main`).
    - Done: LangGraph state with reducers (`planning/state.py`, `CaseState`), conditional edge and `Command` routing, model nodes retried up to three times (`planning/graph.py`, `build_graph`), tool errors returned to the model as text (`planning/knowledge.py`, `get_calendar`), a failed run keeps the saved case (`run_case.py`, `run`).
    - Done: API server (`backend/app/api.py`); actions that do not fit the case status are refused with a clear message (`planning/cases.py`, `_require`); the graph runs in the background and reports its progress (`planning/cases.py`, `launch`).
-   - Missing: real-world email input; keeping the Hetzner webmail in step with the app (read status, labels or folders, answered), see `docs/Architecture.md`, "Planned".
+   - Done: real-world email input from the Hetzner mailbox over IMAP (`backend/app/mailbox.py`, `fetch_inbox`), chosen with `MAIL_SOURCE` and copied into `backend/data/inbox.json` (`backend/app/emails.py`, `load_emails`, `refresh_inbox`; script `backend/app/fetch_mail.py`); read-only check of the server (`backend/app/mail_probe.py`); starting a case marks its email as read, "Start over" as unread (`emails.py`, `mark_read`; `planning/cases.py`, `start`, `attach_email`, `reset`).
+   - Missing: labels or folders in the webmail, answered flag and copy in "Sent", changes made in the webmail reaching the app, a refresh button; see `docs/Architecture.md`, "Planned".
 5. 🟡 **Documentation**
    - Done: how to run all three blocks (`README.md`); components and decisions (`docs/Architecture.md`).
    - Missing: usage guide and example use cases for the finished app.
@@ -83,5 +84,6 @@ Legend: ✅ done · 🟡 partly done · ⬜ not started
 4. 🟡 **Agent that learns from user feedback**
    - Done: the volunteer's edits and change requests are checked for new, temporary or contradicting facts (`planning/nodes.py`, `check_reviewer_input`); the volunteer keeps, updates or discards each one (`review_knowledge`, `KnowledgeReview.jsx`), and kept facts are stored in `backend/knowledge/learned_information.md` or `temporary_information.md` (`planning/knowledge.py`, `add_learned_entry`). Every check reads both files.
    - Missing: learning from the organisers' replies; a page to correct or remove stored facts (for now by editing the files).
-5. ⬜ **Integration with external data sources**
-   - Missing: everything. Planned: Hetzner mail, calendar, Drive.
+5. 🟡 **Integration with external data sources**
+   - Done: the Hetzner mailbox is read over IMAP and its read/unread flags are set from the app (`backend/app/mailbox.py`).
+   - Missing: sending through SMTP, labels in the mailbox, calendar, Drive.

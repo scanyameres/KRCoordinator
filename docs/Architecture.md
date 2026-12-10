@@ -21,8 +21,9 @@ backend/            everything Python: one uv project, one .venv
   knowledge/        what the assistant knows about the Kulturraum: one Markdown
                     file per topic, compiled from the real documents
   sample_data/      invented emails and calendar
-  data/             local case database, email links, sent replies and the
-                    calendar, created at run time, ignored by git
+  data/             local case database, email links, sent replies, the
+                    calendar and the emails copied from the mailbox, created
+                    at run time, ignored by git
 frontend/           the web interface (Node.js: React + Vite), block 3
   src/              App.jsx (the page), api.js (calls to the API), strings.js
                     (texts in English and German), components/ (parts of the page)
@@ -98,7 +99,9 @@ saved state gives it the whole conversation.
 | Cases | `backend/app/planning/cases.py` | Start a case, answer a review, add a reply, add a later email to a case (`attach_email`); runs the graph in a background thread and records which nodes are running (`launch`, `case_view`) |
 | Matching | `backend/app/planning/matching.py` | `find_related_case`: does a new email continue an open case? Two cheap hints (same sender, same subject) plus one model call; only a suggestion |
 | Learned facts | `backend/knowledge/learned_information.md`, `temporary_information.md`; `planning/knowledge.py`, `add_learned_entry`, `list_temporary` | Facts the team confirmed: lasting ones, and ones with an end date (ignored after that day) |
-| Emails | `backend/app/emails.py` | `load_emails`, `get_email`: the incoming emails, from the JSON file for now; `send_email`: stores a sent reply in `backend/data/sent_emails.json` (simulated sending) |
+| Emails | `backend/app/emails.py` | `load_emails`, `get_email`: the incoming emails, from the invented ones or the real mailbox (`MAIL_SOURCE` in `.env`); `refresh_inbox`: copies the mailbox into `backend/data/inbox.json`; `mark_read`: read/unread in the mailbox; `send_email`: stores a sent reply in `backend/data/sent_emails.json` (simulated sending) |
+| Mailbox | `backend/app/mailbox.py` | The Hetzner mailbox over IMAP, with `imap-tools`: `connect`, `fetch_inbox` (newest 100, without marking them read), `to_email`, `set_read` |
+| Mail scripts | `backend/app/mail_probe.py`, `backend/app/fetch_mail.py` | `mail_probe`: prints what the server supports, the folders, whether own labels are possible, and every Inbox email with its flags; changes nothing. `fetch_mail`: copies the newest emails into the app again |
 | Runner | `backend/app/run_case.py` | Terminal menu: pick an email, review the draft, add the organiser's answer |
 | Data | `backend/sample_data/` | `fake_emails.json` (invented), `sample_calendar.json` (real Kulturraum events Dec 2026 – Feb 2027, copied once from the public Google calendar, not synced; its address is `CALENDAR_ICAL_URL` in `backend/app/config.py`); `kulturraum/` (real documents, one file per topic) |
 
@@ -228,6 +231,10 @@ the checks and the steps (right, whole height).
 | The calendar check does not call the tool when no date or period is named | A lookup without a date tells nothing and misleads the volunteer watching the diagram |
 | The model reports which detail values are not settled; code turns that into a status per detail | The volunteer sees at a glance what is confirmed, in discussion or missing, and a tentative date cannot lead to a confirmation |
 | Sending is its own node (`send_reply`) and only stores the reply for now | One place to connect the real mailbox later. Until then no email can leave by accident |
+| The mailbox is read with IMAP from our own code (`mailbox.py`), not through an MCP server | The app's code, not the model, decides when to read, mark and (later) send; an MCP server only pays off when a model picks the tool. The functions can be wrapped as MCP tools later if an agent needs them |
+| The emails are copied from the mailbox into `data/inbox.json` and read from there | The page asks for the emails twice a second; the mail server must not be asked each time. `fetch_mail` (later a button) copies them again |
+| An email's id is the start of the hash of its Message-ID | Real Message-IDs contain characters that break web addresses; the hash is short and stays the same, so cases survive a new copy of the mailbox |
+| Starting a case marks its email as read in the mailbox; "Start over" marks it unread again | Volunteers who use the webmail see what the app is working on. Emails are fetched without marking them read, so only a volunteer's action counts |
 | The first short reply is not stored in the conversation | It carries no information the later steps need |
 | The graph runs in a background thread and the page asks for the case about twice a second | Simple to follow (like a Streamlit rerun), and a run survives a page reload. Live streaming to the browser was not needed for this |
 | Which nodes are running is kept in memory, not in the case state | It describes the current run only. After a restart of the API the diagram shows just the waiting node |
@@ -265,21 +272,80 @@ the checks and the steps (right, whole height).
   error handling.
 - **Knowledge:** RAG over past emails and the Kulturraum's reference documents.
 - **Interface, remaining:** filters in the email list, the communications flow (newsletter, newspaper), sign-in.
-- **Integrations:** Hetzner mail (IMAP/SMTP, own tools); calendar, Drive,
-  WordPress and Canva through MCP.
-- **Mailbox in step with the app (to check first):** volunteers who still use
-  the Hetzner webmail must see what happened in the app. To find out before
-  building:
-  - Does reading an email through the app mark it as read in the webmail? With
-    IMAP this depends on how the email is fetched (`BODY.PEEK` leaves it
-    unread); decide which behaviour the team wants.
-  - Can the app's labels (event planning / other, case status such as
-    "waiting for review", "reply approved") be set on the email itself? IMAP
-    keywords would do it if the Hetzner server allows custom keywords
-    (`PERMANENTFLAGS` contains `\*`) and the webmail displays them.
-    Otherwise: IMAP folders (e.g. "Kulturraum/Event planning"), or the
-    standard flags only (read, flagged, answered).
-  - Do replies sent through the app appear in "Sent" and mark the original as
-    answered?
+- **Integrations:** Hetzner mail: reading is built (IMAP, `mailbox.py`),
+  sending through SMTP is next; calendar, Drive, WordPress and Canva through MCP.
+- **Mailbox in step with the app:** volunteers who still use the Hetzner
+  webmail (Horde) must see what happened in the app. Read/unread is built
+  (see Decisions). Still to do:
+  - Labels for the triage categories and "Quick" on the email itself: IMAP
+    keywords, which Horde shows as coloured flags, if the server allows them
+    (`PERMANENTFLAGS` contains `\*`; `mail_probe` tells). Otherwise folders.
+  - Replies sent through the app: SMTP does not keep a copy, so the app saves
+    one in the "Sent" folder itself and marks the original as answered.
   - Changes made in the webmail (read, moved, deleted) must also reach the app.
 - **Hosting:** local for now; later the same Docker Compose file on a server.
+- **Mailbox password and sign-in (discussed 2026-12-10):**
+  - The Kulturraum mailbox is one shared Hetzner account, used by a small
+    core team of 3–4 people. Its password is stored once on the server, in
+    `.env`, next to the OpenRouter key. Users never type it into the app: if
+    they did, the app would still have to store it to read mail in the
+    background, so the risk would be the same and the login could not tell
+    the users apart (they all share one password).
+  - Every user signs in to the app with their own name and password (stored
+    as a hash, never as text). The API checks the sign-in on every request,
+    not only the page. Without that, anyone who finds the address can read
+    the emails. The sign-in also records who approved each reply.
+  - Rules for the mailbox password: never committed (`.env` is gitignored),
+    never in the frontend (Vite copies `VITE_` variables into the page, where
+    every visitor can read them), never in logs or traces (check what an
+    observability tool records), never reachable by a model tool
+    (`read_document` already accepts only known topic names).
+  - A `.env` file is plain text. It is safe as long as nobody gets onto the
+    server. Hosting at Hetzner does not make it safe by itself; the server's
+    setup does. Before going live: HTTPS (for example Caddy in the Compose
+    file); `.env` readable only by the app's user (`chmod 600`); a new
+    database password (the one in `docker-compose.yml` is for local
+    development only); SSH with keys only; firewall open only for HTTPS;
+    automatic security updates; backups protected like the server itself,
+    since they hold `.env` and the emails.
+  - Start with reading and drafting only; add sending later. If Hetzner
+    offers a separate password for the app on the same mailbox, use it (to
+    check), so it can be revoked without changing the team's password.
+  - Today: only one user (the developer), running locally, with a test
+    Hetzner account that holds a few sample emails. No real data at risk yet.
+
+## Notes for the course delivery (suggested, 2026-12-10)
+
+Not decided yet; a summary of what matters for the review of the Sprint 3
+project (`docs/135.md`).
+
+- **Real mailbox: not needed for the review.** The review grades agent
+  concepts (function calling, state, human in the loop, error handling,
+  security), not a live mailbox. Keep the fake emails. `app/emails.py`
+  (`load_emails`, `send_email`) is already the one place where an IMAP
+  source would plug in; the docs should say so. A read-only fetch from the
+  test Hetzner account, behind a setting, would be a bonus (hard task 5,
+  external data source). Sending stays simulated.
+- **RAG: optional.** The reference documents (about 30 KB) fit in the prompt,
+  so loading them whole is the right choice; explaining why covers "knows
+  when to use prompt engineering, RAG or agents". RAG pays off for the past
+  emails, which keep growing: a search tool the checks can choose to call
+  (agentic RAG, hard task 1), with the anonymised threads in
+  `docs/KR_emails/` as a local test corpus.
+- **Bonus bar (2 medium + 1 hard) is close:** short-term memory (checkpointer),
+  security guard, and learning from the volunteer's input are mostly done.
+- **Priorities, in order:**
+  1. Documentation: usage guide and 3–4 worked use cases (main core gap);
+     be ready to explain agent types with this graph as the example (fixed
+     workflow nodes, a router, tool-calling agents, plain-Python nodes).
+  2. Observability with LangSmith or Langfuse (hard 2, little work).
+  3. Token usage and cost per case (medium 1).
+  4. Long-term memory with the LangGraph `Store`, for example an organiser
+     profile across cases (medium 2, a sprint topic).
+  5. Evaluation: triage accuracy against the hand-made categories of the 30
+     anonymised threads, run locally, only the results committed (hard 3).
+  6. Small ones: temperature and max tokens, a list of models, an LLM
+     critique written up in the docs, a few pytest tests for the plain-Python
+     logic (`detail_status`, `decide`).
+- **Later, not for the course:** real sending, webmail sync, roles, plugin
+  system, flyer, WordPress.

@@ -17,10 +17,12 @@ There are two major flows to solve: emailing (for event planning), and communica
 
 The GUI shows a list of received emails. When a new email arrives (from Hetzner), a small agent (jev?) or defined tool decides if it is related to someone who wants to host an event, or related to any other topic (typically general questions, donations, participation, ...).
 
-The Hetzner webmail and the app must not contradict each other, since some volunteers will keep using the webmail (later; needs checking first):
+The Hetzner webmail and the app must not contradict each other, since some volunteers will keep using the webmail:
 
-- An email handled in the app shows as read in the webmail, and a reply sent through the app shows as answered and appears in "Sent".
-- The labels used in the app (topic, case status) are visible in the webmail too, as labels, or as folders if labels are not possible.
+- Reading emails into the app does not mark them as read. When a volunteer starts the assistant on an email, it shows as read in the webmail; "Start over" makes it unread again. (Built.)
+- A reply sent through the app shows as answered and appears in "Sent".
+- Every email is labelled with one category: "Event Organisers", "Participants", "Finances", "Administration", "Receipts" or "Others". Short emails that probably have a quick or urgent answer get a second label, "Quick". The labels are visible in the webmail, preferably as labels; the category may be a folder if labels are not possible, but "Quick" is always a label.
+- Not every email needs the short first reply ("we will get back to you"): receipts, adverts and "Quick" emails do not. Which emails get one is still to be decided.
 - What volunteers do in the webmail (read, move, delete) is reflected in the app.
 Our focus is event planning. When a human opens the app, they will most likely select an email flagged as "event planning" and the email and its context will be fed to the conversation. This can start the flow:
 
