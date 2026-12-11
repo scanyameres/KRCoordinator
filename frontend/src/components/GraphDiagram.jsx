@@ -27,7 +27,7 @@ mermaid.initialize({
     primaryBorderColor: "#9dbb9c", // (--green-line)
     primaryTextColor: "#16240f", // (--text)
     lineColor: "#7d9a7c", // arrows: a little darker than --green-line
-    clusterBkg: "#eef5ed", // stage boxes (--surface-soft)
+    clusterBkg: "#eff7ed", // stage boxes (--green-page-soft)
     clusterBorder: "#c8dec8", // (--green-border)
     titleColor: "#365c34", // stage titles (--green-deep)
   },
@@ -40,11 +40,11 @@ let drawings = 0; // Mermaid wants a new id for every drawing
 // the colours of the legend dots in styles.css (.dot-running, .dot-done,
 // .dot-waiting), which use these variables; keep both in sync:
 //   running  amber       fill --warn-soft, border --warn
-//   done     green       fill --green-box, border --ok (= --green-button)
+//   done     green       fill --green-logo, border --ok (= --green-button)
 //   waiting  blue-green  fill --info-bg,   border --info
 const STYLES = `
 	classDef running fill:#fbf2d3,stroke:#d39a1c,stroke-width:2px;
-	classDef done fill:#d7f0d2,stroke:#6c9c2e;
+	classDef done fill:#dff0dc,stroke:#6c9c2e;
 	classDef waiting fill:#c9e4e1,stroke:#4a9d9a,stroke-width:2px;
 `;
 

@@ -4,11 +4,21 @@ The greens of the Kulturraum website. They set the tone of the interface.
 In the code they are defined once, as CSS variables at the top of
 frontend/src/styles.css; change a colour there and the whole site follows.
 
+#DFF0DC  logo         the logo's background, the top bar, highlights       (--green-logo)
+                      (selected email, replies, button hover, "done")
 #4A7A48  dark         text accents or dark backgrounds, instead of black   (--green-dark)
 #6C9C2E  buttons      buttons                                              (--green-button)
 #C8DEC8  borders      borders, details, soft touches                       (--green-border)
-#D7E6D6  backgrounds  backgrounds                                          (--green-bg)
-#D7F0D2  boxes        boxes, blocks                                        (--green-box)
+#D7E6D6  contrast     contrast, blobs, nodes, graphs, neutral labels       (--green-bg)
+#D7F0D2  boxes        website boxes: reference only, not used             (--green-box)
+#F4FAF3  page         the page background                                  (--green-page)
+#EFF7ED  page soft    second background: every second email, quotes,      (--green-page-soft)
+                      stage boxes of the diagram
+
+Light greens: the interface uses four, each with one job, from light to
+dark: #F4FAF3 page, #EFF7ED quiet areas, #DFF0DC top bar and highlights,
+#D7E6D6 contrast. #C8DEC8 is for lines only. #D7F0D2 (website boxes) is so
+close to #DFF0DC that it is kept as a reference only.
 
 Readability: white text on #6C9C2E is too faint (contrast about 3.3:1), so
 button labels on it are very dark green. White on #4A7A48 (about 5:1) is fine.

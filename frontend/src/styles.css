@@ -2,7 +2,7 @@
    the components. */
 
 /* The colours, defined once. Everything below uses these names, so the look
-   of the whole site can be changed here. The five greens are the Kulturraum
+   of the whole site can be changed here. The eight greens are the Kulturraum
    palette (see frontend/design/palette.txt); the rest are helpers chosen to
    sit well next to them.
    Readability rule: text needs a contrast of at least 4.5:1 with what is
@@ -12,14 +12,20 @@
   --green-dark: #4a7a48; /* dark backgrounds (with white text), strong accents */
   --green-button: #6c9c2e; /* the main buttons, "done" marks */
   --green-border: #c8dec8; /* borders, lines, soft touches */
-  --green-bg: #d7e6d6; /* the page background */
-  --green-box: #d7f0d2; /* boxes and blocks, the selected email */
+  --green-bg: #d7e6d6; /* the website's background: kept as a reference and
+     for contrast (blobs, nodes, graphs), no longer the page background */
+  --green-box: #d7f0d2; /* the website's boxes: kept as a reference only,
+     the interface uses --green-logo instead (almost the same tone) */
+  --green-logo: #dff0dc; /* the logo's background: the top bar, and highlights
+     (selected email, Kulturraum replies, button hover, "done" areas) */
+  --green-page: #f4faf3; /* the page background */
+  --green-page-soft: #eff7ed; /* second background: every second email, quotes */
 
   /* Helpers */
   --green-deep: #365c34; /* a darker --green-dark for small text: headings, links */
   --green-line: #9dbb9c; /* a stronger --green-border: edges of buttons and inputs */
   --surface: #ffffff; /* panels: white, so text is easy to read */
-  --surface-soft: #eef5ed; /* a very light green: every second email, quotes */
+  --surface-soft: var(--green-page-soft); /* every second email, quotes */
   --text: #16240f; /* body text: nearly black, slightly green */
   --text-soft: #3d4f41; /* labels and less important text */
   --muted: #55665a; /* notes and hints */
@@ -27,7 +33,7 @@
   /* Colours with a meaning, softened to fit the greens. Each has a light
      tone (-soft: large areas), a label tone (-bg) and a strong tone (lines,
      dots). GraphDiagram.jsx repeats some of them: keep both in sync. */
-  --ok-soft: #e4f3df;
+  --ok-soft: var(--green-logo);
   --ok-bg: #c3e4b6;
   --ok: #6c9c2e;
   --warn-soft: #fbf2d3; /* amber: running, in discussion, warnings */
@@ -39,7 +45,7 @@
   --error-text: #9c3526;
   --info-bg: #c9e4e1; /* blue-green: waiting for the volunteer, busy days */
   --info: #4a9d9a;
-  --neutral-bg: #d6e2d5; /* a label without a meaning (e.g. "new") */
+  --neutral-bg: var(--green-bg); /* a label without a meaning (e.g. "new") */
 }
 
 * {
@@ -51,7 +57,7 @@ body {
   font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
   font-size: 14px;
   color: var(--text);
-  background: var(--green-bg);
+  background: var(--green-page);
 }
 
 h1 {
@@ -93,11 +99,17 @@ pre {
   padding: 10px;
 }
 
+/* The top bar: the logo's background colour, so the logo blends into it.
+   The negative margin cancels the page padding: the bar runs edge to edge. */
 .header {
   display: flex;
   justify-content: space-between;
   align-items: center;
   gap: 12px;
+  margin: -10px -10px 0;
+  padding: 8px 10px;
+  background: var(--green-logo);
+  border-bottom: 1px solid var(--green-border);
 }
 
 /* The left part of the header, all on one line: logo, title, demo note. */
@@ -311,7 +323,7 @@ button {
 }
 
 button:hover:not(:disabled) {
-  background: var(--green-box);
+  background: var(--green-logo);
 }
 
 button:disabled {
@@ -550,7 +562,7 @@ input[type="number"] {
 }
 
 .email-list li .email:hover {
-  background: var(--green-box);
+  background: var(--green-logo);
 }
 
 /* The selected email: the box green, a dark edge and a thick bar on the
@@ -558,7 +570,7 @@ input[type="number"] {
 .email-list .email-selected,
 .email-list li:nth-child(even) .email-selected {
   border-color: var(--green-dark);
-  background: var(--green-box);
+  background: var(--green-logo);
   box-shadow: inset 4px 0 0 var(--green-dark);
 }
 
@@ -632,7 +644,7 @@ input[type="number"] {
 }
 
 .message-kulturraum {
-  background: var(--green-box); /* a reply of the Kulturraum */
+  background: var(--green-logo); /* a reply of the Kulturraum */
 }
 
 .message-draft {
@@ -644,7 +656,7 @@ input[type="number"] {
   margin-top: 10px;
   border: 1px solid var(--green-border);
   border-radius: 8px;
-  background: var(--green-box);
+  background: var(--green-logo);
 }
 
 .box p {
