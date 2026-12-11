@@ -73,6 +73,10 @@ EMAIL_LINKS = REPO_ROOT / "backend" / "data" / "email_links.json"
 # only written to this file. Ignored by git.
 SENT_EMAILS = REPO_ROOT / "backend" / "data" / "sent_emails.json"
 
+# Which invented sample emails a volunteer has read (a list of email ids).
+# The real mailbox keeps this itself, as the webmail's read flag. Ignored by git.
+SAMPLE_READ = REPO_ROOT / "backend" / "data" / "sample_read.json"
+
 # The calendar. A local file for now, copied from the sample calendar on first
 # use; the assistant adds confirmed events and volunteers can edit it. Ignored
 # by git. Delete the file to go back to the sample calendar.

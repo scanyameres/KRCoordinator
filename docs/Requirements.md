@@ -19,10 +19,10 @@ The GUI shows a list of received emails. When a new email arrives (from Hetzner)
 
 The Hetzner webmail and the app must not contradict each other, since some volunteers will keep using the webmail:
 
-- Reading emails into the app does not mark them as read. When a volunteer starts the assistant on an email, it shows as read in the webmail; "Start over" makes it unread again. (Built.)
+- Reading emails into the app does not mark them as read. When a volunteer opens an email in the app or starts the assistant on it, it becomes read, also in the webmail; "Start over" makes it unread again. The emails list shows unread emails with a bold subject and a dot, and emails read in the webmail as read. (Built.)
 - A reply sent through the app shows as answered and appears in "Sent".
 - Every email is labelled with one category: "Event Organisers", "Participants", "Finances", "Administration", "Receipts" or "Others". Short emails that probably have a quick or urgent answer get a second label, "Quick". The labels are visible in the webmail, preferably as labels; the category may be a folder if labels are not possible, but "Quick" is always a label.
-- Not every email needs the short first reply ("we will get back to you"): receipts, adverts and "Quick" emails do not. Which emails get one is still to be decided.
+- The short first reply ("we will get back to you") is sent automatically, without review, once per conversation. Not every email gets one: the triage decides whether the answer will take the team some days (an event request, anything a person must decide or look up). A quick question gets no first reply; its answer is the first reply. The diagram shows a green "Sent" on the step once the reply has gone out. (Sending is still simulated.)
 - What volunteers do in the webmail (read, move, delete) is reflected in the app.
 Our focus is event planning. When a human opens the app, they will most likely select an email flagged as "event planning" and the email and its context will be fed to the conversation. This can start the flow:
 
@@ -48,12 +48,15 @@ or pre-selected; the volunteer can still ask for the list of open ones.
 
 When a volunteer edits a draft or asks for a rewrite, their words may contain
 information about the Kulturraum. Before the reply is sent, the assistant
-lists it, and the volunteer keeps, updates or discards each item:
+lists it, and the volunteer chooses Keep, Edit or Cancel for each item:
 
-- new lasting facts go to the learned information;
-- facts that are only true for a while ("this week only 10 chairs") are kept
-  with an end date, in a visible list of temporary information, and ignored
-  afterwards;
+- every kept fact goes to the visible list of temporary information, with an
+  end date if one is known ("this week only 10 chairs", "closed in January"),
+  and is ignored after that day. A fact without an end date stays until the
+  staff remove it from the list;
+- nothing typed in the interface changes the Kulturraum documents. A fact
+  meant to last is written into the documents by hand, then removed from the
+  list, so that wrong facts cannot hide in the documents;
 - information that contradicts the documents ("we have no chairs") is shown
   as a warning with the document's text: is it a permanent change, a
   temporary exception, or a mistake (then back to the draft)?
@@ -80,25 +83,57 @@ Newspaper: an email to the local newspaper can be drafted, with a list of upcomi
 - The emails are on the left and the case information on the right, both
   using the whole height. The diagram and the conversation share the centre; the diagram fills the
   width of the centre.
-- The left and the right column can be hidden to the side, leaving a narrow
-  strip with their name to show them again. The centre then uses the space.
-- Between the emails and the temporary information, and between the diagram
-  and the conversation, a bar can be dragged up or down to change the sizes.
+- The right column (case information) can be hidden to the side, leaving a
+  narrow strip with its name to show it again. The centre then uses the space.
+  The emails column cannot be hidden (the strip took too much space); its
+  width can be changed by dragging the bar at its right edge.
+- Between the diagram and the conversation, a bar can be dragged up or down
+  to change the sizes.
+- The temporary information is only as high as its content, never more than
+  a quarter of the emails column (longer lists scroll); the emails get the
+  rest. When empty it only shows "Nothing at the moment".
   The diagram grows and shrinks with its panel.
 - The selected email (case) shows the full list of event details as short
   values, each coloured by its status: confirmed (green), in discussion
-  (orange) or missing (red).
+  (orange) or missing (red). A missing detail that the draft already asks
+  for reads "missing – asked in draft" and stays red. Orange only when the
+  organiser gave a value that is not settled (vague, alternatives, "to be
+  confirmed"); our question alone does not make it orange. A value the
+  organiser proposed that does not work (e.g. a date that is taken) is red
+  with "doesn't work": there is no agreed value yet. In case of doubt, red.
+- Mandatory event details: title, description, organiser name and contact,
+  date, start and end time. The number of expected people is optional. The
+  event is assumed open to everyone and free unless the organiser says
+  otherwise, so the assistant never asks about it.
 - A diagram of the agent's nodes and tools stays visible and highlights the
   step that is currently running, so it is clear when the agent checks the
   calendar, the infrastructure or the values. It can be enlarged.
-  It is drawn compactly: the first steps (up to extracting the event details)
-  form a column on the left, the review steps a column on the right, from
-  human_review at the top to the end at the bottom. Its height can be set to
-  full (default), small (a low strip) or hidden (only the title).
+  It is drawn compactly, in four numbered boxes from left to right, aligned
+  at the top: 1 Read, 2 Checks for event planning, 3 Draft answer for event
+  planning, 4 Human review. The four checks run in parallel and sit in a
+  tight 2x2 block; the three drafts (only one is written) are three tight
+  rows. Boxes 2 and 3 are lower than boxes 1 and 4, and "Generic question"
+  sits below them. In the review box the top row leads to sending (human
+  review, read your feedback, send reply, add to calendar, end); the bottom
+  row is the rework loop (rewrite draft, confirm new facts). It shows every
+  real route of the graph, with short, straight arrows. Its height can be
+  set to full (default), small (a low strip) or hidden (only the title).
+- The diagram shows the state of every step for the selected email:
+  running (amber), done (a clear green, darker than the boxes), waiting for
+  the volunteer (red, so a pending review is obvious), and not needed for
+  this email (grey). Steps are greyed once the email is sorted: the event
+  checks and drafts for a general question, "answer question" for an event
+  request, and later the two drafts that were not chosen.
+- With the mouse over a step, a small box says at once what the step does,
+  its state (done, running, waiting for you, not applicable, not reached
+  yet) and, when done, its result (e.g. "ok (2 similar)").
 - The calendar check has a button that opens a small calendar preview with
   the booked days and the requested date.
 - The calendar and the temporary information can be edited by the volunteer:
-  an "Edit" button, then "Save" and "Cancel".
+  an "Edit" button, then "Save" and "Cancel". The temporary information has
+  an "Expand" button while editing: the same fields in a large window in the
+  middle of the screen ("Smaller view", Escape or a click beside it go back;
+  what was typed is kept).
 - The results of the checks are shown in short form; "Expand" shows the
   whole text.
 - In the change request field of a draft, the Enter key asks for the rewrite.
@@ -121,11 +156,14 @@ Newspaper: an email to the local newspaper can be drafted, with a list of upcomi
   limit (default 1 US dollar for the whole app), and a table by step and
   model with calls, tokens and cost, including the search over past emails.
   At the limit the assistant stops until the next day or until the limit is
-  raised. The main page shows nothing about cost.
+  raised. The same numbers (without a limit) are shown for the last 7 days
+  and in total ("since" the first day with a recorded call). The main page shows nothing about cost.
 - On the admin page the models are chosen from lists, every limit shows its
   allowed range, the groups of settings can be folded, explanations appear
   when hovering over the (?) of a setting, and the settings panel can be
   made wider by dragging.
 - The pages use the Kulturraum's logo and greens. The emails column takes
   about a fifth of the width and can be made wider by dragging; the emails
-  alternate between two tones.
+  are compact rows without frames, separated by a thin green line, and
+  the statuses that need a volunteer stand out: "waiting for review" in red,
+  "new" in orange.

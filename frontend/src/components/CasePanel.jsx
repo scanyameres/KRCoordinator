@@ -16,6 +16,8 @@ import { useState } from "react";
 import DraftReview from "./DraftReview.jsx";
 import KnowledgeReview from "./KnowledgeReview.jsx";
 import RelatedCase from "./RelatedCase.jsx";
+// The Kulturraum logo, shown small in the corner of the Kulturraum's replies.
+import logo from "../assets/kr_logo_bckg.png";
 
 export default function CasePanel({ email, caseData, actions, busy, actionError, t }) {
   if (!email || !caseData) {
@@ -49,16 +51,22 @@ export default function CasePanel({ email, caseData, actions, busy, actionError,
         )}
       </div>
 
+      {/* The organiser's messages get a round icon with the sender's initials
+          on the left; the Kulturraum's replies get the small logo top right. */}
       {messages.map((message, index) => (
         <article key={index} className={`message message-${message.from}`}>
-          <h3>{t(message.from)}</h3>
-          <pre>{message.text}</pre>
+          {message.from === "organiser" && <span className="avatar">{initials(email.sender)}</span>}
+          {message.from === "kulturraum" && <img className="message-logo" src={logo} alt="" />}
+          <div className="message-body">
+            <h3>{t(message.from)}</h3>
+            <pre>{message.text}</pre>
+          </div>
         </article>
       ))}
 
       {showAcknowledgement && (
         <article className="message message-draft">
-          <h3>{t("acknowledgement")}</h3>
+          <h3>{t(caseData.acknowledgement_sent ? "acknowledgementSent" : "acknowledgement")}</h3>
           <pre>{caseData.acknowledgement}</pre>
         </article>
       )}
@@ -100,6 +108,22 @@ export default function CasePanel({ email, caseData, actions, busy, actionError,
       )}
     </section>
   );
+}
+
+// Two letters for the sender's icon. The sender looks like
+// "Maren Oltmann <maren.oltmann@example.org>" or just an address.
+//   name and surname -> first letters of the first and last word ("MO")
+//   one word         -> its first two letters ("Ma")
+//   no name          -> the same rules on the address before the @,
+//                       split at dots, dashes and underscores ("t.reiner" -> "TR")
+function initials(sender) {
+  const address = (sender.match(/<(.*)>/)?.[1] ?? sender).trim();
+  let name = sender.replace(/<.*>/, "").replace(/"/g, "").trim();
+  if (!name || name.includes("@")) name = address.split("@")[0];
+  const words = name.split(/[\s._-]+/).filter(Boolean);
+  if (words.length === 0) return "?";
+  if (words.length === 1) return words[0].slice(0, 2).toUpperCase();
+  return (words[0][0] + words[words.length - 1][0]).toUpperCase();
 }
 
 // The organiser's answer, typed in by hand until a mailbox is connected.

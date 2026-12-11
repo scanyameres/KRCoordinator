@@ -66,7 +66,8 @@ def to_email(message: MailMessage) -> dict:
 
     Same keys as the fake emails (message_id, sender, subject, received_at,
     body), plus `uid`: the number the server gives the email in this folder,
-    needed to change its flags later.
+    needed to change its flags later, and `read`: whether it is marked as
+    read in the webmail.
     """
     message_id = (message.headers.get("message-id") or ("",))[0].strip()
     if not message_id:
@@ -79,6 +80,7 @@ def to_email(message: MailMessage) -> dict:
         "sender": message.from_values.full if message.from_values else message.from_,
         "subject": message.subject or "(no subject)",
         "received_at": message.date.isoformat(),
+        "read": MailMessageFlags.SEEN in message.flags,
         "body": message.text.strip() or html_to_text(message.html),
     }
 

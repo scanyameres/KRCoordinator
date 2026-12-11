@@ -3,7 +3,9 @@
 This is a single LLM call with structured output, not an agent: there is
 nothing to look up and no loop, only a classification. It is the first step
 of the graph (`classify_email` in `planning/nodes.py`), and it decides which
-path a case takes: the event checks, or a general answer.
+path a case takes: the event checks, or a general answer. The same call also
+says whether the answer will take the team some days (`needs_time`); only
+then is a first short reply sent (`auto_response`).
 
 "Structured output" here uses function calling. The model is given the
 `TriageResult` schema as if it were a tool and must "call" it; LangChain then
@@ -52,6 +54,15 @@ class TriageResult(BaseModel):
         )
     )
     reason: str = Field(description="One short sentence in English explaining the choice.")
+    needs_time: bool = Field(
+        description=(
+            "True if the team will need some days to answer: a request to host an "
+            "event, or anything a person has to decide, check or look up. "
+            "False for a quick question that can be answered right away from "
+            "general information, for example opening hours, the address, or how "
+            "to join an event."
+        )
+    )
 
 
 def build_triage_model():

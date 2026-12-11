@@ -51,6 +51,15 @@ class CheckResult(BaseModel):
             "10 chairs this week.' Empty if the sources agree."
         ),
     )
+    rejected_details: list[str] = Field(
+        default_factory=list,
+        description=(
+            "Names of event details (e.g. 'date', 'start_time', 'end_time', "
+            "'expected_people', 'equipment') whose value the organiser proposed "
+            "but which does not work according to your check, e.g. 'date' if "
+            "that day is taken. Empty if nothing proposed is ruled out."
+        ),
+    )
 
 
 class PastCase(BaseModel):
@@ -134,7 +143,10 @@ class EventDetails(BaseModel):
             "yet: the organiser was unsure or vague about it ('probably', "
             "'around', 'maybe'), offered alternatives, asked whether it is "
             "possible, or the emails are still negotiating it. A clearly "
-            "stated value is settled. Never list an empty field."
+            "stated value is settled. Never list an empty field. That the "
+            "Kulturraum asked for a detail does not put it in discussion. If "
+            "unsure whether the organiser gave a value at all, leave the field "
+            "empty instead."
         ),
     )
 
@@ -155,15 +167,21 @@ def missing_details(event: dict | None) -> list[str]:
     return [name for name in MANDATORY_DETAILS if event.get(name) is None]
 
 
-def detail_status(event: dict | None, name: str) -> str:
+def detail_status(event: dict | None, name: str, rejected: list[str] = ()) -> str:
     """Where one detail stands. The interface colours the detail accordingly.
 
     confirmed       it has a clear value                       (green)
     in_discussion   it has a value, but that is not settled    (orange)
+    rejected        it has a value, but a check ruled it out   (red)
     missing         mandatory and empty                        (red)
     optional        not mandatory and empty                    (grey)
+
+    `rejected` lists the details the checks ruled out (`rejected_details` in
+    `planning/nodes.py`): a proposed date that is taken is no agreed date.
     """
     event = event or {}
+    if event.get(name) is not None and name in rejected:
+        return "rejected"
     if event.get(name) is None:
         return "missing" if name in MANDATORY_DETAILS else "optional"
     # .get: cases saved before this field existed have no "in_discussion" key.
@@ -178,19 +196,18 @@ def unsettled_details(event: dict | None) -> list[str]:
 class KnowledgeNote(BaseModel):
     """One piece of Kulturraum information found in a volunteer's review input.
 
-    Written by `check_reviewer_input`; the volunteer then keeps, updates or
-    discards it. The field descriptions are sent to the model.
+    Written by `check_reviewer_input`; the volunteer then keeps, edits or
+    discards it. A kept fact goes to `temporary_information.md`. The field
+    descriptions are sent to the model.
     """
 
     kind: Literal["new", "temporary", "conflict"] = Field(
         description=(
-            "'new': a lasting fact the documents do not contain yet. "
-            "'temporary': true only for a limited time (this week, until a "
-            "date, currently). 'conflict': contradicts what a document says."
+            "'new': a fact the documents do not contain yet. "
+            "'temporary': true only for a period (this week, until a date, in "
+            "January, over Christmas, currently). 'conflict': contradicts what a "
+            "document says."
         )
-    )
-    topic: str = Field(
-        description="The heading in learned_information it belongs under, e.g. 'Room and capacity'."
     )
     fact: str = Field(
         description=(
@@ -200,7 +217,10 @@ class KnowledgeNote(BaseModel):
     )
     until: str | None = Field(
         None,
-        description="For 'temporary': the last day it is valid, as YYYY-MM-DD. Otherwise empty.",
+        description=(
+            "The last day it is valid, as YYYY-MM-DD, whenever the period has a "
+            "known end (e.g. 'closed in January 2027' -> 2027-01-31). Otherwise empty."
+        ),
     )
     source_document: str | None = Field(
         None, description="For 'conflict': the name of the document it contradicts."
@@ -304,7 +324,12 @@ class CaseState(TypedDict):
     calendar_event: dict | None
     path: Literal["event", "general"] | None
 
-    # Short reply sent while the proposal is processed (step 1). Written once.
+    # Set by `classify_email`: True if a first short reply has to be sent in
+    # this run. That is when the answer will take the team some days and no
+    # first reply was sent in this case before.
+    first_reply_needed: bool | None
+
+    # The first short reply that was sent (step 1). Written once per case.
     acknowledgement: str | None
 
     # What is known about the event (an EventDetails dict), and the names of

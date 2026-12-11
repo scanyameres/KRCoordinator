@@ -25,9 +25,9 @@ from langgraph.types import Command
 from app import usage
 from app.calendar_store import forget_case_events
 from app.config import EMAIL_LINKS
-from app.emails import forget_sent_emails, load_emails, mark_read
-from app.planning.graph import build_graph
-from app.planning.nodes import all_conflicts
+from app.emails import forget_sent_emails, load_emails, mark_read, was_sent
+from app.planning.graph import CHECKS, DRAFTERS, build_graph
+from app.planning.nodes import all_conflicts, rejected_details
 from app.planning.state import DETAIL_NAMES, MANDATORY_DETAILS, detail_status
 
 
@@ -108,6 +108,9 @@ def launch(case_id: str, graph_input, new_email: bool) -> None:
             "running": [],  # nodes working right now
             "done": previous["done"] if keep else [],  # nodes finished in this run
             "tools_used": previous["tools_used"] if keep else [],
+            # False while a new email is not sorted yet: until then the saved
+            # state still describes the round before (see `case_view`).
+            "triaged": not new_email,
             "error": None,
         }
     threading.Thread(target=_work, args=(case_id, graph_input), daemon=True).start()
@@ -141,6 +144,8 @@ def _work(case_id: str, graph_input) -> None:
                     name = event["name"]
                     if name in progress["running"]:
                         progress["running"].remove(name)
+                    if name == "classify_email" and not event["error"]:
+                        progress["triaged"] = True
                     # A node paused by interrupt() is waiting, not done.
                     if not event["interrupts"] and not event["error"] and name not in progress["done"]:
                         progress["done"].append(name)
@@ -198,6 +203,50 @@ def review_type(case_id: str) -> str | None:
     return snapshot.interrupts[0].value.get("type", "draft")
 
 
+def node_results(steps: list[str]) -> dict[str, str]:
+    """What each node did in the current round: {node: its latest step}.
+
+    Every node adds lines like "check_calendar: ok" to `steps`. A round
+    starts when an email is sorted, so only the steps from the last
+    "classify_email: ..." on count; the steps before belong to earlier
+    emails of the same conversation.
+    """
+    start = max((i for i, step in enumerate(steps) if step.startswith("classify_email:")), default=0)
+    results = {}
+    for step in steps[start:]:
+        node, _, text = step.partition(": ")
+        results[node] = text
+    return results
+
+
+def not_applicable(state: dict) -> list[str]:
+    """The nodes this round will not reach, because of what the email is.
+
+    Known once the email is sorted (`path`), and narrowed again by the
+    decision: only one of the three drafts is written, and only a
+    confirmation leads to the calendar. This mirrors the routers in
+    `nodes.py` (`route_by_category`, `route_by_decision`, `route_after_sending`).
+    The first short reply is left out for a quick question, and when it was
+    sent with an earlier email of the case (`first_reply_needed`).
+    """
+    skipped = [] if state.get("first_reply_needed", True) else ["auto_response"]
+    if state.get("path") == "general":
+        return skipped + ["extract_event_details", *CHECKS, "decide", *DRAFTERS, "add_to_calendar"]
+    if state.get("path") != "event":
+        return []
+    skipped.append("answer_general_request")
+    drafter = {
+        "confirm": "draft_confirmation",
+        "ask_back": "draft_questions",
+        "decline": "draft_decline",
+    }.get(state.get("decision"))
+    if drafter:
+        skipped += [name for name in DRAFTERS if name != drafter]
+        if drafter != "draft_confirmation":
+            skipped.append("add_to_calendar")
+    return skipped
+
+
 def case_view(case_id: str) -> dict:
     """Everything the interface shows about one case, as plain data."""
     status = case_status(case_id)
@@ -205,25 +254,47 @@ def case_view(case_id: str) -> dict:
     with _lock:
         progress = dict(_progress.get(case_id) or {})
 
+    # What the diagram shows per node. Taken from the saved state, so it is
+    # still there after a restart (`progress` is not). While a new email is
+    # being sorted, the saved state describes the round before: show nothing.
+    triaged = progress.get("triaged", True)
+    results = node_results(state.get("steps", [])) if triaged else {}
+    skipped = not_applicable(state) if triaged else []
+    running = list(progress.get("running", []))
+    # A node that had nothing to do (e.g. no first reply needed) is passed by
+    # the run all the same; it is shown as not needed, not as done.
+    done = [
+        name
+        for name in [*results, *progress.get("done", [])]
+        if name not in running and name not in skipped
+    ]
+
     # The details as a list, so the interface can show every field, also the
     # empty ones, each with its status (confirmed, in_discussion, missing,
-    # optional).
+    # optional). A missing detail is also marked "asked" when the draft asks
+    # back: `draft_questions` is told to ask for every missing detail.
     event = state.get("event") or {}
-    details = [
-        {
+    # A detail a check ruled out (e.g. a date that is taken) is "rejected": red.
+    asks_back = state.get("decision") == "ask_back" and bool(state.get("draft"))
+    rejected = rejected_details(state) if triaged else []
+    details = []
+    for name in DETAIL_NAMES:
+        status = detail_status(event, name, rejected)
+        details.append({
             "name": name,
             "value": event.get(name),
             "mandatory": name in MANDATORY_DETAILS,
-            "status": detail_status(event, name),
-        }
-        for name in DETAIL_NAMES
-    ]
+            "status": status,
+            "asked": asks_back and status == "missing",
+        })
 
     return {
         "id": case_id,
         "status": status,
-        "running": list(progress.get("running", [])),
-        "done": list(progress.get("done", [])),
+        "running": running,
+        "done": list(dict.fromkeys(done)),  # each node once, in order
+        "results": results,
+        "not_applicable": skipped,
         "tools_used": list(progress.get("tools_used", [])),
         "error": progress.get("error"),
         "messages": [
@@ -237,6 +308,8 @@ def case_view(case_id: str) -> dict:
         "calendar_event": state.get("calendar_event"),
         "path": state.get("path"),
         "acknowledgement": state.get("acknowledgement"),
+        # False for a case from before first replies were sent automatically.
+        "acknowledgement_sent": was_sent(case_id, state.get("acknowledgement") or ""),
         "details": details,
         "missing": state.get("missing", []),
         "checks": {

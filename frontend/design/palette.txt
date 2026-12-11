@@ -12,7 +12,7 @@ frontend/src/styles.css; change a colour there and the whole site follows.
 #D7E6D6  contrast     contrast, blobs, nodes, graphs, neutral labels       (--green-bg)
 #D7F0D2  boxes        website boxes: reference only, not used             (--green-box)
 #F4FAF3  page         the page background                                  (--green-page)
-#EFF7ED  page soft    second background: every second email, quotes,      (--green-page-soft)
+#EFF7ED  page soft    second background: quotes,                          (--green-page-soft)
                       stage boxes of the diagram
 
 Light greens: the interface uses four, each with one job, from light to

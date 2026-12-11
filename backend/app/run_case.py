@@ -72,7 +72,7 @@ def show_case(graph, config: dict) -> None:
 
     # The short first reply is only relevant until a full reply has been sent.
     if state.get("acknowledgement") and len(state["messages"]) == 1:
-        print(f"\n{LINE}\nFIRST SHORT REPLY (draft)\n{state['acknowledgement']}")
+        print(f"\n{LINE}\nFIRST SHORT REPLY (sent)\n{state['acknowledgement']}")
 
     if state.get("category"):
         print(f"\n{LINE}\nKIND OF REQUEST: {state['category']} ({state['category_reason']})")

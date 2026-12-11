@@ -180,7 +180,7 @@ the one place where a volunteer's words can lead to a tool call.
 | Part | File | What it does |
 |---|---|---|
 | State | `backend/app/planning/state.py` | `CaseState` (TypedDict with two reducers); `EventDetails`, `CheckResult`, `PastEmailsCheck` and `GeneralAnswer` (Pydantic, validate model output); `missing_details`, `detail_status` (confirmed / in discussion / missing) |
-| Knowledge | `backend/app/planning/knowledge.py` | `load_info`: loads the chosen Kulturraum topic files; tools `get_calendar`, `change_calendar` (add / update / delete an event) and `read_document` (one topic file); `save_temporary` (edited list of temporary facts) |
+| Knowledge | `backend/app/planning/knowledge.py` | `load_info`: loads the chosen Kulturraum topic files; tools `get_calendar`, `change_calendar` (add / update / delete an event) and `read_document` (one topic file); `add_staff_fact` (a fact kept in a review), `list_temporary`, `save_temporary` (edited list of temporary facts) |
 | Past emails (RAG) | `backend/app/planning/past_emails.py`, `backend/app/build_past_emails.py` | Search over the Kulturraum's real past conversations (`docs/KR_emails/threads.json`, anonymised, not in git). `build_index`: one LangChain `Document` per email, embedded with the embedding model (OpenRouter) into an `InMemoryVectorStore`, saved to `backend/data/past_emails_index.json` (not in git); run `uv run python -m app.build_past_emails`. `search`: the best emails, grouped into their conversations; tool `search_past_emails` (query, optional sender) returns those conversations in full; `reply_text`: the exact text of one earlier reply |
 | Calendar | `backend/app/calendar_store.py` | The calendar as a local file, `backend/data/calendar.json`, copied from the sample calendar on first use: `load_events`, `save_events`, `add_event`, `update_event`, `delete_event`, `event_of_case` |
 | Nodes | `backend/app/planning/nodes.py` | One function per node (prompts come from the settings); routers `route_by_category`, `route_by_decision` and `route_after_sending`; `agent_limit` (step limit of the three agents) |
@@ -190,8 +190,8 @@ the one place where a volunteer's words can lead to a tool call.
 | Model | `backend/app/llm.py` | `get_model`: the agent model chosen in the settings, through OpenRouter |
 | Cases | `backend/app/planning/cases.py` | Start a case, answer a review, add a reply, add a later email to a case (`attach_email`); runs the graph in a background thread and records which nodes are running (`launch`, `case_view`) |
 | Matching | `backend/app/planning/matching.py` | `find_related_case`: does a new email continue an open case? Two cheap hints (same sender, same subject) plus one model call; only a suggestion |
-| Learned facts | `backend/knowledge/learned_information.md`, `temporary_information.md`; `planning/knowledge.py`, `add_learned_entry`, `list_temporary` | Facts the team confirmed: lasting ones, and ones with an end date (ignored after that day) |
-| Emails | `backend/app/emails.py` | `load_emails`, `get_email`: the incoming emails, from the invented ones or the real mailbox (`MAIL_SOURCE` in `.env`); `refresh_inbox`: copies the mailbox into `backend/data/inbox.json`; `mark_read`: read/unread in the mailbox; `send_email`: stores a sent reply in `backend/data/sent_emails.json` (simulated sending) |
+| Learned and staff facts | `backend/knowledge/learned_information.md` (edited by hand only), `temporary_information.md` (written by the app); `planning/knowledge.py`, `add_staff_fact`, `list_temporary` | Lasting facts the team curated by hand; facts kept in reviews, with an optional end date (ignored after that day, or kept until removed) |
+| Emails | `backend/app/emails.py` | `load_emails`, `get_email`: the incoming emails, from the invented ones or the real mailbox (`MAIL_SOURCE` in `.env`); `refresh_inbox`: copies the mailbox into `backend/data/inbox.json`; `mark_read`: read/unread, stored in the webmail (real mailbox) or `backend/data/sample_read.json` (sample emails); `send_email`: stores a sent reply in `backend/data/sent_emails.json` (simulated sending) |
 | Mailbox | `backend/app/mailbox.py` | The Hetzner mailbox over IMAP, with `imap-tools`: `connect`, `fetch_inbox` (newest 100, without marking them read), `to_email`, `set_read` |
 | Mail scripts | `backend/app/mail_probe.py`, `backend/app/fetch_mail.py` | `mail_probe`: prints what the server supports, the folders, whether own labels are possible, and every Inbox email with its flags; changes nothing. `fetch_mail`: copies the newest emails into the app again |
 | Runner | `backend/app/run_case.py` | Terminal menu: pick an email, review the draft, add the organiser's answer |
@@ -217,12 +217,26 @@ anything the documents do not answer). Both paths end in the same review.
 **Event details with a status.** `extract_event_details` fills in the form
 with short values and lists the values that are not settled yet. Code then
 gives every detail a status: confirmed, in discussion or missing. A mandatory
-detail that is missing or in discussion makes `decide` ask back.
+detail that is missing or in discussion makes `decide` ask back. When the
+draft asks back, `case_view` marks the missing details as "asked", and the
+interface shows "missing – asked in draft" (still red). A check can rule
+out a proposed detail (`CheckResult.rejected_details`, e.g. the calendar
+check names `date` when the day is taken); `rejected_details` in `nodes.py`
+collects them, the detail gets the status "rejected" (red, "doesn't work"),
+`decide` asks back and the drafter is told what does not work.
 
 **Sending.** After approval, `send_reply` stores the reply (recipient,
 subject, date, text) in `backend/data/sent_emails.json` and adds it to the
-conversation. Nothing leaves the computer yet. The first short reply is only
-shown as a draft and is not part of the conversation.
+conversation. Nothing leaves the computer yet.
+
+**First short reply.** The only email sent without review. The triage call
+also answers whether the reply will take the team some days (`needs_time` in
+`TriageResult`); `classify_email` turns that into `first_reply_needed` (true
+only if no first reply was sent in this case before). `auto_response` then
+writes the reply and stores it with `send_email`, or does nothing. The
+interface shows it as sent (`was_sent` in `app/emails.py`), with a green
+"Sent" on the node; a node that did nothing is drawn grey. The reply is not
+part of the conversation.
 
 **Confirmed events: the way out.** When a confirmation has been sent,
 `add_to_calendar` puts the event into the calendar, with the id of the case,
@@ -254,11 +268,14 @@ The temporary facts can be edited by hand in the same way.
 
 **Learning from the review.** When a volunteer edits a draft or asks for a
 rewrite, `check_reviewer_input` looks for facts about the Kulturraum in their
-words: `new`, `temporary` (with an end date) or `conflict` (contradicts a
-document, quoted). If it finds any, the graph pauses a second time in
-`review_knowledge`, before the reply is sent or rewritten. Per fact the
-volunteer chooses keep, update (change text or end date) or discard, or goes
-back to the draft because their own input was wrong.
+words: `new`, `temporary` or `conflict` (contradicts a document, quoted),
+with an end date whenever one is known. If it finds any, the graph pauses a
+second time in `review_knowledge`, before the reply is sent or rewritten. Per
+fact the volunteer chooses Keep, Edit (change text or end date) or Cancel, or
+goes back to the draft because their own input was wrong. Every kept fact goes
+to `temporary_information.md`, shown in the left column, with or without an
+end date; the staff remove it there. A fact meant to last is written into the
+documents by hand.
 
 **Past emails (RAG).** The fourth check, `check_past_emails`, first tests in
 plain code whether any email of the case is very similar to a past email
@@ -313,14 +330,14 @@ the checks and the steps (right, whole height).
 | Part | File | What it does |
 |---|---|---|
 | API | `backend/app/api.py` | One function per web address: list emails, read a case, start, review, review of facts (`/knowledge`), related case and attach, temporary facts and calendar events (read, and replace with an edited list), reply, retry, reset (one case, or all cases at once with `DELETE /api/cases`), graph diagram (compact with labels in `?language=en|de`, or detailed with `?detailed=true`), settings (read, and save changed values). Addresses use the email id; an attached email leads to its case |
-| Diagram | `backend/app/planning/graph.py`, `graph_diagram`, `graph_diagram_detailed` | The graph as Mermaid text, taken from LangGraph. Main page: four numbered stage boxes, readable labels in English or German (`DIAGRAM_LABELS`), the tools as icons in their agents' labels (`DIAGRAM_TOOLS`), start and end as small dots. Admin page: every node and edge with its real name, and the tools as boxes. The look (Mermaid `base` theme with the page's font and greys, status colours, soft glow on the running node) is set in `GraphDiagram.jsx` and `styles.css` |
+| Diagram | `backend/app/planning/diagram.py`, `compact_diagram`, `graph_diagram_detailed`, `node_descriptions`; `frontend/src/components/GraphDiagram.jsx`, `CompactDrawing.jsx` | The graph, taken from LangGraph. Main page: sent as data (boxes, nodes, arrows with their points) and drawn as SVG by `CompactDrawing.jsx`; four numbered stage boxes at fixed places (`STAGE_BOXES`, `NODE_PLACES`), arrows along hand-drawn routes (`ROUTES`), readable labels in English or German (`DIAGRAM_LABELS`), icons in the labels (the tools of an agent, `DIAGRAM_TOOLS`; a heart and a document for two checks, `DIAGRAM_ICONS`), start and end as small dots, and one sentence per node (`DIAGRAM_DESCRIPTIONS`). Admin page: Mermaid text, every node and edge with its real name, and the tools as boxes. The look is set in `styles.css` (compact drawing) and `GraphDiagram.jsx` (Mermaid `base` theme): the page's font and greens; running amber with a soft glow, done a clear green, waiting for a volunteer red, not needed for this email grey; a box under the mouse says what the node does, its state and its result |
 | Page | `frontend/src/App.jsx` | Keeps the data, refreshes it, lays out the page |
-| Look | `frontend/src/styles.css`, `frontend/design/` | All colours are CSS variables at the top of `styles.css`: the Kulturraum greens (`design/palette.txt`) plus softer tones for status, warnings and errors. The logo is in `design/` (source) and `src/assets/` (used by the page) |
-| Usage and costs | `backend/app/usage.py`, `frontend/src/components/CostsToday.jsx` | Counts tokens and cost of every model and embedding call per day, by graph step and model; enforces the daily cost limit; shown on the admin page |
+| Look | `frontend/src/styles.css`, `frontend/design/` | All colours are CSS variables at the top of `styles.css`: the Kulturraum greens (`design/palette.txt`) plus softer tones for status, warnings and errors; shadows (`--shadow-*`) and motion (`--fast`) are variables too. Panels are set off by soft shadows, not borders; links are green text with a pill on hover. Movement is kept for state: the running node and label pulse, the node waiting for the volunteer pulses red, new messages slide in; nothing moves for who has "reduce motion" set. The logo is in `design/` (source) and `src/assets/` (used by the page) |
+| Usage and costs | `backend/app/usage.py`, `frontend/src/components/Costs.jsx` | Counts tokens and cost of every model and embedding call per day, by graph step and model; enforces the daily cost limit; shown on the admin page for today, the last 7 days and in total (`summary`) |
 | API calls | `frontend/src/api.js` | Every call to the API in one place |
 | Texts | `frontend/src/strings.js` | All interface texts in English and German |
-| Parts of the page | `frontend/src/components/` | `EmailList`, `GraphDiagram`, `CasePanel`, `DraftReview`, `KnowledgeReview` (keep / update / discard facts), `RelatedCase` (add to a case or start new), `TemporaryInfo` (list of temporary facts, editable), `CaseInfo` (kind of request, details, checks cut to two lines until expanded, warning when sources disagree), `CalendarPreview` (month view, opened from the calendar check, editable), `Login` (demo sign-in page), `AdminPage` ("Admin" button in the header: the whole graph, a read-only status box, and all settings with Save, Discard and Reset to default; clicking a node shows what it uses and only its settings) |
-| Layout | `frontend/src/components/Layout.jsx` | `SplitColumn` (two panels on top of each other, the bar between them can be dragged; sizes kept as shares of the height) and `SideToggle` (strip that hides a side column or shows it again). The sizes are not stored: a reload starts with the default layout |
+| Parts of the page | `frontend/src/components/` | `EmailList`, `GraphDiagram`, `CasePanel`, `DraftReview`, `KnowledgeReview` (Keep / Edit / Cancel facts), `RelatedCase` (add to a case or start new), `TemporaryInfo` (list of temporary facts, editable; as high as its content, at most a quarter of the emails column; "Expand" while editing opens the fields in a large window, `.overlay`/`.modal` in styles.css), `CaseInfo` (kind of request, details, checks cut to two lines until expanded, warning when sources disagree), `CalendarPreview` (month view, opened from the calendar check, editable), `Login` (demo sign-in page), `AdminPage` ("Admin" button in the header: the whole graph, a read-only status box, and all settings with Save, Discard and Reset to default; clicking a node shows what it uses and only its settings) |
+| Layout | `frontend/src/components/Layout.jsx` | `SplitColumn` (two panels on top of each other, the bar between them can be dragged; sizes kept as shares of the height) and `SideToggle` (strip that hides the case-information column or shows it again; the emails column cannot be hidden). The sizes are not stored: a reload starts with the default layout |
 
 ## Decisions
 
@@ -357,7 +374,7 @@ the checks and the steps (right, whole height).
 | Each check reads only the topic files it needs (`VALUES_DOCS`, `CALENDAR_DOCS`, `INFRASTRUCTURE_DOCS` in `app/settings.py`) | Shorter prompts and fewer mix-ups than giving every check everything. The general path works differently: it always gets the internal email guide and fetches other files with a tool, because the kind of question is not known in advance |
 | Real Kulturraum documents (`docs/Kulturraum_originals/`) and real emails (`docs/KR_emails/`) are gitignored; the topic files keep the names of the Kulturraum's public contacts and the team's public address (hallo@kulturraum-lindau.de), but no personal phone numbers | Personal data stays off the repository, which reviewers can see. The contacts' names and the team address are public anyway |
 | `open_to_everyone` and `free_entry` default to True and are not mandatory details | Kulturraum rule: every event is open and free unless the organiser says otherwise, so the assistant never asks about it. A fee or a set donation goes to staff through the values check |
-| What the team learns in practice goes into its own file, `learned_information.md`, not into the official topic files. One dated bullet per fact, with its source (`staff` or `email`) | Learned facts can be newer than the (sometimes old) official documents, but also wrong or ambiguous. Kept apart, they are easy to review, correct or remove, and the model can name which kind of source it used. If they disagree with an official document, the model says so in its notes for staff |
+| What the team learns in practice goes into its own file, `learned_information.md`, not into the official topic files. One dated bullet per fact, with its source (`staff` or `email`). Edited by hand only | Learned facts can be newer than the (sometimes old) official documents, but also wrong or ambiguous. Kept apart, they are easy to review, correct or remove, and the model can name which kind of source it used. If they disagree with an official document, the model says so in its notes for staff |
 | Key codes and other access secrets are never stored in the knowledge files | They would end up in prompts and could leak into drafts. The key-box code is only in the gitignored originals folder |
 | Interface in English and German; mock data about half German, half English | Development happens in English, but most real users (volunteers, organisers) will work in German |
 | The agent's notes for staff (triage reason, check results, case summary) are always in English, with no language setting | All staff speak German and understand English; one fixed language keeps the prompts simple |
@@ -372,11 +389,14 @@ the checks and the steps (right, whole height).
 | The mailbox is read with IMAP from our own code (`mailbox.py`), not through an MCP server | The app's code, not the model, decides when to read, mark and (later) send; an MCP server only pays off when a model picks the tool. The functions can be wrapped as MCP tools later if an agent needs them |
 | The emails are copied from the mailbox into `data/inbox.json` and read from there | The page asks for the emails twice a second; the mail server must not be asked each time. `fetch_mail` (later a button) copies them again |
 | An email's id is the start of the hash of its Message-ID | Real Message-IDs contain characters that break web addresses; the hash is short and stays the same, so cases survive a new copy of the mailbox |
-| Starting a case marks its email as read in the mailbox; "Start over" marks it unread again | Volunteers who use the webmail see what the app is working on. Emails are fetched without marking them read, so only a volunteer's action counts |
+| Opening an email in the app or starting a case marks it as read in the mailbox; "Start over" marks it unread again. The list shows the webmail's read flag (bold subject and dot = unread) | The app and the webmail agree on what has been read. Emails are fetched without marking them read, so only a volunteer's action counts; a read in the webmail shows in the app after the next copy of the inbox |
 | The first short reply is not stored in the conversation | It carries no information the later steps need |
+| Whether a first short reply is needed is one more field of the triage call, not a model call of its own | Triage reads the email anyway; a second call would cost time and money for a yes/no answer. The run still passes `auto_response` every time, so the graph keeps its simple shape |
 | The graph runs in a background thread and the page asks for the case about twice a second | Simple to follow (like a Streamlit rerun), and a run survives a page reload. Live streaming to the browser was not needed for this |
-| Which nodes are running is kept in memory, not in the case state | It describes the current run only. After a restart of the API the diagram shows just the waiting node |
-| The diagram is generated from the graph itself | It cannot drift from the real graph. Only the four tools are added by hand, because they live inside agents. To stay compact and readable for volunteers, `graph_diagram` packs nodes into four stage boxes (`DIAGRAM_BOXES`: 1 Read, 2 Check, 3 Draft, 4 Review) and draws one arrow per box; the first stage is a column (top to bottom), the others run left to right, so the drawing is wide and fills the panel. Node ids stay the real ones, only the labels change, so colouring and clicks keep working. Tools are icons in the label instead of boxes: four fewer boxes and five fewer lines |
+| Which nodes are running is kept in memory, not in the case state | It describes the current run only. After a restart of the API the diagram still shows the finished and the waiting nodes (from the saved state, see below), but not a running one |
+| The diagram is generated from the graph itself | It cannot drift from the real graph: every node and edge comes from LangGraph. Only the four tools are added by hand, because they live inside agents. To stay compact and readable for volunteers, `compact_diagram` packs nodes into four stage boxes (`STAGE_BOXES`: 1 Read, 2 Checks for event planning, 3 Draft answer for event planning, 4 Human review); an arrow starts or ends at a box only where several of its nodes would each need one (four checks -> Decide). Node ids stay the real ones, only the labels change, so colouring and clicks keep working. Tools are icons in the label instead of boxes: four fewer boxes and five fewer lines |
+| The compact diagram is drawn by the interface itself, not by Mermaid | Mermaid places nodes and routes arrows on its own. The automatic layouts (ELK, dagre) put a node one row after the node whose arrow leads to it and move everything with each new edge; Mermaid 12's grid layout lets us place the boxes, but its arrow routing between boxes made long detours (around box 1, over box 3) that no placement fixed. So `compact_diagram` gives every box and node fixed coordinates (`STAGE_BOXES`, `NODE_PLACES`) and every arrow a route (`ROUTES`), and `CompactDrawing.jsx` (about 100 lines) only draws rectangles, text and lines. Nodes and edges still come from LangGraph: an edge without a route is drawn as a straight line and a node without a place is left out, both with a warning in the log. Layout: all boxes line up at the top; the four parallel checks (2x2) and the three drafts (only one is written) almost touch; the general question sits below boxes 2 and 3, which are lower than boxes 1 and 4; in box 4 the top row leads to sending, the bottom row is the rework loop. Two crossings remain (one in box 1, one in box 4): these nodes cannot be placed without them. The admin page keeps Mermaid (every node and edge, placed automatically). The price: a new node or edge needs coordinates by hand |
+| What a node did, and which nodes an email does not need, come from the saved state | `case_view` reads each node's latest step of the current round (`node_results`: the steps since the last `classify_email`) and works out the skipped nodes from `path` and `decision` (`not_applicable`, mirroring the routers). So finished and greyed nodes are still shown after a restart of the API; only "running" is kept in memory. While a new email is being sorted, the saved state still describes the round before, so nothing is shown (`triaged` in the run's progress) |
 | Demo sign-in in the interface only, hidden for now (`LOGIN_ENABLED` in `App.jsx`): any name is accepted and remembered in the browser (`localStorage`); the API checks nothing | Shows how the sign-in will look while the app runs locally. A real sign-in (password check in the API, roles drafter / sender / admin) comes with hosting |
 | Frontend with React and Vite instead of Next.js | A single page that talks to our own API needs no server-side features, and there are fewer concepts to learn |
 | The four checks run in parallel and write to separate state keys | Faster, and no two nodes write to the same key in one step. The `steps` trail uses a reducer because all four add to it |
@@ -390,6 +410,7 @@ the checks and the steps (right, whole height).
 | Facts in a volunteer's review input are checked before the reply is sent, with a second `interrupt()` | The volunteer may be wrong. A contradiction is shown while it can still be corrected, not after sending |
 | Nothing is added to the knowledge files without a volunteer's click; the official topic files are never changed by the app | A wrong "lesson" would reach every later prompt |
 | Temporary facts in their own file, one line each with an end date; `load_info` drops expired ones | "Only 10 chairs this week" is useful to other cases this week, and must not be believed next month. No clean-up needed |
+| Everything kept in a review goes to `temporary_information.md` (end date optional), never into the documents | Facts typed in the interface may be wrong. In one short visible list they are noticed and removed; inside the documents they would get lost. Lasting changes go into the documents by hand (repository), deliberately |
 | A temporary limit is not a conflict | It does not make the documents wrong; only a lasting contradiction needs a decision |
 | `review_knowledge` has no retry policy | It writes to the knowledge files; a retry would write twice |
 | A confirmed event is recognised by its calendar entry (which carries the case id), looked up at the start of every run | One source of truth: if a volunteer deletes the entry, the case is simply no longer confirmed, and the next email goes through the checks again |

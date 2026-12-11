@@ -23,21 +23,24 @@ function post(path, body = {}, method = "POST") {
 
 export const api = {
   emails: () => request("/emails"),
-  // The graph as Mermaid text; detailed = every node and edge (admin page),
-  // otherwise compact with labels in `language` ("en" or "de").
+  // The graph. Detailed (admin page): every node and edge, as Mermaid text:
+  // { mermaid }. Otherwise the compact diagram, with labels in `language`
+  // ("en" or "de"), as data to draw, and a sentence per node:
+  // { layout: { boxes, nodes, edges, ... }, descriptions: { node: text } }.
   graph: (detailed = false, language = "en") =>
     request(detailed ? "/graph?detailed=true" : `/graph?language=${language}`),
   getCase: (id) => request(`/cases/${id}`),
   start: (id) => post(`/cases/${id}/start`),
   // answer = { action: "approve" | "edit" | "revise" | "reject", text }
   review: (id, answer) => post(`/cases/${id}/review`, answer),
-  // answer = { choices: [{ action: "keep" | "update" | "discard", fact, until }], back_to_draft }
+  // answer = { choices: [{ action: "keep" | "edit" | "discard", fact, until }], back_to_draft }
   knowledge: (id, answer) => post(`/cases/${id}/knowledge`, answer),
   reply: (id, text) => post(`/cases/${id}/reply`, { text }),
   // Does a new email continue an open case? A suggestion from the model.
   related: (id) => request(`/emails/${id}/related`),
+  markRead: (id) => post(`/emails/${id}/read`), // the volunteer opened the email
   attach: (id, caseId) => post(`/emails/${id}/attach`, { case_id: caseId }),
-  // The temporary facts: [{ fact, until, source, added, expired }]
+  // The temporary facts: [{ fact, until (null = no end date), source, added, expired }]
   temporary: () => request("/knowledge/temporary"),
   saveTemporary: (facts) => post("/knowledge/temporary", facts, "PUT"),
   // The events in the calendar: [{ id, date, start, end, title, case_id }]

@@ -1,7 +1,7 @@
 // Right column: what the assistant knows about the case.
 //   - what kind of request it is (the triage result)
 //   - for an event request: the event details, each coloured by its status
-//     (confirmed, in discussion, missing), and the results of the four checks;
+//     (confirmed, in discussion, missing or doesn't work), and the results of the four checks;
 //     the calendar check can open a small calendar (CalendarPreview.jsx), the
 //     past-emails check lists similar past conversations and the earlier
 //     reply the draft builds on
@@ -202,12 +202,15 @@ function GeneralInfo({ check, t }) {
 }
 
 // One value in the details table: the value, or a "missing" / "optional" mark.
+// A value a check ruled out (e.g. a date that is taken) gets "doesn't work".
 function DetailValue({ detail, started, t }) {
   if (detail.value === null) {
     if (!detail.mandatory) return <span className="muted">{t("optional")}</span>;
     if (!started) return <span className="muted">–</span>;
-    return t("missing");
+    // Still red, but the volunteer sees that the draft already asks for it.
+    return t(detail.asked ? "missingAsked" : "missing");
   }
+  if (detail.status === "rejected") return `${detail.value} – ${t("detailRejected")}`;
   if (detail.value === true) return t("yes");
   if (detail.value === false) return t("no");
   return detail.value;

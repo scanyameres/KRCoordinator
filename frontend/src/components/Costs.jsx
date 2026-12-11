@@ -1,6 +1,6 @@
-// "Costs today" on the admin page: what the AI models cost today, against
-// the daily limit, and who caused it. A foldable box like the status next to
-// it; the total stays visible when it is folded.
+// One costs box on the admin page: what the AI models cost in one period
+// (today, the last 7 days, or in total), and who caused it. A foldable box
+// like the status next to it; the total stays visible when it is folded.
 //
 //   ▸ Costs today   $0.0312 of $1.00
 //     14 calls · 21,300 tokens in · 2,900 tokens out
@@ -10,11 +10,17 @@
 //
 // A "step" is a node of the graph, or one of the few callers outside it
 // (e.g. related_case, past_emails_search); the backend decides the name
-// (backend/app/usage.py). The box turns into a warning when the limit is
-// reached: the assistant then refuses new work until the next day.
+// (backend/app/usage.py).
 //
-// `usage` comes from GET /api/usage:
-//   { calls, input_tokens, output_tokens, cost, limit, limit_reached,
+// Only today's numbers carry the daily limit (`usage.limit`): that box shows
+// "of $1.00", and turns into a warning when the limit is reached (the
+// assistant then refuses new work until the next day). The other periods
+// have no limit, so their boxes show only the amount.
+//
+// `usage` is one period from GET /api/usage:
+//   { calls, input_tokens, output_tokens, cost,
+//     limit, limit_reached,                        only for today
+//     since,                     only for the total: first day with a call
 //     breakdown: [{ source, model, calls, input_tokens, output_tokens, cost,
 //                   calls_without_cost }] }     most expensive row first
 
@@ -23,19 +29,21 @@
 const dollars = (amount) =>
   amount > 0 && amount < 0.00005 ? "< $0.0001" : "$" + amount.toFixed(4);
 
-export default function CostsToday({ usage, language, t }) {
+export default function Costs({ usage, title, language, t }) {
   if (!usage) return null; // not fetched yet
 
   const number = (value) => value.toLocaleString(language); // 21300 -> "21,300" or "21.300"
+  const hasLimit = usage.limit !== undefined; // only today's box
   // Rows where the model's answer did not say what a call cost (counted as $0).
   const incomplete = usage.breakdown.some((row) => row.calls_without_cost > 0);
 
   return (
     <details className={usage.limit_reached ? "node-card costs costs-reached" : "node-card costs"}>
       <summary>
-        <strong>{t("costsTitle")}</strong>
+        <strong>{title}</strong>
         <span className="costs-total">
-          {dollars(usage.cost)} {t("costsOf")} ${usage.limit.toFixed(2)}
+          {dollars(usage.cost)}
+          {hasLimit && ` ${t("costsOf")} $${usage.limit.toFixed(2)}`}
         </span>
         {usage.limit_reached && <span className="flag flag-missing">{t("costsLimitFlag")}</span>}
       </summary>

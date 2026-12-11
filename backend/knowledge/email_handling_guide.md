@@ -109,6 +109,7 @@ Always need human review. Routing never relaxes this rule.
 
 ## Adding what the team learns
 
-New facts from staff, or from replies a volunteer approved, go into
-`learned_information.md`, not into the official documents. That file explains
-the format.
+Facts a volunteer gives during the review of a draft go into
+`temporary_information.md`, with or without an end date. Facts meant to last
+are written by hand into `learned_information.md` (not into the official
+documents). Both files explain their format.

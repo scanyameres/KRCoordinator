@@ -1,10 +1,14 @@
 """What the assistant can look up: the Kulturraum's documents and the calendar.
 
 The documents are the real Kulturraum documents, one Markdown file per topic in
-`backend/knowledge` (personal phone numbers left out). Two of them
-grow while the app is used: `learned_information.md` (lasting facts) and
-`temporary_information.md` (facts with an end date). Volunteers add to them
-through the review, with `add_learned_entry`.
+`backend/knowledge` (personal phone numbers left out). They are changed by
+hand (in the repository), never by the app, with one exception:
+`temporary_information.md`, the staff's notes. Every fact a volunteer keeps
+during a review goes there (`add_staff_fact`), with or without an end date,
+and the staff remove it again in the interface. Nothing typed in the
+interface changes the documents themselves, so a wrong fact stays visible in
+one short list instead of hiding in a document. A fact meant to last is
+written into the documents by hand, then removed from the list.
 The calendar itself is kept in `app/calendar_store.py`; here are the two
 tools through which a model reaches it: `get_calendar` (read) and
 `change_calendar` (write, only on a volunteer's word). The search over past
@@ -24,11 +28,14 @@ from app import calendar_store
 from app.config import KNOWLEDGE_DIR
 from app.settings import get
 
-LEARNED_FILE = KNOWLEDGE_DIR / "learned_information.md"
 TEMPORARY_FILE = KNOWLEDGE_DIR / "temporary_information.md"
 
-# One temporary entry is one line:  - **until 2026-12-13 · staff · added 2026-12-09:** fact
-TEMPORARY_LINE = re.compile(r"^- \*\*until (\d{4}-\d{2}-\d{2}) · (\w+) · added (\d{4}-\d{2}-\d{2}):\*\* (.*)$")
+# One entry is one line, the end date is optional:
+#   - **until 2026-12-13 · staff · added 2026-12-09:** fact
+#   - **staff · added 2026-12-09:** fact            (valid until removed)
+TEMPORARY_LINE = re.compile(
+    r"^- \*\*(?:until (\d{4}-\d{2}-\d{2}) · )?(\w+) · added (\d{4}-\d{2}-\d{2}):\*\* (.*)$"
+)
 
 _write_lock = threading.Lock()  # two cases may add an entry at the same time
 
@@ -56,13 +63,23 @@ def document_topics() -> list[str]:
 
 
 def _expired(line: str) -> bool:
-    """True for a temporary entry whose last day is before today."""
+    """True for an entry whose end date is before today (never without one)."""
     match = TEMPORARY_LINE.match(line)
-    return bool(match) and date.fromisoformat(match.group(1)) < date.today()
+    return bool(match and match.group(1)) and date.fromisoformat(match.group(1)) < date.today()
+
+
+def _entry_line(fact: str, until: str | None, source: str, added: str) -> str:
+    """One entry as its line in the file. `until` is checked to be a date."""
+    fact = " ".join(fact.split())  # one line, no stray line breaks
+    if not until:
+        return f"- **{source} · added {added}:** {fact}"
+    date.fromisoformat(until)  # refuse anything that is not a date
+    return f"- **until {until} · {source} · added {added}:** {fact}"
 
 
 def list_temporary() -> list[dict]:
-    """Return the temporary entries, newest end date first, for the interface."""
+    """Return the entries for the interface: those without an end date first
+    (they stay until someone removes them), then the latest end date first."""
     entries = []
     for line in TEMPORARY_FILE.read_text(encoding="utf-8").splitlines():
         if match := TEMPORARY_LINE.match(line):
@@ -70,66 +87,33 @@ def list_temporary() -> list[dict]:
             entries.append(
                 {"until": until, "source": source, "added": added, "fact": fact, "expired": _expired(line)}
             )
-    return sorted(entries, key=lambda entry: entry["until"], reverse=True)
+    return sorted(entries, key=lambda entry: entry["until"] or "9999-12-31", reverse=True)
 
 
-def add_learned_entry(topic: str, fact: str, until: str | None = None, source: str = "staff") -> None:
-    """Store a fact a volunteer confirmed.
+def add_staff_fact(fact: str, until: str | None = None, source: str = "staff") -> None:
+    """Add a fact a volunteer kept during a review to `temporary_information.md`.
 
-    With `until` (YYYY-MM-DD) it goes to the temporary file and is ignored
-    after that day. Without it, it goes to `learned_information.md` under the
-    heading `topic`; the heading is added at the end if it does not exist.
+    With `until` (YYYY-MM-DD) the assistant ignores it after that day; without
+    it, it is used until a volunteer removes it.
     """
-    today = date.today().isoformat()
-    fact = " ".join(fact.split())  # one line, no stray line breaks
+    line = _entry_line(fact, until, source, date.today().isoformat())
     with _write_lock:
-        if until:
-            date.fromisoformat(until)  # refuse anything that is not a date
-            with TEMPORARY_FILE.open("a", encoding="utf-8") as file:
-                file.write(f"- **until {until} · {source} · added {today}:** {fact}\n")
-            return
-
-        bullet = f"- **{today} · {source}:** {fact}"
-        lines = LEARNED_FILE.read_text(encoding="utf-8").rstrip("\n").splitlines()
-        heading = next(
-            (i for i, line in enumerate(lines) if line.lower() == f"## {topic}".lower()), None
-        )
-        if heading is None:
-            lines += ["", f"## {topic}", "", bullet]
-        else:
-            # The section ends before the next heading, or at the end of the file.
-            end = next(
-                (i for i in range(heading + 1, len(lines)) if lines[i].startswith("## ")), len(lines)
-            )
-            while end > heading + 1 and not lines[end - 1].strip():
-                end -= 1  # insert right after the last entry, not after blank lines
-            lines.insert(end, bullet)
-        LEARNED_FILE.write_text("\n".join(lines) + "\n", encoding="utf-8")
-
-
-def learned_topics() -> list[str]:
-    """The headings of `learned_information.md`, so the model can pick one."""
-    return [
-        line[3:].strip()
-        for line in LEARNED_FILE.read_text(encoding="utf-8").splitlines()
-        if line.startswith("## ")
-    ]
+        with TEMPORARY_FILE.open("a", encoding="utf-8") as file:
+            file.write(line + "\n")
 
 
 def save_temporary(entries: list[dict]) -> None:
     """Replace all temporary entries (used when a volunteer edits the list).
 
-    Each entry needs `fact` and `until` (YYYY-MM-DD). `source` and `added` are
-    kept if given; a new entry gets "staff" and today. The explanation at the
-    top of the file stays as it is.
+    Each entry needs `fact`; `until` (YYYY-MM-DD) is optional. `source` and
+    `added` are kept if given; a new entry gets "staff" and today. The
+    explanation at the top of the file stays as it is.
     """
     today = date.today().isoformat()
-    lines = []
-    for entry in entries:
-        fact = " ".join(entry["fact"].split())  # one line, no stray line breaks
-        date.fromisoformat(entry["until"])  # refuse anything that is not a date
-        source, added = entry.get("source") or "staff", entry.get("added") or today
-        lines.append(f"- **until {entry['until']} · {source} · added {added}:** {fact}")
+    lines = [
+        _entry_line(entry["fact"], entry.get("until"), entry.get("source") or "staff", entry.get("added") or today)
+        for entry in entries
+    ]
     with _write_lock:
         old = TEMPORARY_FILE.read_text(encoding="utf-8").rstrip("\n").splitlines()
         kept = [line for line in old if not TEMPORARY_LINE.match(line)]

@@ -5,14 +5,19 @@
 // full (the default), small (a low strip, still readable at a glance) and
 // closed (only the title).
 //
-// The API sends the graph as Mermaid text (a small language for diagrams).
-// This component adds a few lines that colour the nodes, and lets the Mermaid
-// library turn the text into a drawing (SVG).
+// Two kinds of drawing:
+// - main page: the API sends the compact diagram as data (boxes, nodes and
+//   arrows at fixed places), drawn by CompactDrawing.jsx (`layout` prop);
+// - admin page: the API sends the whole graph as Mermaid text (a small
+//   language for diagrams). This component adds a few lines that colour the
+//   nodes, and lets the Mermaid library turn the text into a drawing (SVG)
+//   (`source` prop).
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import mermaid from "mermaid";
+import CompactDrawing from "./CompactDrawing.jsx";
 
-// The look of every drawing: Mermaid's plain "base" theme, with the font
+// The look of the Mermaid drawing (admin page): Mermaid's plain "base" theme, with the font
 // and greens of the rest of the page. Nodes are white with a light green
 // border, stage boxes are a very light green, arrows a soft green.
 // Mermaid needs the colour values themselves, so they are repeated here:
@@ -36,16 +41,20 @@ mermaid.initialize({
 
 let drawings = 0; // Mermaid wants a new id for every drawing
 
-// The status colours: a light fill with a stronger border. The borders are
-// the colours of the legend dots in styles.css (.dot-running, .dot-done,
-// .dot-waiting), which use these variables; keep both in sync:
-//   running  amber       fill --warn-soft, border --warn
-//   done     green       fill --green-logo, border --ok (= --green-button)
-//   waiting  blue-green  fill --info-bg,   border --info
+// The status colours of the Mermaid drawing: a fill with a stronger border.
+// The compact drawing takes the same colours from styles.css. The borders are the
+// colours of the legend dots in styles.css (.dot-running, .dot-done,
+// .dot-waiting, .dot-skipped), which use these variables; keep both in sync:
+//   running  amber  fill --warn-soft,  border --warn
+//   done     green  fill --ok-strong,  border --green-dark (clearly darker
+//                   than the stage boxes behind the nodes)
+//   waiting  red    fill --error-bg,   border --error: a volunteer has to act
+//   skipped  grey   fill --skipped-bg, border --skipped: not needed for this email
 const STYLES = `
 	classDef running fill:#fbf2d3,stroke:#d39a1c,stroke-width:2px;
-	classDef done fill:#dff0dc,stroke:#6c9c2e;
-	classDef waiting fill:#c9e4e1,stroke:#4a9d9a,stroke-width:2px;
+	classDef done fill:#b9dca9,stroke:#4a7a48,stroke-width:1.5px;
+	classDef waiting fill:#f3cdc5,stroke:#c2503f,stroke-width:2.5px;
+	classDef skipped fill:#f2f4f2,stroke:#c9d0ca,color:#98a29b;
 `;
 
 // The tools are not nodes of the graph: they are used inside agent nodes.
@@ -62,14 +71,17 @@ const TOOL_NODES = {
 // The three heights of the diagram panel, chosen with the buttons in its title.
 export const DIAGRAM_SIZES = ["full", "small", "closed"];
 
-// Work out which nodes are running, done or waiting, as Mermaid "class" lines.
-// `source` is the diagram's Mermaid text, to see which nodes it draws.
-function colourLines(caseData, source) {
-  if (!caseData) return "";
-
+// Work out the state of the nodes for the selected case: four sets of node
+// names. A node in none of them has not been reached yet.
+// `source` is the diagram's Mermaid text, to see which nodes it draws
+// (empty for the compact drawing, which draws no tools).
+function nodeStates(caseData, source = "") {
   const running = new Set(caseData.running);
   const done = new Set(caseData.done);
   const waiting = new Set();
+  // Nodes this email will not need, e.g. the event checks for a general
+  // question. The API works them out once the email is sorted.
+  const skipped = new Set(caseData.not_applicable);
 
   // The graph pauses in one of two nodes: the draft review, or the review of
   // facts found in the volunteer's input.
@@ -90,33 +102,84 @@ function colourLines(caseData, source) {
   }
   // A node that runs again (or waits) is no longer shown as done.
   for (const name of [...running, ...waiting]) done.delete(name);
-
-  const line = (names, style) => (names.size ? `\tclass ${[...names].join(",")} ${style};\n` : "");
-  return line(running, "running") + line(done, "done") + line(waiting, "waiting");
+  for (const name of [...running, ...waiting, ...done]) skipped.delete(name);
+  return { running, done, waiting, skipped };
 }
 
-// The name of the graph node that was clicked, or null. Mermaid gives each
-// node box an id like "flowchart-classify_email-12"; the name is in between.
+// The state of one node as a word: the name of its set, or "pending".
+function stateOf(name, states) {
+  return Object.keys(states).find((state) => states[state].has(name)) ?? "pending";
+}
+
+// The node states as Mermaid "class" lines, which colour the nodes.
+function colourLines(caseData, source) {
+  if (!caseData) return "";
+  return Object.entries(nodeStates(caseData, source))
+    .map(([state, names]) => (names.size ? `\tclass ${[...names].join(",")} ${state};\n` : ""))
+    .join("");
+}
+
+// The name of the graph node that was clicked, or null. The compact drawing
+// names it in data-node; Mermaid gives each node box an id like
+// "flowchart-classify_email-12", with the name in between.
 function clickedNode(event) {
   const box = event.target.closest("g.node");
+  if (box?.dataset.node) return box.dataset.node;
   const match = box?.id.match(/flowchart-(.+)-\d+$/);
   return match ? match[1] : null;
 }
 
-// `size` is one of DIAGRAM_SIZES; App.jsx keeps it, because the column
+// Either `layout` (the compact drawing's data) or `source` (Mermaid text) is
+// given. `size` is one of DIAGRAM_SIZES; App.jsx keeps it, because the column
 // around the panel changes with it. `onSize` chooses another size. Without
 // `onSize` (the admin page) the panel is always full size, with no size
 // buttons. `title` replaces the usual title. `onNodeClick(name)`, if given,
-// is called when a node is clicked (the admin page).
-export default function GraphDiagram({ source, caseData, size = "full", onSize, onNodeClick, title, t }) {
+// is called when a node is clicked (the admin page). `descriptions`
+// ({node: what it does}) are shown in a small box while the mouse is over a
+// node, with the node's state and result for the selected case.
+export default function GraphDiagram({
+  layout,
+  source,
+  descriptions = {},
+  caseData,
+  size = "full",
+  onSize,
+  onNodeClick,
+  title,
+  t,
+}) {
   const box = useRef(null); // the page element the drawing is put into
   const [large, setLarge] = useState(false); // true: shown across the whole page
+  // The node under the mouse: { name, x, y } (where its box goes), or null.
+  const [tip, setTip] = useState(null);
 
   // The full Mermaid text. It only changes when a node changes colour.
   const text = useMemo(
     () => (source ? source + STYLES + colourLines(caseData, source) : ""),
     [source, caseData],
   );
+
+  // The state of every node for the selected case, for the compact drawing.
+  const states = useMemo(() => (caseData ? nodeStates(caseData, source) : null), [caseData, source]);
+  const stateFor = (name) => (states ? stateOf(name, states) : "pending");
+
+  // Show the explanation of the node under the mouse, at once (the browser's
+  // own tooltips only appear after a second). The box sits just below the
+  // node, and stays inside the window near its left and right edge.
+  function showTip(event) {
+    const node = event.target.closest("g.node");
+    const name = clickedNode(event);
+    if (!name || !descriptions[name]) return setTip(null);
+    if (tip?.name === name) return; // still the same node: nothing changes
+    const place = node.getBoundingClientRect();
+    const x = Math.min(Math.max(place.left + place.width / 2, 180), window.innerWidth - 180);
+    setTip({ name, x, y: place.bottom + 6 });
+  }
+
+  // What the box says about the selected case: the node's state, and what
+  // the node found ("results" in the API's answer) once it is done.
+  const tipState = tip && caseData ? stateOf(tip.name, nodeStates(caseData, source)) : null;
+  const tipResult = tipState === "done" ? caseData.results?.[tip.name] : null;
 
   // Draw again whenever the text has changed.
   useEffect(() => {
@@ -142,6 +205,7 @@ export default function GraphDiagram({ source, caseData, size = "full", onSize, 
           <i className="dot dot-running" /> {t("legendRunning")}
           <i className="dot dot-done" /> {t("legendDone")}
           <i className="dot dot-waiting" /> {t("legendWaiting")}
+          <i className="dot dot-skipped" /> {t("legendSkipped")}
           <button className="link diagram-toggle" onClick={() => setLarge(!large)}>
             {t(large ? "diagramSmaller" : "diagramLarger")}
           </button>
@@ -164,13 +228,37 @@ export default function GraphDiagram({ source, caseData, size = "full", onSize, 
           lost and comes back at once. */}
       <div
         className={onNodeClick ? "diagram-box diagram-clickable" : "diagram-box"}
-        ref={box}
+        ref={layout ? null : box}
         hidden={shown === "closed"}
         onClick={(event) => {
           const name = onNodeClick && clickedNode(event);
           if (name) onNodeClick(name);
         }}
-      />
+        onMouseMove={showTip}
+        onMouseLeave={() => setTip(null)}
+      >
+        {/* The compact drawing is drawn by React; Mermaid's drawing is put
+            into this element by the effect above. */}
+        {layout && (
+          <CompactDrawing
+            layout={layout}
+            stateOf={stateFor}
+            // A green "Sent" under the first short reply, once it has gone out.
+            marks={caseData?.acknowledgement_sent ? { auto_response: `✓ ${t("sentMark")}` } : {}}
+          />
+        )}
+      </div>
+      {tip && (
+        <div className="diagram-tip" style={{ left: tip.x, top: tip.y }}>
+          {descriptions[tip.name]}
+          {tipState && <span className={`tip-state tip-${tipState}`}>{t(`nodeState_${tipState}`)}</span>}
+          {tipResult && (
+            <div className="tip-result">
+              {t("nodeResult")} {tipResult}
+            </div>
+          )}
+        </div>
+      )}
     </section>
   );
 }

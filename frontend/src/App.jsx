@@ -7,15 +7,18 @@
 //   +------------+-+-+-------------------------+-+--------------------+
 //   | EmailList  |║|‹| GraphDiagram: the steps,|›| CaseInfo           |
 //   | (choose)   |║| | the running one lit up  | | (event details,    |
-//   |============|║| |=========================| |  checks, steps)    |
+//   |------------|║| |=========================| |  checks, steps)    |
 //   | Temporary- |║| | CasePanel (conversation,| |                    |
 //   | Info       |║| | draft, buttons)         | |                    |
 //   +------------+-+-+-------------------------+-+--------------------+
 //
-// Layout (components/Layout.jsx): the bars marked ===== can be dragged up
-// and down (SplitColumn); the bar marked ║ can be dragged left and right to
-// make the emails column wider or narrower (ResizableSide); the strips
-// marked ‹ and › hide the side columns or show them again (SideToggle).
+// Layout (components/Layout.jsx): the bar marked ===== can be dragged up
+// and down (SplitColumn); the line marked ----- cannot: TemporaryInfo is as
+// high as its content (at most a quarter of the column) and the emails get
+// the rest; the bar marked ║ can be dragged left and right to
+// make the emails column wider or narrower (ResizableSide); the strip
+// marked › hides the case information or shows it again (SideToggle). The
+// emails column cannot be hidden: the strip took too much space.
 //
 // The "Admin" button in the header switches to the admin page
 // (components/AdminPage.jsx: the whole graph, the settings, and what the AI
@@ -55,13 +58,13 @@ export default function App() {
   const [emails, setEmails] = useState([]);
   const [selectedId, setSelectedId] = useState(null);
   const [caseData, setCaseData] = useState(null); // the selected case, from the API
-  const [diagram, setDiagram] = useState(""); // the graph as Mermaid text
+  // The graph: { layout: what to draw (boxes, nodes, arrows), descriptions: {node: what it does} }
+  const [diagram, setDiagram] = useState({ layout: null, descriptions: {} });
   const [temporary, setTemporary] = useState([]); // facts with an end date
   const [apiReachable, setApiReachable] = useState(true);
   const [actionError, setActionError] = useState("");
   const [busy, setBusy] = useState(false); // true while a button's request is on its way
-  const [leftOpen, setLeftOpen] = useState(true); // the side columns can be hidden
-  const [rightOpen, setRightOpen] = useState(true);
+  const [rightOpen, setRightOpen] = useState(true); // the case information can be hidden
   const [diagramSize, setDiagramSize] = useState("full"); // "full", "small" or "closed"
   const [view, setView] = useState("cases"); // "cases" (the main page) or "admin"
 
@@ -72,7 +75,7 @@ export default function App() {
   // when the language is switched (its labels are in the chosen language).
   useEffect(() => {
     if (apiReachable) {
-      api.graph(false, language).then((data) => setDiagram(data.mermaid)).catch(() => setApiReachable(false));
+      api.graph(false, language).then(setDiagram).catch(() => setApiReachable(false));
     }
   }, [apiReachable, language]);
 
@@ -107,6 +110,12 @@ export default function App() {
 
   function select(id) {
     setSelectedId(id);
+    // Opening an unread email marks it as read: shown at once, then stored
+    // (and passed on to the webmail) by the API.
+    if (emails.find((email) => email.id === id)?.read === false) {
+      setEmails((list) => list.map((email) => (email.id === id ? { ...email, read: true } : email)));
+      api.markRead(id).catch(() => {}); // not worth an error message
+    }
     setCaseData(null); // do not show the previous case while the new one loads
     setActionError("");
   }
@@ -233,25 +242,26 @@ export default function App() {
       <main className="columns" hidden={view !== "cases"}>
         {/* The emails column: a fifth of the page at first, the bar at its
             right edge changes that. */}
-        <ResizableSide className="left" initialShare={0.2} hidden={!leftOpen} t={t}>
-          <SplitColumn initialShare={0.65} t={t}>
+        <ResizableSide className="left" initialShare={0.2} t={t}>
+          <div className="left-stack">
             <EmailList
               emails={emails}
               selectedId={selectedId}
               onSelect={select}
               onResetAll={resetAll}
               busy={busy}
+              language={language}
               t={t}
             />
             <TemporaryInfo entries={temporary} onSave={saveTemporary} t={t} />
-          </SplitColumn>
+          </div>
         </ResizableSide>
-        <SideToggle side="left" open={leftOpen} onToggle={() => setLeftOpen(!leftOpen)} label={t("emails")} t={t} />
         <div className="centre">
           {/* A small or closed diagram sets its own height; the case gets the rest. */}
           <SplitColumn initialShare={0.35} fixedTop={diagramSize !== "full"} t={t}>
             <GraphDiagram
-              source={diagram}
+              layout={diagram.layout}
+              descriptions={diagram.descriptions}
               caseData={caseData}
               size={diagramSize}
               onSize={setDiagramSize}

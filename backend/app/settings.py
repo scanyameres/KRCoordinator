@@ -42,8 +42,9 @@ def _text(*parts: str) -> str:
 # each step puts into its prompt. Each check only gets what it needs: shorter
 # prompts, fewer mix-ups. `learned_information` holds what the team learned in
 # practice, kept apart from the official documents because it may be newer,
-# or less certain. `temporary_information` holds facts with an end date
-# (expired ones are left out). Every check reads both.
+# or less certain (edited by hand only). `temporary_information` holds what
+# volunteers kept during reviews, with or without an end date (expired ones
+# are left out). Every check reads both.
 LEARNED_DOCS = ("learned_information", "temporary_information")
 VALUES_DOCS = ("about", "values", "usage_agreement", "inclusion_tips", *LEARNED_DOCS)
 CALENDAR_DOCS = ("event_request_form", *LEARNED_DOCS)  # e.g. a series has at most 6 dates
@@ -67,8 +68,8 @@ REVIEW_DOCS = tuple(dict.fromkeys(VALUES_DOCS + INFRASTRUCTURE_DOCS + CALENDAR_D
 
 # The details that must be known before an event can be confirmed (names of
 # the fields of `EventDetails` in `planning/state.py`). The other fields are
-# optional (equipment, recurrence) or have a default (open_to_everyone,
-# free_entry: True unless the organiser says otherwise).
+# optional (expected_people, equipment, recurrence) or have a default
+# (open_to_everyone, free_entry: True unless the organiser says otherwise).
 MANDATORY_DETAILS = [
     "title",
     "description",
@@ -77,7 +78,6 @@ MANDATORY_DETAILS = [
     "date",
     "start_time",
     "end_time",
-    "expected_people",
 ]
 
 
@@ -333,7 +333,10 @@ SETTINGS = {
             "the organiser's words; write description, equipment and recurrence in "
             "English, whatever the language of the emails. Keep every value as short "
             "as possible: keywords, not sentences. List under in_discussion the "
-            "fields whose value is not settled yet. Today is {today}."
+            "fields whose value the organiser gave but did not settle: vague, "
+            "offered as alternatives, or to be confirmed later. Our questions "
+            "alone do not count. In case of doubt, leave the field empty. "
+            "Today is {today}."
         ),
     },
     "check_intro": {
@@ -388,8 +391,10 @@ SETTINGS = {
             "Choose 'ok' only if one specific date and time has been named and it is "
             "free. Choose 'missing_info' if no specific date has been named yet, and "
             "list in your notes the free dates that match what they asked for. Choose "
-            "'problem' if the requested date is taken, and name free dates close to "
-            "it. Do not judge anything else about the event."
+            "'problem' if the requested date is taken, name free dates close to "
+            "it, and list 'date' under rejected_details (also 'start_time' or "
+            "'end_time' if only the time is the problem). Do not judge anything "
+            "else about the event."
         ),
     },
     "infrastructure_task": {
@@ -403,8 +408,11 @@ SETTINGS = {
             "(number of people, furniture, technology, times of day)? In your notes, "
             "answer the organiser's practical questions about the room, equipment, "
             "costs and house rules. Choose 'missing_info' if you need to know more, "
-            "for example the number of guests. Do not judge dates, or whether the "
-            "event fits the values."
+            "for example the number of guests. If something the organiser asked for "
+            "cannot work (e.g. more people than the room holds, an end time after "
+            "closing), choose 'problem' and list that detail under "
+            "rejected_details. Do not judge dates, or whether the event fits the "
+            "values."
         ),
     },
     "past_emails_task": {
@@ -580,10 +588,10 @@ SETTINGS = {
         "label": "Facts in the volunteer's input",
         "help": (
             "Looks for new, temporary or contradicting facts in a volunteer's edit or change request "
-            "(check_reviewer_input). {topics}: headings of the learned information; {today}, {weekday}: date."
+            "(check_reviewer_input). {today}, {weekday}: date."
         ),
         "type": "prompt",
-        "placeholders": ["topics", "today", "weekday"],
+        "placeholders": ["today", "weekday"],
         "default": _text(
             "A volunteer of the Kulturraum reviewed a draft reply to an event "
             "organiser. Find statements in the volunteer's input about the Kulturraum "
@@ -594,20 +602,22 @@ SETTINGS = {
             "wording, tone or politeness; facts the documents already state; "
             "instructions to add, move, cancel or delete an event in the calendar "
             "(the calendar is changed directly, it is not a fact to store).\n"
-            "- 'temporary': the volunteer says it is limited in time ('this week', "
-            "'until March', 'at the moment'). Set 'until' to its last day. A temporary "
-            "limit is not a conflict.\n"
+            "- 'temporary': it holds only for a period ('this week', 'until March', "
+            "'at the moment', 'in January', 'over Christmas'). A temporary limit is "
+            "not a conflict.\n"
             "- 'conflict': it contradicts a document and is not said to be temporary. "
             "Quote the document's sentence exactly. The volunteer may be mistaken, it "
             "may be a lasting change, or a one-off exception, so ask.\n"
-            "- 'new': any other lasting fact.\n"
+            "- 'new': any other fact.\n"
+            "Whenever the period has a known end, set 'until' to its last day "
+            "(e.g. 'closed in January' -> the 31st of the coming January). Leave it "
+            "empty if no end is known.\n"
             "Never include key codes, passwords or other access secrets. Most reviews "
             "contain nothing of this kind: then return an empty list.\n"
             "Separately, fill in 'off_topic' if the volunteer asks the assistant "
             "for something outside its job. Its job is this email conversation and "
             "the Kulturraum: the reply, the room, the calendar, events, and the "
             "people involved in them.\n"
-            "Pick the topic from these headings, or name a new one: {topics}.\n"
             "Today is {today}, a {weekday}."
         ),
     },

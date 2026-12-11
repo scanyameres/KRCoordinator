@@ -77,16 +77,13 @@ const MAX_SIDE_SHARE = 0.45;
 // idea as SplitColumn, turned sideways. `children` is what the column shows.
 // `initialShare` is the part of the page width it gets at first (0.2 = 20 %).
 // The width is kept as a share, not in pixels, so it follows the window.
-// `className` is the column's class in styles.css. `hidden`: the column and
-// its bar are not shown (SideToggle hides the column); the chosen width is
-// kept for when it is shown again.
+// `className` is the column's class in styles.css.
 // `side` is the side of the page the column is on: "left" (the bar is at its
 // right edge) or "right" (the bar is at its left edge).
 // `minShare`, `maxShare`: the narrowest and widest it may be dragged.
 export function ResizableSide({
   initialShare,
   className,
-  hidden,
   side = "left",
   minShare = MIN_SIDE_SHARE,
   maxShare = MAX_SIDE_SHARE,
@@ -120,7 +117,6 @@ export function ResizableSide({
     <div
       className={dragging ? "splitter splitter-side splitter-active" : "splitter splitter-side"}
       title={t("dragToResize")}
-      hidden={hidden}
       onPointerDown={startDrag}
       onPointerMove={drag}
       onLostPointerCapture={() => setDragging(false)} // the mouse button was released
@@ -131,7 +127,7 @@ export function ResizableSide({
   return (
     <>
       {side === "right" && bar}
-      <div className={className} ref={column} hidden={hidden} style={{ flexBasis: `${share * 100}%` }}>
+      <div className={className} ref={column} style={{ flexBasis: `${share * 100}%` }}>
         {children}
       </div>
       {side === "left" && bar}

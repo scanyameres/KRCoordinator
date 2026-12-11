@@ -59,11 +59,10 @@ from app.emails import send_email
 from app.llm import get_model
 from app.planning import past_emails
 from app.planning.knowledge import (
-    add_learned_entry,
+    add_staff_fact,
     change_calendar,
     document_topics,
     get_calendar,
-    learned_topics,
     load_info,
     read_document,
 )
@@ -75,6 +74,7 @@ from app.planning.state import (
     KnowledgeNotes,
     PastEmailsCheck,
     Revision,
+    DETAIL_NAMES,
     missing_details,
     unsettled_details,
 )
@@ -154,9 +154,11 @@ def checks_text(state: CaseState) -> str:
 
     missing = ", ".join(state["missing"]) or "none"
     unsettled = ", ".join(state.get("in_discussion") or []) or "none"
+    rejected = ", ".join(rejected_details(state)) or "none"
     lines = [
         f"Missing mandatory details: {missing}",
         f"Mandatory details not settled yet: {unsettled}",
+        f"Proposed details that do not work (see the checks): {rejected}",
     ]
     for name in ("values_check", "calendar_check", "infrastructure_check"):
         check = state[name]
@@ -204,6 +206,23 @@ def all_conflicts(state: CaseState) -> list[str]:
     return [c for name in names for c in (state.get(name) or {}).get("conflicts", [])]
 
 
+def rejected_details(state: CaseState) -> list[str]:
+    """The event details the three checks ruled out, each once.
+
+    The past-emails check is left out: old emails inform, they do not decide.
+    Names that are not event details (a model's typo) are dropped.
+    """
+    if not on_event_path(state):
+        return []
+    names = [
+        name
+        for check in ("values_check", "calendar_check", "infrastructure_check")
+        # .get: cases saved before this field existed have no such key.
+        for name in (state.get(check) or {}).get("rejected_details", [])
+    ]
+    return [name for name in dict.fromkeys(names) if name in DETAIL_NAMES]
+
+
 def write_draft(task: str, state: CaseState) -> str:
     """One model call that writes the reply for the given task (a prompt setting)."""
     response = get_model().invoke(
@@ -226,7 +245,7 @@ def calendar_agent():
     """An agent that can call the calendar tool as often as it needs.
 
     Built for every run, because its prompt contains today's date and the
-    learned information, which both change.
+    staff's notes (temporary information), which both change.
     """
     return create_agent(
         model=get_model(),
@@ -318,6 +337,9 @@ def classify_email(state: CaseState, config: RunnableConfig) -> dict:
         "category_reason": result.reason,
         "calendar_event": entry,
         "path": path,
+        # A first short reply goes out once per case, and only if the answer
+        # will take the team some days (not for a quick question).
+        "first_reply_needed": result.needs_time and not state.get("acknowledgement"),
         "steps": [step],
     }
 
@@ -367,13 +389,19 @@ def answer_general_request(state: CaseState) -> dict:
     }
 
 
-def auto_response(state: CaseState) -> dict:
-    """Thank the sender and say when to expect an answer. Only once per case.
+def auto_response(state: CaseState, config: RunnableConfig) -> dict:
+    """Thank the sender and say when to expect an answer, and send it at once.
+
+    This is the only email that goes out without a volunteer's review. It is
+    sent once per case, and only if `classify_email` found that the answer
+    will take the team some days (`first_reply_needed`). For a quick question
+    the node does nothing: the real answer is the first reply.
 
     The text fits any kind of email: it does not assume an event proposal.
+    Sending is simulated, as in `send_reply`.
     """
-    if state.get("acknowledgement"):
-        return {}  # a follow-up email in an existing case: nothing to do
+    if not state.get("first_reply_needed"):
+        return {}
 
     response = get_model().invoke(
         [
@@ -386,9 +414,11 @@ def auto_response(state: CaseState) -> dict:
             {"role": "user", "content": conversation_text(state)},
         ]
     )
+    text = response.content.strip()
+    sent = send_email(config["configurable"]["thread_id"], text)
     return {
-        "acknowledgement": response.content.strip(),
-        "steps": ["auto_response: drafted a first short reply"],
+        "acknowledgement": text,
+        "steps": [f"auto_response: first short reply sent to {sent['to'] or 'the sender'} (simulated)"],
     }
 
 
@@ -522,7 +552,7 @@ def decide(state: CaseState) -> dict:
     Plain rules, no model:
       - decline   if the values check found a problem;
       - ask back  if a mandatory detail is missing or still in discussion,
-                  or any check is not "ok";
+                  a check ruled out a proposed detail, or any check is not "ok";
       - confirm   otherwise.
     The draft is flagged as uncertain if a check had low confidence or found
     sources that disagree.
@@ -539,6 +569,7 @@ def decide(state: CaseState) -> dict:
     elif (
         state["missing"]
         or state.get("in_discussion")
+        or rejected_details(state)
         or any(check["status"] != "ok" for check in checks)
     ):
         decision = "ask_back"
@@ -759,10 +790,7 @@ def check_reviewer_input(
         )
 
     today = date.today()
-    system = prompt(
-        "review_input_system",
-        topics=", ".join(learned_topics()), today=today.isoformat(), weekday=f"{today:%A}"
-    )
+    system = prompt("review_input_system", today=today.isoformat(), weekday=f"{today:%A}")
     model = get_model().with_structured_output(KnowledgeNotes, method="function_calling")
     found = model.invoke(
         [
@@ -813,22 +841,23 @@ def review_knowledge(
 
         {
             "choices": [  # one per note, in the same order
-                {"action": "keep" | "update" | "discard", "fact": "...", "until": "YYYY-MM-DD" or None},
+                {"action": "keep" | "edit" | "discard", "fact": "...", "until": "YYYY-MM-DD" or None},
             ],
             "back_to_draft": False,  # True: "I was wrong", go back to the draft
         }
 
-    "update" means the volunteer changed the fact's wording or end date before
-    keeping it. Kept facts with an end date go to `temporary_information.md`,
-    the others to `learned_information.md`.
+    "edit" means the volunteer changed the fact's wording or end date before
+    keeping it. Every kept fact goes to `temporary_information.md`, with or
+    without an end date; the staff remove it there when it no longer holds.
+    A fact meant to last is written into the documents by hand.
     """
     notes = state["knowledge_notes"]
     answer = interrupt({"type": "knowledge", "notes": notes})
 
     kept = 0
     for note, choice in zip(notes, answer["choices"]):
-        if choice["action"] in ("keep", "update"):
-            add_learned_entry(note["topic"], choice["fact"], choice.get("until") or None)
+        if choice["action"] in ("keep", "edit"):
+            add_staff_fact(choice["fact"], choice.get("until") or None)
             kept += 1
     step = f"review_knowledge: kept {kept} of {len(notes)}"
 

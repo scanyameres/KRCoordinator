@@ -22,9 +22,9 @@ from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel, Field
 
 from app import admin, settings, usage
-from app.emails import get_email, load_emails
+from app.emails import get_email, load_emails, mark_read
 from app.planning import cases
-from app.planning.graph import graph_diagram, graph_diagram_detailed
+from app.planning.diagram import compact_diagram, graph_diagram_detailed, node_descriptions
 from app.calendar_store import load_events, save_events
 from app.planning.knowledge import list_temporary, save_temporary
 from app.planning.matching import find_related_case
@@ -43,9 +43,9 @@ class OrganiserReply(BaseModel):
 
 
 class KnowledgeChoice(BaseModel):
-    action: Literal["keep", "update", "discard"]
-    fact: str = ""  # the fact as it should be stored (possibly changed: "update")
-    until: str | None = None  # YYYY-MM-DD for a temporary fact
+    action: Literal["keep", "edit", "discard"]
+    fact: str = ""  # the fact as it should be stored (possibly changed: "edit")
+    until: str | None = None  # YYYY-MM-DD, or None: valid until removed
 
 
 class KnowledgeAnswer(BaseModel):
@@ -68,7 +68,7 @@ class CalendarEvent(BaseModel):
 
 class TemporaryFact(BaseModel):
     fact: str = Field(min_length=1)
-    until: str = Field(pattern=DATE)  # the last day the fact is valid
+    until: str | None = Field(None, pattern=DATE)  # the last day; None: until removed
     source: str | None = None
     added: str | None = None
 
@@ -120,6 +120,14 @@ def list_emails() -> list[dict]:
     return result
 
 
+@app.post("/api/emails/{email_id}/read")
+def read_email(email_id: str) -> dict:
+    """A volunteer opened the email: mark it as read (also in the webmail)."""
+    find_email(email_id)
+    mark_read([email_id])
+    return {"ok": True}
+
+
 @app.get("/api/emails/{email_id}/related")
 def related_case(email_id: str) -> dict:
     """Ask the model whether a new email continues an open case (a suggestion)."""
@@ -136,7 +144,7 @@ def attach_email(email_id: str, request: AttachRequest) -> dict:
 
 @app.get("/api/knowledge/temporary")
 def temporary_information() -> list[dict]:
-    """The temporary facts (with an end date), newest end date first."""
+    """The staff's facts: without an end date first, then latest end date first."""
     return list_temporary()
 
 
@@ -160,12 +168,19 @@ def edit_calendar(events: list[CalendarEvent]) -> dict:
 
 @app.get("/api/graph")
 def get_graph_diagram(detailed: bool = False, language: Literal["en", "de"] = "en") -> dict:
-    """The graph as Mermaid text: compact, with readable labels in `language`,
-    for the main page; every node and edge with their real names with
-    `?detailed=true` (admin page)."""
+    """The graph, for the diagram at the top of the page.
+
+    Main page: the compact diagram as data to draw ("layout": boxes, nodes
+    and arrows at fixed places, labels in `language`), with a sentence per
+    node saying what it does, shown when the mouse is over it.
+    `?detailed=true` (admin page): every node and edge with their real
+    names, as Mermaid text."""
     if detailed:
         return {"mermaid": graph_diagram_detailed(cases.get_graph())}
-    return {"mermaid": graph_diagram(cases.get_graph(), language)}
+    return {
+        "layout": compact_diagram(cases.get_graph(), language),
+        "descriptions": node_descriptions(language),
+    }
 
 
 # --- Admin page --------------------------------------------------------------
@@ -201,10 +216,11 @@ def get_system() -> dict:
 
 @app.get("/api/usage")
 def get_usage() -> dict:
-    """Today's model calls, tokens and cost, the same split up by who caused
-    them and with which model (`breakdown`), the daily cost limit, and
-    whether it is reached (`app/usage.py`). Shown on the admin page."""
-    return usage.today()
+    """Model calls, tokens and cost for three periods: `today` (with the daily
+    cost limit and whether it is reached), `last_7_days` and `total`. Each is
+    also split up by who caused the calls and with which model (`breakdown`)
+    (`app/usage.py`). Shown on the admin page."""
+    return usage.summary()
 
 
 @app.get("/api/cases/{email_id}")

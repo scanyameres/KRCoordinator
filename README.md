@@ -71,8 +71,9 @@ By default the app shows the invented emails. To use a Hetzner mailbox instead:
    uv run python -m app.fetch_mail
    ```
 
-Starting the assistant on an email marks it as read in the webmail; "Start
-over" marks it unread again. Set `MAIL_SOURCE=sample` to go back to the
+Opening an email in the app, or starting the assistant on it, marks it as
+read in the webmail; "Start over" marks it unread again. Emails read in the
+webmail show as read in the app after the inbox is copied again. Set `MAIL_SOURCE=sample` to go back to the
 invented emails.
 
 ## Search over past emails (optional)
@@ -143,7 +144,7 @@ The same graph without the browser. Run from the `backend` folder:
 uv run python -m app.run_case
 ```
 
-Choose one of the fake emails. The assistant drafts a first short reply,
+Choose one of the fake emails. The assistant sends a first short reply if the answer will take a while (simulated),
 runs its checks and shows you a draft answer. Then you decide:
 
 | Key | What happens |

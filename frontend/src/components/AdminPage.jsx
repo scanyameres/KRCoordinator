@@ -2,7 +2,8 @@
 //
 //   +-------------------------------+-------------------------+
 //   | GraphDiagram, detailed: every | Status (read-only)      |
-//   | node and edge of the graph,   | Costs today (read-only) |
+//   | node and edge of the graph,   | Costs: today, last 7    |
+//   |                               | days, total (read-only) |
 //   | coloured for the selected     | The clicked node        |
 //   | case. Click a node to see     | Settings: models,       |
 //   | what it uses.                 | limits, thresholds and  |
@@ -26,13 +27,14 @@
 // (backend/app/admin.py) and cannot be changed here. When a node is clicked,
 // only the settings of that node are listed, in the order the node uses them.
 //
-// "Costs today" (components/CostsToday.jsx) shows what the AI models cost
-// today and which step caused it, from GET /api/usage (backend/app/usage.py).
-// It is the only place of the interface that shows costs.
+// Three costs boxes (components/Costs.jsx) show what the AI models cost
+// today, in the last 7 days and in total, and which step caused it, from
+// GET /api/usage (backend/app/usage.py). Only today's box shows the daily
+// limit. It is the only place of the interface that shows costs.
 
 import { useEffect, useState } from "react";
 import { api } from "../api.js";
-import CostsToday from "./CostsToday.jsx";
+import Costs from "./Costs.jsx";
 import GraphDiagram from "./GraphDiagram.jsx";
 import { ResizableSide } from "./Layout.jsx";
 
@@ -41,7 +43,7 @@ const GROUPS = ["models", "limits", "thresholds", "prompts"]; // in this order o
 const OPEN_AT_FIRST = { models: true, limits: true, thresholds: true, prompts: false };
 const TIP_WIDTH = 320; // the widest the explanation shown on hover may be, in pixels
 
-const USAGE_REFRESH_MS = 5000; // how often "Costs today" asks the API for fresh numbers
+const USAGE_REFRESH_MS = 5000; // how often the costs boxes ask the API for fresh numbers
 
 export default function AdminPage({ caseData, language, t }) {
   const [diagram, setDiagram] = useState(""); // the detailed graph as Mermaid text
@@ -50,7 +52,7 @@ export default function AdminPage({ caseData, language, t }) {
   const [error, setError] = useState("");
   const [saved, setSaved] = useState(false); // shows "Saved." after a save
   const [system, setSystem] = useState(null); // { status, nodes } from the API
-  const [usage, setUsage] = useState(null); // today's calls, tokens and cost, from the API
+  const [usage, setUsage] = useState(null); // { today, last_7_days, total }: calls, tokens and cost, from the API
   const [node, setNode] = useState(null); // the clicked node, or null: all settings
   const [openGroups, setOpenGroups] = useState(OPEN_AT_FIRST); // {group: unfolded?}
 
@@ -61,7 +63,7 @@ export default function AdminPage({ caseData, language, t }) {
     api.system().then(setSystem).catch((e) => setError(e.message));
   }, []);
 
-  // Today's costs: now, and every few seconds while the page is open, so a
+  // The costs: now, and every few seconds while the page is open, so a
   // run going on is seen. The timer is stopped when the page is left. A
   // failed request is ignored: the numbers shown simply stay until the next one.
   useEffect(() => {
@@ -92,7 +94,13 @@ export default function AdminPage({ caseData, language, t }) {
   // A field shows the unsaved change if there is one, otherwise the stored value.
   const shown = (setting) => (setting.name in edits ? edits[setting.name] : setting.value);
   const unsaved = Object.keys(edits).length > 0;
-  const nodeInfo = node && system?.nodes[node]; // undefined for start, end and tools
+  const nodeInfo = node && system?.nodes[node];
+  // "Total costs since 10 Dec 2026": the first day with a call, written the
+  // way the chosen language writes dates. Without any call yet: "Total costs".
+  const since = usage?.total.since;
+  const totalTitle = since
+    ? `${t("costsTotalTitle")} ${t("costsSince")} ${new Date(since).toLocaleDateString(language, { dateStyle: "medium" })}`
+    : t("costsTotalTitle"); // undefined for start, end and tools
 
   const field = (setting) => (
     <SettingField
@@ -142,7 +150,9 @@ export default function AdminPage({ caseData, language, t }) {
         <p className="muted">{t("settingsNote")}</p>
 
         {system && <SystemStatus status={system.status} t={t} />}
-        <CostsToday usage={usage} language={language} t={t} />
+        <Costs usage={usage?.today} title={t("costsTitle")} language={language} t={t} />
+        <Costs usage={usage?.last_7_days} title={t("costsWeekTitle")} language={language} t={t} />
+        <Costs usage={usage?.total} title={totalTitle} language={language} t={t} />
 
         {!node && <p className="node-card muted">{t("nodeHint")}</p>}
         {node && (

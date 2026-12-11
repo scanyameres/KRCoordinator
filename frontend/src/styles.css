@@ -19,13 +19,13 @@
   --green-logo: #dff0dc; /* the logo's background: the top bar, and highlights
      (selected email, Kulturraum replies, button hover, "done" areas) */
   --green-page: #f4faf3; /* the page background */
-  --green-page-soft: #eff7ed; /* second background: every second email, quotes */
+  --green-page-soft: #eff7ed; /* second background: quotes */
 
   /* Helpers */
   --green-deep: #365c34; /* a darker --green-dark for small text: headings, links */
   --green-line: #9dbb9c; /* a stronger --green-border: edges of buttons and inputs */
   --surface: #ffffff; /* panels: white, so text is easy to read */
-  --surface-soft: var(--green-page-soft); /* every second email, quotes */
+  --surface-soft: var(--green-page-soft); /* quotes, emails from outside */
   --text: #16240f; /* body text: nearly black, slightly green */
   --text-soft: #3d4f41; /* labels and less important text */
   --muted: #55665a; /* notes and hints */
@@ -36,6 +36,7 @@
   --ok-soft: var(--green-logo);
   --ok-bg: #c3e4b6;
   --ok: #6c9c2e;
+  --ok-strong: #b9dca9; /* finished nodes of the diagram: darker than the boxes behind them */
   --warn-soft: #fbf2d3; /* amber: running, in discussion, warnings */
   --warn-bg: #f4e3a6;
   --warn: #d39a1c;
@@ -43,9 +44,28 @@
   --error-bg: #f3cdc5;
   --error: #c2503f;
   --error-text: #9c3526;
+  --action: #e8892b; /* orange: a new email that still needs someone */
   --info-bg: #c9e4e1; /* blue-green: waiting for the volunteer, busy days */
   --info: #4a9d9a;
+  --skipped-bg: #f2f4f2; /* grey: steps an email does not need */
+  --skipped: #c9d0ca;
   --neutral-bg: var(--green-bg); /* a label without a meaning (e.g. "new") */
+
+  /* Rounded corners: three sizes only, so the whole site looks alike. */
+  --radius-large: 8px; /* panels, messages, boxes, banners */
+  --radius: 6px; /* buttons, inputs, small cards */
+  --radius-small: 4px; /* labels, small tiles */
+  --radius-pill: 999px; /* status labels, chips, links on hover */
+
+  /* Depth: panels float a little above the page instead of being framed by
+     a border. Shadows are tinted with --text, so they stay green, not grey. */
+  --shadow-panel: 0 1px 2px rgba(22, 36, 15, 0.06), 0 2px 10px rgba(22, 36, 15, 0.05);
+  --shadow-raised: 0 2px 4px rgba(22, 36, 15, 0.08), 0 6px 18px rgba(22, 36, 15, 0.09);
+  --shadow-window: 0 12px 40px rgba(22, 36, 15, 0.25); /* windows over the page */
+  --focus-ring: 0 0 0 3px rgba(74, 122, 72, 0.25); /* --green-dark, see-through */
+
+  /* Motion: short, so the tool feels quick, never playful. */
+  --fast: 0.15s ease;
 }
 
 * {
@@ -58,6 +78,23 @@ body {
   font-size: 14px;
   color: var(--text);
   background: var(--green-page);
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Thin scroll bars in the page's greens instead of the wide grey default. */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--green-line) transparent;
+}
+
+/* Who prefers less movement (a setting of the computer) gets none. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
 }
 
 h1 {
@@ -109,7 +146,9 @@ pre {
   margin: -10px -10px 0;
   padding: 8px 10px;
   background: var(--green-logo);
-  border-bottom: 1px solid var(--green-border);
+  box-shadow: 0 1px 6px rgba(22, 36, 15, 0.08);
+  position: relative; /* the shadow lies over the page below */
+  z-index: 2;
 }
 
 /* The left part of the header, all on one line: logo, title, demo note. */
@@ -125,17 +164,17 @@ pre {
 .logo {
   flex: none;
   height: 42px;
-  border-radius: 6px;
+  border-radius: var(--radius);
 }
 
 .demo-note {
   font-size: 12px;
 }
 
-/* Three columns side by side, with a SideToggle strip between them:
-   left (emails above, temporary information below), centre (diagram above,
-   case below) and right (case information). The side columns can be hidden;
-   the centre takes the rest. The left column's width is set by dragging the
+/* Three columns side by side: left (emails above, temporary information
+   below, see .left-stack), centre (diagram above, case below) and right (case information,
+   with a SideToggle strip before it). The right column can be hidden; the
+   centre takes the rest. The left column's width is set by dragging the
    bar at its right edge (ResizableSide in Layout.jsx, which sets flex-basis);
    the right column has a fixed width. */
 .columns {
@@ -170,7 +209,7 @@ pre {
   flex: 1;
 }
 
-/* A hidden side column. Needed because `display: flex` above would
+/* The hidden right column. Needed because `display: flex` above would
    otherwise win over the `hidden` attribute. */
 .columns [hidden],
 .columns[hidden] {
@@ -189,7 +228,7 @@ pre {
   margin: 0 2px;
   padding: 6px 0;
   border: none;
-  border-radius: 6px;
+  border-radius: var(--radius);
   background: transparent;
   color: var(--text-soft);
   font-size: 16px;
@@ -201,10 +240,14 @@ pre {
   color: var(--text);
 }
 
+.side-toggle {
+  transition: background var(--fast), color var(--fast);
+}
+
 .side-toggle-closed {
   flex-basis: 28px;
-  border: 1px solid var(--green-border);
   background: var(--surface);
+  box-shadow: var(--shadow-panel);
 }
 
 .side-toggle-label {
@@ -300,9 +343,9 @@ pre {
 
 .panel {
   background: var(--surface);
-  border: 1px solid var(--green-border);
-  border-radius: 8px;
-  padding: 12px;
+  border-radius: var(--radius-large);
+  box-shadow: var(--shadow-panel);
+  padding: 12px 14px;
   overflow-y: auto;
 }
 
@@ -317,13 +360,26 @@ button {
   color: var(--text);
   padding: 6px 12px;
   border: 1px solid var(--green-line);
-  border-radius: 6px;
+  border-radius: var(--radius);
   background: var(--surface);
   cursor: pointer;
+  transition: background var(--fast), border-color var(--fast), box-shadow var(--fast),
+    color var(--fast), transform var(--fast);
 }
 
 button:hover:not(:disabled) {
   background: var(--green-logo);
+  border-color: var(--green-dark);
+}
+
+/* Pressed: the button sinks a pixel. */
+button:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+button:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
 }
 
 button:disabled {
@@ -338,21 +394,39 @@ button.primary {
   border-color: var(--green-button);
   color: var(--text);
   font-weight: 600;
+  box-shadow: 0 1px 3px rgba(22, 36, 15, 0.15);
 }
 
+/* The main button rises a little under the mouse. */
 button.primary:hover:not(:disabled) {
   background: var(--green-button);
+  border-color: var(--green-button);
   filter: brightness(1.08);
+  box-shadow: 0 3px 10px rgba(108, 156, 46, 0.35);
+  transform: translateY(-1px);
 }
 
-/* A button that looks like a link (no box). */
-button.link,
-button.link:hover:not(:disabled) {
+/* A button that looks like a link ("Edit", "Admin", "Start over"): green
+   text without a box; under the mouse a soft green pill appears around it
+   (the small padding is the room for the pill). */
+button.link {
   border: none;
-  padding: 0;
+  padding: 1px 7px;
+  border-radius: var(--radius-pill);
   background: none;
   color: var(--green-deep);
-  text-decoration: underline;
+  font-weight: 600;
+  font-size: 13px;
+}
+
+button.link:hover:not(:disabled) {
+  border: none;
+  background: var(--green-logo);
+  color: var(--green-dark);
+}
+
+button.link:disabled {
+  opacity: 0.45;
 }
 
 textarea,
@@ -362,15 +436,17 @@ input[type="text"] {
   font: inherit;
   padding: 8px;
   border: 1px solid var(--green-line);
-  border-radius: 6px;
+  border-radius: var(--radius);
+  transition: border-color var(--fast), box-shadow var(--fast);
 }
 
-/* The field being typed in gets a dark green edge. */
+/* The field being typed in gets a dark green edge and a soft ring. */
 textarea:focus,
 select:focus,
 input:focus {
-  outline: 2px solid var(--green-dark);
-  outline-offset: -1px;
+  outline: none;
+  border-color: var(--green-dark);
+  box-shadow: var(--focus-ring);
 }
 
 input[type="date"],
@@ -379,7 +455,7 @@ input[type="number"] {
   font: inherit;
   padding: 3px 4px;
   border: 1px solid var(--green-line);
-  border-radius: 6px;
+  border-radius: var(--radius);
 }
 
 /* A panel title with a link ("Edit") at the right. */
@@ -392,7 +468,7 @@ input[type="number"] {
 /* One entry while a list is being edited (temporary facts, calendar). */
 .edit-row {
   padding: 6px 0;
-  border-bottom: 1px solid var(--green-border);
+  border-bottom: 1px dashed var(--green-border);
 }
 
 .edit-row input[type="text"],
@@ -423,9 +499,19 @@ input[type="number"] {
   gap: 14px;
 }
 
+/* Small choice buttons (EN / DE, Full / Small / Hide, keep / discard):
+   pills without a border; the chosen one is dark green. */
 .chip {
   padding: 2px 10px;
   margin-left: 4px;
+  border-color: transparent;
+  border-radius: var(--radius-pill);
+  background: var(--green-page-soft);
+  font-size: 12.5px;
+}
+
+.chip:hover:not(:disabled) {
+  border-color: transparent;
 }
 
 .chip-active,
@@ -433,6 +519,7 @@ input[type="number"] {
   background: var(--green-dark);
   border-color: var(--green-dark);
   color: white;
+  font-weight: 600;
 }
 
 /* ---------- diagram ---------- */
@@ -446,10 +533,20 @@ input[type="number"] {
 .diagram-head {
   display: flex;
   justify-content: space-between;
+  gap: 12px;
 }
 
-.diagram-toggle {
-  margin-left: 14px;
+/* In a narrow column the legend wraps onto a second line, not the title. */
+.diagram-head h2 {
+  white-space: nowrap;
+}
+
+.diagram-head .legend {
+  text-align: right;
+}
+
+button.link.diagram-toggle {
+  margin-left: 8px;
 }
 
 /* The drawing fills the space below the title as far as it can without
@@ -485,7 +582,8 @@ input[type="number"] {
   left: 10px;
   right: 10px;
   z-index: 10;
-  box-shadow: 0 8px 30px rgba(22, 36, 15, 0.3);
+  box-shadow: var(--shadow-window);
+  animation: grow-in 0.18s ease-out;
 }
 
 .diagram-large .diagram-box svg {
@@ -505,15 +603,155 @@ input[type="number"] {
   stroke-width: 1.2px;
 }
 
-/* The running node glows softly. Mermaid puts the class name on the node. */
-.diagram-box .running > * {
-  animation: glow 1.6s ease-in-out infinite;
+/* The compact diagram of the main page (CompactDrawing.jsx): the same look
+   as the Mermaid drawing. Stage boxes very light green with a title; nodes
+   white with a light green border; arrows a soft green, dashed when the step
+   only sometimes follows. */
+.compact-drawing {
+  font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
 }
 
-@keyframes glow {
-  50% {
-    filter: drop-shadow(0 0 6px rgba(211, 154, 28, 0.9)); /* --warn */
+.compact-drawing text {
+  text-anchor: middle;
+  dominant-baseline: central;
+}
+
+.compact-drawing .stage rect {
+  fill: var(--green-page-soft);
+  stroke: var(--green-border);
+}
+
+.compact-drawing .stage text {
+  font-size: 12px;
+  fill: var(--green-deep);
+}
+
+.compact-drawing .edge {
+  fill: none;
+  stroke: #7d9a7c; /* a little darker than --green-line */
+  stroke-width: 1.2px;
+  stroke-linejoin: round;
+}
+
+.compact-drawing .edge-dashed {
+  stroke-dasharray: 4 3;
+}
+
+.compact-drawing .arrow-head {
+  fill: #7d9a7c;
+}
+
+.compact-drawing .node rect,
+.compact-drawing .node circle {
+  fill: var(--surface);
+  stroke: var(--green-line);
+  stroke-width: 1px;
+}
+
+.compact-drawing .node text {
+  font-size: 12.5px;
+  fill: var(--text);
+}
+
+/* A short green note on a node's lower edge, e.g. "Sent". The pale outline
+   keeps it readable where it crosses the node's border. */
+.compact-drawing .node .mark {
+  text-anchor: end;
+  font-size: 10.5px;
+  font-weight: 600;
+  fill: var(--green-dark);
+  stroke: var(--green-page-soft);
+  stroke-width: 3px;
+  paint-order: stroke;
+}
+
+.compact-drawing .node .end-ring {
+  fill: var(--green-line);
+}
+
+/* The node states, as in the legend. */
+.compact-drawing .running rect,
+.compact-drawing .running circle {
+  fill: var(--warn-soft);
+  stroke: var(--warn);
+  stroke-width: 2px;
+}
+
+.compact-drawing .done rect,
+.compact-drawing .done circle {
+  fill: var(--ok-strong);
+  stroke: var(--green-dark);
+  stroke-width: 1.5px;
+}
+
+.compact-drawing .waiting rect,
+.compact-drawing .waiting circle {
+  fill: var(--error-bg);
+  stroke: var(--error);
+  stroke-width: 2.5px;
+}
+
+.compact-drawing .skipped rect,
+.compact-drawing .skipped circle {
+  fill: var(--skipped-bg);
+  stroke: var(--skipped);
+}
+
+.compact-drawing .skipped text {
+  fill: #98a29b;
+}
+
+.compact-drawing .node {
+  cursor: default;
+}
+
+/* The running node pulses: an amber glow that swells and fades, and its
+   border thickens with it. Mermaid puts the class name on the node's group;
+   its box is the first shape inside (rect, or a path in newer versions).
+   The node waiting for a volunteer pulses red, slower and calmer. */
+.diagram-box .running > rect,
+.diagram-box .running > path,
+.diagram-box .running > polygon {
+  animation: pulse-running 1.2s ease-in-out infinite;
+}
+
+.diagram-box .waiting > rect,
+.diagram-box .waiting > path,
+.diagram-box .waiting > polygon {
+  animation: pulse-waiting 2.4s ease-in-out infinite;
+}
+
+@keyframes pulse-running {
+  0%,
+  100% {
+    filter: drop-shadow(0 0 1px rgba(211, 154, 28, 0.4)); /* --warn */
+    stroke-width: 2px;
   }
+  50% {
+    filter: drop-shadow(0 0 9px rgba(211, 154, 28, 1));
+    stroke-width: 3.5px;
+  }
+}
+
+@keyframes pulse-waiting {
+  0%,
+  100% {
+    filter: drop-shadow(0 0 0 rgba(194, 80, 63, 0)); /* --error */
+  }
+  50% {
+    filter: drop-shadow(0 0 7px rgba(194, 80, 63, 0.75));
+  }
+}
+
+/* Nodes react to the mouse (their explanation appears below them). */
+.diagram-box .node {
+  transition: opacity var(--fast);
+}
+
+.diagram-box .node:hover > rect,
+.diagram-box .node:hover > path,
+.diagram-box .node:hover > polygon {
+  filter: drop-shadow(0 2px 4px rgba(22, 36, 15, 0.25));
 }
 
 /* The legend dots: the border colours of the nodes (STYLES in
@@ -528,14 +766,83 @@ input[type="number"] {
 
 .dot-running {
   background: var(--warn);
+  animation: blink 1.2s ease-in-out infinite; /* in step with the node */
+}
+
+@keyframes blink {
+  50% {
+    opacity: 0.35;
+  }
 }
 
 .dot-done {
-  background: var(--ok);
+  background: var(--green-dark);
 }
 
 .dot-waiting {
-  background: var(--info);
+  background: var(--error);
+}
+
+.dot-skipped {
+  background: var(--skipped);
+}
+
+/* A node this email does not need: pale, so the path that is taken stands out. */
+.diagram-box .skipped {
+  opacity: 0.75;
+}
+
+/* The box shown while the mouse is over a node: what the node does, its
+   state for the selected case, and its result. GraphDiagram.jsx sets where
+   it is (`left` is the middle of the node, hence the shift by half). */
+.diagram-tip {
+  position: fixed;
+  z-index: 20;
+  transform: translateX(-50%);
+  max-width: 340px;
+  padding: 6px 9px;
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: var(--shadow-raised);
+  animation: fade-in 0.12s ease-out;
+  font-size: 12.5px;
+  line-height: 1.4;
+  pointer-events: none; /* the mouse stays on the node below */
+}
+
+.tip-state {
+  margin-left: 6px;
+  padding: 0 5px;
+  border-radius: 4px;
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  background: var(--neutral-bg);
+}
+
+.tip-done {
+  background: var(--ok-strong);
+}
+
+.tip-running {
+  background: var(--warn-bg);
+}
+
+.tip-waiting {
+  background: var(--error-bg);
+  color: var(--error-text);
+}
+
+.tip-skipped {
+  background: var(--skipped-bg);
+  color: var(--muted);
+}
+
+.tip-result {
+  margin-top: 3px;
+  color: var(--text-soft);
 }
 
 /* ---------- email list ---------- */
@@ -546,36 +853,75 @@ input[type="number"] {
   padding: 0;
 }
 
+/* Compact rows without frames: every email has the same background and a
+   thin darker-green line underneath separates it from the next one. */
+.email-list li:not(:last-child) {
+  border-bottom: 1px solid var(--green-border);
+}
+
 .email {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 3px;
+  gap: 1px;
   width: 100%;
-  margin-bottom: 6px;
+  padding: 6px 8px;
+  border: none;
+  border-radius: var(--radius);
+  line-height: 1.3;
   text-align: left;
 }
 
-/* Every second email is a shade darker, so the boxes are easy to tell apart. */
-.email-list li:nth-child(even) .email {
-  background: var(--surface-soft);
-}
-
 .email-list li .email:hover {
-  background: var(--green-logo);
+  background: var(--green-page-soft);
 }
 
-/* The selected email: the box green, a dark edge and a thick bar on the
-   left. Written with .email-list in front so it wins over the rules above. */
-.email-list .email-selected,
-.email-list li:nth-child(even) .email-selected {
-  border-color: var(--green-dark);
+.email-list .email:active {
+  transform: none; /* a row does not sink like a button */
+}
+
+/* The selected email: the highlight green and a thick dark bar on the left.
+   Written with .email-list in front so it wins over the rules above. */
+.email-list .email-selected {
   background: var(--green-logo);
   box-shadow: inset 4px 0 0 var(--green-dark);
 }
 
+/* First line of an email: subject on the left, received date on the right. */
+.email-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+  width: 100%;
+}
+
+/* Read emails have a normal subject; unread ones a bold subject with a
+   small dark-green dot in front, as in most mail programs. */
 .email-subject {
-  font-weight: 600;
+  font-weight: 400;
+}
+
+.email-unread .email-subject {
+  font-weight: 700;
+}
+
+.email-unread .email-subject::before {
+  content: "";
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-right: 6px;
+  border-radius: 50%;
+  background: var(--green-dark);
+  vertical-align: middle;
+}
+
+.email-date {
+  flex-shrink: 0; /* the date never wraps; a long subject wraps instead */
+  font-size: 12px;
+  color: var(--muted);
+  white-space: nowrap;
 }
 
 /* ---------- status labels ---------- */
@@ -583,18 +929,38 @@ input[type="number"] {
 .status,
 .flag {
   display: inline-block;
-  padding: 1px 8px;
-  border-radius: 10px;
+  padding: 1px 9px;
+  border-radius: var(--radius-pill);
   font-size: 12px;
+  font-weight: 500;
   background: var(--neutral-bg);
 }
 
+/* While the assistant works on an email, its label breathes gently. */
 .status-running {
   background: var(--warn-bg);
+  animation: breathe 1.6s ease-in-out infinite;
 }
 
+@keyframes breathe {
+  50% {
+    background: var(--warn-soft);
+  }
+}
+
+/* The two statuses that need a volunteer stand out, in strong colours and
+   bold: waiting for review in red (most urgent), new in orange. An error
+   keeps the pale red, running the pale yellow. */
 .status-waiting_for_review {
-  background: var(--info-bg);
+  background: var(--error);
+  color: #ffffff; /* white on this red: contrast about 4.8:1 */
+  font-weight: 600;
+}
+
+.status-new {
+  background: var(--action);
+  color: var(--text);
+  font-weight: 600;
 }
 
 .status-reply_sent,
@@ -637,10 +1003,50 @@ input[type="number"] {
 }
 
 .message {
+  position: relative; /* the corner logo is placed relative to the message */
+  display: flex; /* the organiser's icon on the left, the text next to it */
+  gap: 10px;
   padding: 10px;
   margin-bottom: 10px;
-  border-radius: 8px;
+  border-radius: var(--radius-large);
   background: var(--surface-soft); /* an email from outside */
+  animation: slide-in 0.2s ease-out; /* a new message slides in */
+}
+
+@keyframes slide-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+
+.message-body {
+  flex: 1;
+  min-width: 0; /* lets long lines wrap instead of widening the message */
+}
+
+/* The organiser's icon: a circle with the sender's initials. */
+.avatar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: var(--green-dark);
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+/* The small Kulturraum logo in the top-right corner of a reply. */
+.message-logo {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  height: 24px;
+  border-radius: var(--radius-small);
 }
 
 .message-kulturraum {
@@ -654,9 +1060,9 @@ input[type="number"] {
 .box {
   padding: 12px;
   margin-top: 10px;
-  border: 1px solid var(--green-border);
-  border-radius: 8px;
+  border-radius: var(--radius-large);
   background: var(--green-logo);
+  animation: slide-in 0.2s ease-out;
 }
 
 .box p {
@@ -666,7 +1072,7 @@ input[type="number"] {
 .banner {
   padding: 10px;
   margin: 10px 0;
-  border-radius: 8px;
+  border-radius: var(--radius-large);
 }
 
 .banner p {
@@ -680,6 +1086,19 @@ input[type="number"] {
 
 .banner-working {
   background: var(--warn-soft);
+}
+
+/* A pulsing amber dot in front of "The assistant is working…". */
+.banner-working::before {
+  content: "";
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 8px;
+  border-radius: 50%;
+  background: var(--warn);
+  vertical-align: middle;
+  animation: blink 1.2s ease-in-out infinite;
 }
 
 .banner-ok {
@@ -726,7 +1145,9 @@ input[type="number"] {
   background: var(--warn-soft);
 }
 
-.detail-missing {
+/* rejected: a proposed value a check ruled out, as red as missing. */
+.detail-missing,
+.detail-rejected {
   background: var(--error-soft);
 }
 
@@ -738,7 +1159,8 @@ input[type="number"] {
   border-left-color: var(--warn);
 }
 
-.detail-missing th {
+.detail-missing th,
+.detail-rejected th {
   border-left-color: var(--error);
 }
 
@@ -828,8 +1250,8 @@ input[type="number"] {
 }
 
 .box-warning {
-  border-color: var(--warn);
   background: var(--warn-soft);
+  box-shadow: inset 4px 0 0 var(--warn); /* a bar on the left, like the banners */
 }
 
 .note {
@@ -854,14 +1276,71 @@ input[type="number"] {
   padding-left: 18px;
 }
 
+/* The left column: the emails on top take what TemporaryInfo leaves. */
+.left-stack {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 0;
+}
+
+.left-stack > .panel:first-child {
+  flex: 1;
+  min-height: 0;
+}
+
+/* TemporaryInfo: as high as its content, at most a quarter of the column;
+   more than that scrolls (.panel has overflow-y: auto). */
+.temporary-panel {
+  flex: 0 0 auto;
+  max-height: 25%;
+}
+
+.temporary-none {
+  margin: 0;
+}
+
+/* ---------- large window (TemporaryInfo "Expand") ---------- */
+
+/* A dimmed layer over the whole page, with the window in its middle. */
+.overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: rgba(22, 36, 15, 0.35); /* --text, see-through */
+  animation: fade-in 0.15s ease-out;
+}
+
+.modal {
+  width: min(760px, 100%);
+  max-height: 85vh;
+  padding: 20px 24px;
+  box-shadow: var(--shadow-window);
+  animation: grow-in 0.18s ease-out;
+}
+
+@keyframes fade-in {
+  from { opacity: 0; }
+}
+
+@keyframes grow-in {
+  from { opacity: 0; transform: scale(0.96); }
+}
+
 /* ---------- calendar preview ---------- */
 
 .calendar {
   margin-top: 8px;
   padding: 10px;
-  border: 1px solid var(--green-border);
-  border-radius: 8px;
+  border-radius: var(--radius-large);
   background: var(--surface);
+  box-shadow: var(--shadow-raised);
+  animation: slide-in 0.2s ease-out;
 }
 
 .calendar-head {
@@ -872,8 +1351,8 @@ input[type="number"] {
 
 .calendar-head button {
   padding: 0 8px;
+  margin: 0;
   font-size: 18px;
-  text-decoration: none;
 }
 
 /* Seven columns: one per weekday. The marks: a day with an event is filled
@@ -894,7 +1373,7 @@ input[type="number"] {
 .calendar-day {
   padding: 3px 0;
   border: 2px solid transparent;
-  border-radius: 6px;
+  border-radius: var(--radius);
 }
 
 .calendar-busy {
@@ -947,8 +1426,8 @@ input[type="number"] {
   width: 420px;
   padding: 24px;
   background: var(--surface);
-  border: 1px solid var(--green-border);
-  border-radius: 8px;
+  border-radius: var(--radius-large);
+  box-shadow: var(--shadow-raised);
 }
 
 .login-head {
@@ -970,7 +1449,7 @@ input[type="number"] {
   font: inherit;
   padding: 8px;
   border: 1px solid var(--green-line);
-  border-radius: 6px;
+  border-radius: var(--radius);
 }
 
 .login-box p {
@@ -1010,7 +1489,7 @@ input[type="number"] {
   margin: -12px -12px 0;
   padding: 12px;
   background: var(--surface);
-  border-bottom: 1px solid var(--green-border);
+  box-shadow: 0 4px 6px -4px rgba(22, 36, 15, 0.15); /* a soft edge, not a line */
   z-index: 1;
 }
 
@@ -1047,7 +1526,7 @@ input[type="number"] {
   flex-direction: column;
   gap: 4px;
   padding: 4px 8px;
-  border-radius: 4px;
+  border-radius: var(--radius-small);
 }
 
 /* Every second row is a little darker, so the eye can follow a line from
@@ -1069,7 +1548,8 @@ input[type="number"] {
 
 /* The input field (with the allowed range before it), or a prompt's
    "Expand" link, sits at the right end. */
-.setting-input {
+.setting-input,
+button.link.setting-input {
   margin-left: auto;
   display: flex;
   align-items: center;
@@ -1096,7 +1576,7 @@ input[type="number"] {
   position: fixed;
   z-index: 20;
   padding: 6px 9px;
-  border-radius: 6px;
+  border-radius: var(--radius);
   background: var(--green-deep);
   color: white;
   font-size: 12.5px;
@@ -1129,7 +1609,7 @@ button.help-open:hover:not(:disabled) {
   margin-top: 12px;
   padding: 8px 10px;
   background: var(--surface-soft);
-  border-radius: 6px;
+  border-radius: var(--radius);
 }
 
 .node-card summary {
@@ -1156,7 +1636,7 @@ button.help-open:hover:not(:disabled) {
   padding: 3px 6px;
 }
 
-/* ---------- costs today (admin page, CostsToday.jsx) ---------- */
+/* ---------- costs boxes (admin page, Costs.jsx) ---------- */
 
 /* The total next to the title, also seen while the box is folded. */
 .costs-total {
@@ -1191,7 +1671,7 @@ button.help-open:hover:not(:disabled) {
   padding: 3px 8px 3px 0;
   text-align: left;
   vertical-align: top;
-  border-bottom: 1px solid var(--green-border);
+  border-bottom: 1px solid var(--green-page-soft);
 }
 
 .costs-table th {

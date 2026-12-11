@@ -4,8 +4,10 @@
 // volunteer has decided about each fact (see backend/app/planning/nodes.py).
 //
 // Per fact:  Keep     store it as it is
-//            Update   change the text or the end date, then store it
-//            Discard  do not store it
+//            Edit     change the text or the end date, then store it
+//            Cancel   do not store it (sent as the action "discard")
+// Every kept fact goes to the temporary information (left column), with or
+// without an end date. The staff remove it there when it no longer holds.
 // At the end: continue (the reply is sent or rewritten), or go back to the
 // draft because the volunteer's own input was wrong.
 
@@ -37,7 +39,7 @@ export default function KnowledgeReview({ caseData, onAnswer, busy, t }) {
       choices: choices.map((choice) => ({
         action: choice.action ?? "discard",
         fact: choice.fact,
-        until: choice.until || null, // empty date = a permanent fact
+        until: choice.until || null, // empty date = valid until someone removes it
       })),
       back_to_draft: backToDraft,
     });
@@ -54,7 +56,6 @@ export default function KnowledgeReview({ caseData, onAnswer, busy, t }) {
           <div key={index} className="note">
             <div className="check-head">
               <span className={`status kind-${note.kind}`}>{t(`kind_${note.kind}`)}</span>
-              <span className="muted">{note.topic}</span>
             </div>
 
             {note.kind === "conflict" && (
@@ -64,7 +65,7 @@ export default function KnowledgeReview({ caseData, onAnswer, busy, t }) {
               </div>
             )}
 
-            {choice.action === "update" ? (
+            {choice.action === "edit" ? (
               <>
                 <textarea rows={2} value={choice.fact} onChange={(e) => change(index, { fact: e.target.value })} />
                 <label className="muted">
@@ -81,7 +82,7 @@ export default function KnowledgeReview({ caseData, onAnswer, busy, t }) {
             )}
 
             <div className="row">
-              {["keep", "update", "discard"].map((action) => (
+              {["keep", "edit", "discard"].map((action) => (
                 <button
                   key={action}
                   className={choice.action === action ? "chip chip-active" : "chip"}

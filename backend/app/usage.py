@@ -47,7 +47,7 @@ end slightly above the limit.
 import json
 import os
 import threading
-from datetime import date
+from datetime import date, timedelta
 
 from langchain_core.callbacks import BaseCallbackHandler
 
@@ -145,6 +145,46 @@ def today() -> dict:
     day["breakdown"].sort(key=lambda row: row["cost"], reverse=True)
     limit = get("daily_cost_limit")
     return {**day, "limit": limit, "limit_reached": day["cost"] >= limit}
+
+
+def _combined(days: list[dict]) -> dict:
+    """Several days added up into one: totals, and a breakdown in which the
+    rows of the same source and model are merged (most expensive first)."""
+    result = {**_empty(), "breakdown": []}
+    rows = {}  # (source, model) -> merged row
+    for day in days:
+        for key in _empty():
+            result[key] += day[key]
+        for row in _with_breakdown(day)["breakdown"]:
+            merged = rows.setdefault(
+                (row["source"], row["model"]),
+                {"source": row["source"], "model": row["model"], **_empty(), "calls_without_cost": 0},
+            )
+            for key in (*_empty(), "calls_without_cost"):
+                merged[key] += row[key]
+    result["breakdown"] = sorted(rows.values(), key=lambda row: row["cost"], reverse=True)
+    return result
+
+
+def summary() -> dict:
+    """What the admin page shows: today (with the limit), the last 7 days
+    (today and the 6 days before it), and every day in the file.
+
+    The total also says since when it counts (`since`, "YYYY-MM-DD"): the
+    first day with at least one call, or None if there is none yet."""
+    with _lock:
+        days = _load()
+    week_start = (date.today() - timedelta(days=6)).isoformat()
+    # The keys are "YYYY-MM-DD", so comparing them as text compares the dates.
+    last_7_days = [day for key, day in days.items() if key >= week_start]
+    return {
+        "today": today(),
+        "last_7_days": _combined(last_7_days),
+        "total": {
+            **_combined(list(days.values())),
+            "since": min((key for key, day in days.items() if day["calls"]), default=None),
+        },
+    }
 
 
 def limit_reached() -> bool:
