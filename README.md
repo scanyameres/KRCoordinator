@@ -3,6 +3,8 @@
 Coordination assistant for the Kulturraum, a volunteer-run cultural space in Lindau.
 It helps volunteers answer the emails that arrive, above all event proposals.
 
+- In one page: [docs/user/Pitch.md](docs/user/Pitch.md); a bit more detail: [docs/user/Overview.md](docs/user/Overview.md)
+- How to use it, with examples: [docs/user/UserGuide.md](docs/user/UserGuide.md)
 - What it should do: [docs/Requirements.md](docs/Requirements.md)
 - What the project is and how it is built: [docs/Architecture.md](docs/Architecture.md)
 - Status of the course tasks: [docs/TASKS.md](docs/TASKS.md)
@@ -115,12 +117,13 @@ Terminal 2, the interface (Node.js), in the `frontend` folder:
 npm run dev
 ```
 
-Then open <http://localhost:5173>.
+Then open <http://localhost:5173>. A fuller walk-through with examples is in
+[docs/user/UserGuide.md](docs/user/UserGuide.md).
 
 1. Select an email on the left and press "Let the assistant work on it".
 2. Watch the diagram at the top of the middle column ("Enlarge" shows it
-   bigger): the running step is yellow, finished steps are green, and the
-   review step turns blue when it waits for you.
+   bigger): the running step is amber, finished steps are green, and the
+   review step turns red when it waits for you.
 3. On the right, the kind of request appears. For an event request the event
    details fill in: green is confirmed, orange is still in discussion, red is
    missing. "Show calendar" at the calendar check opens a small calendar.

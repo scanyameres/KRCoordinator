@@ -89,7 +89,7 @@ function nodeStates(caseData, source = "") {
     waiting.add(caseData.review_type === "knowledge" ? "review_knowledge" : "human_review");
   }
   if (running.size || done.size) done.add("__start__");
-  if (done.size && ["reply_sent", "event_confirmed", "handled_manually"].includes(caseData.status)) {
+  if (done.size && ["reply_sent", "event_confirmed", "handled_manually", "ignored"].includes(caseData.status)) {
     done.add("__end__");
   }
   // A used tool is shown as running while an agent next to it is running,

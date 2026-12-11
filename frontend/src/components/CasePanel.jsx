@@ -11,6 +11,8 @@
 //   event_confirmed,
 //   handled_manually    a box to type in the organiser's answer
 //   error               the error and a retry button
+//   ignored             a note that the email asks for nothing (a bill,
+//                       spam...) and the reason; nothing else to do here
 
 import { useState } from "react";
 import DraftReview from "./DraftReview.jsx";
@@ -78,6 +80,15 @@ export default function CasePanel({ email, caseData, actions, busy, actionError,
       )}
 
       {status === "running" && <div className="banner banner-working">{t("working")}</div>}
+
+      {/* Scope check: a bill, a payment confirmation or spam. The assistant
+          stopped after sorting it; the volunteer decides outside the tool. */}
+      {status === "ignored" && (
+        <div className="banner banner-ignored">
+          <p>{t("ignoredNote")}</p>
+          {caseData.category_reason && <p className="muted">{caseData.category_reason}</p>}
+        </div>
+      )}
 
       {/* A failed run. The status is "error" when earlier steps were saved, and
           "new" when the failure came before anything was saved. */}

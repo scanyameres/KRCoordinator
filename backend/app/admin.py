@@ -17,7 +17,7 @@ prompt or setting.
 import json
 import sqlite3
 
-from app import settings
+from app import reports, settings
 from app.calendar_store import load_events
 from app.config import (
     CALENDAR,
@@ -28,6 +28,7 @@ from app.config import (
     OPENROUTER_API_KEY,
     PAST_EMAILS_INDEX,
     REPO_ROOT,
+    REPORTS_DIR,
     SENT_EMAILS,
     SETTINGS_FILE,
     USAGE_FILE,
@@ -166,6 +167,7 @@ def system_status() -> dict:
                 KNOWLEDGE_DIR,
                 f"{len(document_topics())} documents, {len(list_temporary())} temporary facts",
             ),
+            _file("Problem reports", REPORTS_DIR, f"{reports.count_reports()} reports"),
         ],
         "emails_in_inbox": len(load_emails()),
     }

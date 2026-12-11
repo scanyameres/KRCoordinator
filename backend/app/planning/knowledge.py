@@ -1,9 +1,10 @@
 """What the assistant can look up: the Kulturraum's documents and the calendar.
 
 The documents are the real Kulturraum documents, one Markdown file per topic in
-`backend/knowledge` (personal phone numbers left out). They are changed by
-hand (in the repository), never by the app, with one exception:
-`temporary_information.md`, the staff's notes. Every fact a volunteer keeps
+`backend/knowledge` (personal phone numbers left out). They are changed on
+purpose only: in the repository, or on the admin page (`save_document`, after
+two warnings, with a copy of the old text). The one file the assistant writes
+to itself is `temporary_information.md`, the staff's notes. Every fact a volunteer keeps
 during a review goes there (`add_staff_fact`), with or without an end date,
 and the staff remove it again in the interface. Nothing typed in the
 interface changes the documents themselves, so a wrong fact stays visible in
@@ -17,7 +18,7 @@ emails (RAG) is in `past_emails.py`.
 
 import re
 import threading
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from typing import Literal
 
 from langchain_core.runnables import RunnableConfig
@@ -25,7 +26,7 @@ from langchain_core.tools import tool
 from langgraph.config import get_stream_writer
 
 from app import calendar_store
-from app.config import KNOWLEDGE_DIR
+from app.config import DOCUMENT_HISTORY, KNOWLEDGE_DIR
 from app.settings import get
 
 TEMPORARY_FILE = KNOWLEDGE_DIR / "temporary_information.md"
@@ -60,6 +61,47 @@ def load_info(*topics: str) -> str:
 def document_topics() -> list[str]:
     """The names of all Kulturraum documents, e.g. "values"."""
     return sorted(path.stem for path in KNOWLEDGE_DIR.glob("*.md"))
+
+
+def document_list() -> list[dict]:
+    """Every document with its size and when it was last changed, for the admin page."""
+    result = []
+    for topic in document_topics():
+        path = KNOWLEDGE_DIR / f"{topic}.md"
+        text = path.read_text(encoding="utf-8")
+        result.append({
+            "name": topic,
+            "characters": len(text),
+            "lines": len(text.splitlines()),
+            "changed": datetime.fromtimestamp(path.stat().st_mtime).isoformat(timespec="minutes"),
+        })
+    return result
+
+
+def document_text(topic: str) -> str:
+    """The whole text of one document. ValueError if there is no such document."""
+    if topic not in document_topics():
+        raise ValueError(f"There is no document '{topic}'.")
+    return (KNOWLEDGE_DIR / f"{topic}.md").read_text(encoding="utf-8")
+
+
+def save_document(topic: str, text: str) -> None:
+    """Replace a document with the text edited on the admin page.
+
+    The old text is copied to `DOCUMENT_HISTORY` first (e.g.
+    `values-2026-12-11T14-05-00.md`), so a wrong change can be undone by hand.
+    Only existing documents can be changed: no new files, no file names from
+    outside the knowledge folder.
+    """
+    old = document_text(topic)  # also refuses unknown names
+    if not text.strip():
+        raise ValueError("A document cannot be empty.")
+    with _write_lock:
+        DOCUMENT_HISTORY.mkdir(parents=True, exist_ok=True)
+        stamp = datetime.now().strftime("%Y-%m-%dT%H-%M-%S")
+        (DOCUMENT_HISTORY / f"{topic}-{stamp}.md").write_text(old, encoding="utf-8")
+        text = text.replace("\r\n", "\n")  # browsers send Windows line ends
+        (KNOWLEDGE_DIR / f"{topic}.md").write_text(text.rstrip("\n") + "\n", encoding="utf-8")
 
 
 def _expired(line: str) -> bool:

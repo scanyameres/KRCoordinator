@@ -20,6 +20,9 @@
 // marked › hides the case information or shows it again (SideToggle). The
 // emails column cannot be hidden: the strip took too much space.
 //
+// "Report a problem" in the header (components/ReportProblem.jsx) saves a
+// snapshot of the selected case and of the app for the developers.
+//
 // The "Admin" button in the header switches to the admin page
 // (components/AdminPage.jsx: the whole graph, the settings, and what the AI
 // models cost today) and back. The email columns are only hidden meanwhile,
@@ -39,6 +42,7 @@ import TemporaryInfo from "./components/TemporaryInfo.jsx";
 import { ResizableSide, SideToggle, SplitColumn } from "./components/Layout.jsx";
 import Login from "./components/Login.jsx";
 import AdminPage from "./components/AdminPage.jsx";
+import ReportProblem from "./components/ReportProblem.jsx";
 // The Kulturraum logo. Importing a picture gives its address (a text), which
 // goes into <img src=...>; Vite puts the file into the built site.
 // The source file is frontend/design/kr_logo_bckg.png; this is a copy.
@@ -212,6 +216,12 @@ export default function App() {
           <span className="muted demo-note">{t("demoNote")}</span>
         </div>
         <div className="header-right">
+          <ReportProblem
+            page={view}
+            emailId={selectedId}
+            context={{ language, action_error: actionError, api_reachable: apiReachable, case_status: caseData?.status }}
+            t={t}
+          />
           <button className="link" onClick={() => setView(view === "admin" ? "cases" : "admin")}>
             {t(view === "admin" ? "backToCases" : "admin")}
           </button>

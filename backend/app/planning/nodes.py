@@ -78,7 +78,7 @@ from app.planning.state import (
     missing_details,
     unsettled_details,
 )
-from app.triage import EVENT, classify_conversation
+from app.triage import EVENT, NOT_RELEVANT, classify_conversation
 
 # Which documents each step reads (VALUES_DOCS etc.) is set in `app/settings.py`.
 
@@ -323,8 +323,22 @@ def classify_email(state: CaseState, config: RunnableConfig) -> dict:
     Then the planning is done, and the email is answered like any other
     question. This is what keeps a confirmed event from being checked and
     confirmed again with every further email.
+
+    Scope check: an email that asks the Kulturraum for nothing (a payment
+    confirmation, a bill, spam: `not_relevant`) takes no path at all. The
+    case is marked "ignored" and the run ends (`route_after_triage`).
     """
     result = classify_conversation(conversation_text(state))
+    if result.category == NOT_RELEVANT:
+        # Scope check: nothing to answer. The run ends here (`route_after_triage`).
+        return {
+            "category": result.category,
+            "category_reason": result.reason,
+            "path": "ignored",
+            "status": "ignored",
+            "first_reply_needed": False,
+            "steps": [f"classify_email: {result.category} (ignored: no reply, no draft)"],
+        }
     # The thread_id of the run is the id of the case.
     entry = calendar_store.event_of_case(config["configurable"]["thread_id"])
     path = "event" if result.category == EVENT and entry is None else "general"
@@ -342,6 +356,19 @@ def classify_email(state: CaseState, config: RunnableConfig) -> dict:
         "first_reply_needed": result.needs_time and not state.get("acknowledgement"),
         "steps": [step],
     }
+
+
+def route_after_triage(state: CaseState) -> Literal["auto_response", "__end__"]:
+    """Router of the conditional edge after `classify_email`.
+
+    An email that asks the Kulturraum for nothing (`not_relevant`: a payment
+    confirmation, a bill, spam) ends the run at once: the case shows as
+    "ignored" and a volunteer deals with it outside the tool. Every other
+    email goes on ("__end__" is LangGraph's name for END).
+    """
+    if state["path"] == "ignored":
+        return "__end__"
+    return "auto_response"
 
 
 def route_by_category(

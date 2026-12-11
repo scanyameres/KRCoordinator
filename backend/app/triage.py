@@ -7,6 +7,11 @@ path a case takes: the event checks, or a general answer. The same call also
 says whether the answer will take the team some days (`needs_time`); only
 then is a first short reply sent (`auto_response`).
 
+One category is a scope check: `not_relevant` marks emails that ask the
+Kulturraum for nothing (payment confirmations, bills of its own purchases,
+newsletters, advertising, spam). The graph ends right after triage for them:
+no reply, no draft. A volunteer deals with them outside the tool.
+
 "Structured output" here uses function calling. The model is given the
 `TriageResult` schema as if it were a tool and must "call" it; LangChain then
 parses the arguments into a `TriageResult` object. No tool is ever executed.
@@ -27,6 +32,8 @@ from app.usage import named, tracker
 
 # The category that sends a case through the event checks.
 EVENT = "event_planning"
+# The category of emails the assistant ignores (the scope check).
+NOT_RELEVANT = "not_relevant"
 
 
 class TriageResult(BaseModel):
@@ -40,6 +47,7 @@ class TriageResult(BaseModel):
         "financing",
         "flyer",
         "other",
+        "not_relevant",
     ] = Field(
         description=(
             "'event_planning': the sender wants to host an event at the "
@@ -48,9 +56,16 @@ class TriageResult(BaseModel):
             "'participation': joining, attending, registering for an event, or tickets. "
             "'accessibility': access and mobility questions. "
             "'equipment': questions about furniture or technology, without a booking. "
-            "'financing': donations, receipts, funding, invoices, payments. "
+            "'financing': a person asking about donations, receipts, funding, "
+            "invoices or payments. "
             "'flyer': a flyer or poster. "
-            "'other': everything else, for example offers to volunteer or general questions."
+            "'other': everything else a person asks or offers, for example offers "
+            "to volunteer or general questions. "
+            "'not_relevant': nothing to answer, because nobody asks the Kulturraum "
+            "anything: automatic messages such as payment confirmations, bills or "
+            "order and shipping notices for purchases the Kulturraum made, "
+            "newsletters, advertising, and spam. When in doubt, do not choose "
+            "'not_relevant': a person's request must never be ignored."
         )
     )
     reason: str = Field(description="One short sentence in English explaining the choice.")

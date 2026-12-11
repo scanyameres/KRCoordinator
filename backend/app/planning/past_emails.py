@@ -220,6 +220,30 @@ def index_size() -> tuple[int, int]:
     return len(records), len(threads)
 
 
+def index_summary() -> dict:
+    """What the admin page shows about the search index (it cannot be edited there).
+
+    One chunk is one past email (see `to_documents`). Read from the saved
+    file, so no embedding call is made and nothing is paid.
+    """
+    if not available():
+        return {"available": False}
+    records = json.loads(PAST_EMAILS_INDEX.read_text(encoding="utf-8")).values()
+    lengths = [len(record["text"]) for record in records]
+    first = next(iter(records), {})
+    return {
+        "available": True,
+        "chunks": len(lengths),
+        "conversations": len({record["metadata"]["thread_id"] for record in records}),
+        "average_characters": round(sum(lengths) / len(lengths)) if lengths else 0,
+        "vector_size": len(first.get("vector", [])),
+        "embedding_model": first.get("metadata", {}).get("embedding_model"),
+        "embedding_model_now": get("embedding_model"),
+        "built": datetime.fromtimestamp(PAST_EMAILS_INDEX.stat().st_mtime).isoformat(timespec="minutes"),
+        "megabytes": round(PAST_EMAILS_INDEX.stat().st_size / 1_000_000, 1),
+    }
+
+
 # ---------------------------------------------------------------------------
 # Search
 # ---------------------------------------------------------------------------

@@ -11,7 +11,7 @@ The solution serves as coordination assistant for the Kulturraum, a non-profit c
 - A RAG with previous emails is available for consultation, in order to assess the suitability of a newly proposed event.
 - For now, automation can only be done internally, so the outputs are drafts (emails, events, flyers, ...). Humans will still review each artifact before sending or publishing.
 
-There are two major flows to solve: emailing (for event planning), and communications.
+There are two major flows: emailing (for event planning), and communications. The first delivery covers emailing; communications (newsletter, newspaper) is future work, see the end of this file.
 
 ### Emailing
 
@@ -24,6 +24,8 @@ The Hetzner webmail and the app must not contradict each other, since some volun
 - Every email is labelled with one category: "Event Organisers", "Participants", "Finances", "Administration", "Receipts" or "Others". Short emails that probably have a quick or urgent answer get a second label, "Quick". The labels are visible in the webmail, preferably as labels; the category may be a folder if labels are not possible, but "Quick" is always a label.
 - The short first reply ("we will get back to you") is sent automatically, without review, once per conversation. Not every email gets one: the triage decides whether the answer will take the team some days (an event request, anything a person must decide or look up). A quick question gets no first reply; its answer is the first reply. The diagram shows a green "Sent" on the step once the reply has gone out. (Sending is still simulated.)
 - What volunteers do in the webmail (read, move, delete) is reflected in the app.
+- Emails that ask the Kulturraum for nothing (payment confirmations, bills of its own purchases, newsletters, advertising, spam) are ignored: no first reply and no draft. The case shows as "ignored" with the reason, and volunteers deal with it outside the tool. When unsure, the assistant treats an email as a real request. (Built.)
+- Replies never share private information about other people, conversations or events. What was public anyway may be shared (which events took place, when, who organised them); contact details, costs, payments, personal circumstances and how an event was organised (time spent, number of emails, problems) may not. (Built, as a rule in the prompts.)
 Our focus is event planning. When a human opens the app, they will most likely select an email flagged as "event planning" and the email and its context will be fed to the conversation. This can start the flow:
 
 0. The agent first decides what the email is about. Only a request to host an event goes through steps 2 to 4. For anything else (donations, participation, accessibility, general questions) the agent finds out what is asked, reads the Kulturraum documents it needs, and drafts an answer; the draft is marked as uncertain when a person should decide.
@@ -70,16 +72,12 @@ Alternatively, for an existing event there can also be modifications:
 10. Request to cancel a scheduled event.
 
 
-### Communications
-
-The GUI shows a small preview of the existing events in form of a simplified calender. As per user request, two event-related communications can be generated:
-
-Newsletter: the user can provide feedback about how recent events went, incl. pictures, attendance, or remarkable facts. With that, a short newsletter can be drafted, sharing those highlights from the last N days, and then sharing the calendar with the upcoming activities in the next N days.
-
-Newspaper: an email to the local newspaper can be drafted, with a list of upcoming events, briefly described. The newspaper will add them to the "agenda" section.
-
 ## Interface
 
+- Above the emails list, a search field (subject or sender) and a status
+  filter: all, to do (new, error, waiting for review), unread, waiting for
+  review, done (replied, confirmed, handled manually, ignored). The filters
+  only hide emails; a line says how many are hidden, with "Show all".
 - The emails are on the left and the case information on the right, both
   using the whole height. The diagram and the conversation share the centre; the diagram fills the
   width of the centre.
@@ -158,7 +156,24 @@ Newspaper: an email to the local newspaper can be drafted, with a list of upcomi
   At the limit the assistant stops until the next day or until the limit is
   raised. The same numbers (without a limit) are shown for the last 7 days
   and in total ("since" the first day with a recorded call). The main page shows nothing about cost.
-- On the admin page the models are chosen from lists, every limit shows its
+- The admin page has a "Documents" part next to "Settings": the Kulturraum
+  documents with their size and last change, each with an "Edit" button.
+  Editing is guarded twice: a warning before the text opens, and another
+  before it is saved. The old text is kept, so a wrong change can be undone.
+  Below, a read-only summary of the search index of past emails (chunks,
+  conversations, embedding model, when it was built). The index cannot be
+  edited on the admin page.
+- A "Report a problem" button in the header, on both pages, opens a small
+  window where the volunteer may say what went wrong. It saves a snapshot of
+  the selected case and of the app (settings changed, temporary information,
+  today's costs, the error on screen) as a file, for the developers to look at
+  later. Nothing is sent by email.
+- On the admin page the models are chosen from lists. Only small, cheap
+  "everyday" models from different providers are offered (OpenAI, Anthropic,
+  Google, DeepSeek): the assistant answers routine requests from fixed
+  documents, and what is too complex for these models goes to a human, not to
+  a bigger model. Every model in the list works with the current OpenRouter key.
+- On the admin page every limit shows its
   allowed range, the groups of settings can be folded, explanations appear
   when hovering over the (?) of a setting, and the settings panel can be
   made wider by dragging.
@@ -167,3 +182,13 @@ Newspaper: an email to the local newspaper can be drafted, with a list of upcomi
   are compact rows without frames, separated by a thin green line, and
   the statuses that need a volunteer stand out: "waiting for review" in red,
   "new" in orange.
+
+## Future work (not part of the first delivery)
+
+### Communications (newsletter, newspaper)
+
+The GUI shows a small preview of the existing events in form of a simplified calender. As per user request, two event-related communications can be generated:
+
+Newsletter: the user can provide feedback about how recent events went, incl. pictures, attendance, or remarkable facts. With that, a short newsletter can be drafted, sharing those highlights from the last N days, and then sharing the calendar with the upcoming activities in the next N days.
+
+Newspaper: an email to the local newspaper can be drafted, with a list of upcoming events, briefly described. The newspaper will add them to the "agenda" section.

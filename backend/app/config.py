@@ -87,6 +87,15 @@ CALENDAR = REPO_ROOT / "backend" / "data" / "calendar.json"
 # Delete the file to go back to all defaults.
 SETTINGS_FILE = REPO_ROOT / "backend" / "data" / "settings.json"
 
+# Earlier versions of the Kulturraum documents: before a document is changed
+# on the admin page, its old text is copied here, with the time in its name.
+# Ignored by git.
+DOCUMENT_HISTORY = REPO_ROOT / "backend" / "data" / "document_history"
+
+# "Report a problem": one JSON file per report, with a snapshot of the case and
+# of the app at that moment, for review later (`app/reports.py`). Ignored by git.
+REPORTS_DIR = REPO_ROOT / "backend" / "data" / "reports"
+
 # How many tokens the models used and what they cost, per day (`app/usage.py`).
 # The daily cost limit is checked against it. Ignored by git. Delete the file
 # to start counting from zero.

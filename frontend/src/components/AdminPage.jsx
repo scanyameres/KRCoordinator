@@ -1,4 +1,8 @@
-// The admin page, opened with the "Admin" button in the header. Two columns:
+// The admin page, opened with the "Admin" button in the header. Two columns.
+// The right one has two parts, chosen with the buttons at its top:
+// "Settings" (below) and "Documents" (components/DocumentsSection.jsx: the
+// Kulturraum documents, editable after two warnings, and the search index of
+// past emails, read-only).
 //
 //   +-------------------------------+-------------------------+
 //   | GraphDiagram, detailed: every | Status (read-only)      |
@@ -35,6 +39,7 @@
 import { useEffect, useState } from "react";
 import { api } from "../api.js";
 import Costs from "./Costs.jsx";
+import DocumentsSection from "./DocumentsSection.jsx";
 import GraphDiagram from "./GraphDiagram.jsx";
 import { ResizableSide } from "./Layout.jsx";
 
@@ -55,6 +60,7 @@ export default function AdminPage({ caseData, language, t }) {
   const [usage, setUsage] = useState(null); // { today, last_7_days, total }: calls, tokens and cost, from the API
   const [node, setNode] = useState(null); // the clicked node, or null: all settings
   const [openGroups, setOpenGroups] = useState(OPEN_AT_FIRST); // {group: unfolded?}
+  const [section, setSection] = useState("settings"); // "settings" or "documents"
 
   // Load the diagram, the settings and the status once, when the page opens.
   useEffect(() => {
@@ -135,16 +141,33 @@ export default function AdminPage({ caseData, language, t }) {
         t={t}
       >
         <div className="panel-head">
-          <h2>{t("settingsTitle")}</h2>
+          {/* The two parts of this column; the chosen one is highlighted. */}
           <div className="row">
-            <button className="primary" disabled={!unsaved} onClick={save}>
-              {t("save")}
-            </button>
-            <button disabled={!unsaved} onClick={() => { setEdits({}); setError(""); }}>
-              {t("discardChanges")}
-            </button>
+            {["settings", "documents"].map((name) => (
+              <button
+                key={name}
+                className={section === name ? "chip chip-active" : "chip"}
+                onClick={() => setSection(name)}
+              >
+                {t(name === "settings" ? "settingsTitle" : "docsTitle")}
+              </button>
+            ))}
           </div>
+          {section === "settings" && (
+            <div className="row">
+              <button className="primary" disabled={!unsaved} onClick={save}>
+                {t("save")}
+              </button>
+              <button disabled={!unsaved} onClick={() => { setEdits({}); setError(""); }}>
+                {t("discardChanges")}
+              </button>
+            </div>
+          )}
         </div>
+
+        {/* Hidden, not removed, so unsaved settings are kept meanwhile. */}
+        {section === "documents" && <DocumentsSection language={language} t={t} />}
+        <div hidden={section !== "settings"}>
         {error && <p className="banner banner-error">{error}</p>}
         {saved && !unsaved && <p className="muted">{t("settingsSaved")}</p>}
         <p className="muted">{t("settingsNote")}</p>
@@ -222,6 +245,7 @@ export default function AdminPage({ caseData, language, t }) {
             );
           })
         )}
+        </div>
       </ResizableSide>
     </div>
   );

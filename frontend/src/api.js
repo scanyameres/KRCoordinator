@@ -56,6 +56,13 @@ export const api = {
   //   { calls, input_tokens, output_tokens, cost, limit, limit_reached,
   //     breakdown: [{ source, model, calls, input_tokens, output_tokens, cost, calls_without_cost }] }
   usage: () => request("/usage"),
+  // Admin page, documents: { documents: [{ name, characters, lines, changed }],
+  //                          past_emails_index: { available, chunks, conversations, ... } }
+  documents: () => request("/documents"),
+  document: (name) => request(`/documents/${name}`), // { name, text }
+  saveDocument: (name, text) => post(`/documents/${name}`, { text }, "PUT"),
+  // "Report a problem": { note, page, email_id, client } -> { ok, file }
+  report: (report) => post("/reports", report),
   retry: (id) => post(`/cases/${id}/retry`),
   reset: (id) => request(`/cases/${id}`, { method: "DELETE" }),
   resetAll: () => request("/cases", { method: "DELETE" }), // every case at once

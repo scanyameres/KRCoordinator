@@ -176,6 +176,8 @@ def case_status(case_id: str) -> str:
     event_confirmed     the confirmation was sent and the event is in the
                         calendar; the conversation may still go on
     handled_manually    a volunteer rejected the draft and took over
+    ignored             the email asks the Kulturraum for nothing (a bill, a
+                        payment confirmation, spam): no reply, no draft
     """
     with _lock:
         progress = dict(_progress.get(case_id) or {})
@@ -230,6 +232,8 @@ def not_applicable(state: dict) -> list[str]:
     sent with an earlier email of the case (`first_reply_needed`).
     """
     skipped = [] if state.get("first_reply_needed", True) else ["auto_response"]
+    if state.get("path") == "ignored":  # the run ends right after triage
+        return [name for name in get_graph().nodes if name not in ("__start__", "classify_email")]
     if state.get("path") == "general":
         return skipped + ["extract_event_details", *CHECKS, "decide", *DRAFTERS, "add_to_calendar"]
     if state.get("path") != "event":
@@ -423,7 +427,7 @@ def reset(case_id: str) -> None:
     Its emails (the first one and any added later) become unread again in
     the mailbox, as before the case was started.
     """
-    _require(case_id, "new", "error", "waiting_for_review", *ANSWERED)
+    _require(case_id, "new", "error", "waiting_for_review", "ignored", *ANSWERED)
     added = [email_id for email_id, case in _load_links().items() if case == case_id]
     mark_read([case_id, *added], read=False)
     get_graph().checkpointer.delete_thread(case_id)

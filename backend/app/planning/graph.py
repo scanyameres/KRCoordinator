@@ -4,6 +4,9 @@
       |
     classify_email                 (triage: what is the conversation about?)
       |
+      +-- asks us for nothing -----> END   (scope check: bill, payment
+      |   (conditional edge)               confirmation, spam: "ignored")
+      v
     auto_response                  (first short reply; only for a new case)
       |
       +-- not an event request --> answer_general_request --> human_review
@@ -112,7 +115,11 @@ def build_graph(checkpointer=None):
     builder.add_node("send_reply", nodes.send_reply)
 
     builder.add_edge(START, "classify_email")
-    builder.add_edge("classify_email", "auto_response")
+    # Conditional edge (scope check): an email that asks the Kulturraum for
+    # nothing (a bill, a payment confirmation, spam) ends the run here.
+    builder.add_conditional_edges(
+        "classify_email", nodes.route_after_triage, ["auto_response", END]
+    )
 
     # Conditional edge: an event request goes on to the checks, anything else
     # to the agent that answers from the documents.

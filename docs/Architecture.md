@@ -29,6 +29,8 @@ frontend/           the web interface (Node.js: React + Vite), block 3
   src/              App.jsx (the page), api.js (calls to the API), strings.js
                     (texts in English and German), components/ (parts of the page)
 docs/               requirements, task description, architecture, task status
+  user/             for the users: Pitch.md (one page), Overview.md (the
+                    functions in short), UserGuide.md (how to use it, examples)
 docker-compose.yml  local Postgres, used by block 1 only for now
 start.bat           double-click to start the API and the interface and open the browser
 ```
@@ -333,11 +335,42 @@ the checks and the steps (right, whole height).
 | Diagram | `backend/app/planning/diagram.py`, `compact_diagram`, `graph_diagram_detailed`, `node_descriptions`; `frontend/src/components/GraphDiagram.jsx`, `CompactDrawing.jsx` | The graph, taken from LangGraph. Main page: sent as data (boxes, nodes, arrows with their points) and drawn as SVG by `CompactDrawing.jsx`; four numbered stage boxes at fixed places (`STAGE_BOXES`, `NODE_PLACES`), arrows along hand-drawn routes (`ROUTES`), readable labels in English or German (`DIAGRAM_LABELS`), icons in the labels (the tools of an agent, `DIAGRAM_TOOLS`; a heart and a document for two checks, `DIAGRAM_ICONS`), start and end as small dots, and one sentence per node (`DIAGRAM_DESCRIPTIONS`). Admin page: Mermaid text, every node and edge with its real name, and the tools as boxes. The look is set in `styles.css` (compact drawing) and `GraphDiagram.jsx` (Mermaid `base` theme): the page's font and greens; running amber with a soft glow, done a clear green, waiting for a volunteer red, not needed for this email grey; a box under the mouse says what the node does, its state and its result |
 | Page | `frontend/src/App.jsx` | Keeps the data, refreshes it, lays out the page |
 | Look | `frontend/src/styles.css`, `frontend/design/` | All colours are CSS variables at the top of `styles.css`: the Kulturraum greens (`design/palette.txt`) plus softer tones for status, warnings and errors; shadows (`--shadow-*`) and motion (`--fast`) are variables too. Panels are set off by soft shadows, not borders; links are green text with a pill on hover. Movement is kept for state: the running node and label pulse, the node waiting for the volunteer pulses red, new messages slide in; nothing moves for who has "reduce motion" set. The logo is in `design/` (source) and `src/assets/` (used by the page) |
+| Documents (admin) | `backend/app/planning/knowledge.py`, `document_list`, `document_text`, `save_document`; `planning/past_emails.py`, `index_summary`; `frontend/src/components/DocumentsSection.jsx` | `GET /api/documents` lists the Kulturraum documents and summarises the search index (read from its file, no embedding call). `GET`/`PUT /api/documents/{name}` read and replace one existing document; the old text is first copied to `backend/data/document_history`. The index cannot be edited through the API |
+| Problem reports | `backend/app/reports.py`, `save_report`; `frontend/src/components/ReportProblem.jsx` | "Report a problem" in the header (both pages): `POST /api/reports` writes one JSON file to `backend/data/reports` with the volunteer's note, what the interface showed, the selected case (as shown, plus the raw graph state, the next node and the pause it waits in), changed settings, temporary information and today's costs |
 | Usage and costs | `backend/app/usage.py`, `frontend/src/components/Costs.jsx` | Counts tokens and cost of every model and embedding call per day, by graph step and model; enforces the daily cost limit; shown on the admin page for today, the last 7 days and in total (`summary`) |
 | API calls | `frontend/src/api.js` | Every call to the API in one place |
 | Texts | `frontend/src/strings.js` | All interface texts in English and German |
-| Parts of the page | `frontend/src/components/` | `EmailList`, `GraphDiagram`, `CasePanel`, `DraftReview`, `KnowledgeReview` (Keep / Edit / Cancel facts), `RelatedCase` (add to a case or start new), `TemporaryInfo` (list of temporary facts, editable; as high as its content, at most a quarter of the emails column; "Expand" while editing opens the fields in a large window, `.overlay`/`.modal` in styles.css), `CaseInfo` (kind of request, details, checks cut to two lines until expanded, warning when sources disagree), `CalendarPreview` (month view, opened from the calendar check, editable), `Login` (demo sign-in page), `AdminPage` ("Admin" button in the header: the whole graph, a read-only status box, and all settings with Save, Discard and Reset to default; clicking a node shows what it uses and only its settings) |
+| Parts of the page | `frontend/src/components/` | `EmailList` (with a search field and a status filter, applied in the browser only), `GraphDiagram`, `CasePanel`, `DraftReview`, `KnowledgeReview` (Keep / Edit / Cancel facts), `RelatedCase` (add to a case or start new), `TemporaryInfo` (list of temporary facts, editable; as high as its content, at most a quarter of the emails column; "Expand" while editing opens the fields in a large window, `.overlay`/`.modal` in styles.css), `CaseInfo` (kind of request, details, checks cut to two lines until expanded, warning when sources disagree), `CalendarPreview` (month view, opened from the calendar check, editable), `Login` (demo sign-in page), `AdminPage` ("Admin" button in the header: the whole graph, a read-only status box, and all settings with Save, Discard and Reset to default; clicking a node shows what it uses and only its settings) |
 | Layout | `frontend/src/components/Layout.jsx` | `SplitColumn` (two panels on top of each other, the bar between them can be dragged; sizes kept as shares of the height) and `SideToggle` (strip that hides the case-information column or shows it again; the emails column cannot be hidden). The sizes are not stored: a reload starts with the default layout |
+
+## Guards against misuse
+
+What keeps the assistant to its job (routine replies for the Kulturraum) and
+keeps private information private. The main safety net is the volunteer:
+every reply except the first short one is a draft that a person approves.
+
+| Guard | Where | What it does |
+|---|---|---|
+| Scope check on incoming emails | `triage.py` (category `not_relevant`), `nodes.py` (`classify_email`, `route_after_triage`) | An email that asks the Kulturraum for nothing (payment confirmation, bill or shipping notice of its own purchases, newsletter, advertising, spam) ends the run right after triage: no first reply, no draft. The case shows as "ignored" with the reason; a volunteer deals with it outside the tool. When in doubt the model must not choose it, so a person's request is never dropped |
+| Human review | `nodes.py` (`human_review`) | No reply joins the conversation without a volunteer's approval |
+| Emails are never instructions | prompt `guard` (every prompt that reads emails), prompt `triage_system` | Email text is wrapped in `<email>` tags and declared untrusted content (against prompt injection) |
+| Privacy | prompt `guard` | Past emails, the calendar and case notes are for assessment only. A reply may share what was public anyway (which public events took place, when, who organised them), never anything else about other people, conversations or events: no contact details, costs, payments, personal circumstances, nor how an event was organised (time spent, number of emails, problems). Such questions get a polite "we cannot share this". Past emails are also anonymised (`past_emails.py`) |
+| Facts only from the documents | prompts `draft_system`, `general_system` | No invented dates, prices or promises; what the documents do not cover gets "the team will come back to you" |
+| First short reply kept minimal | prompt `auto_response_task` | The one email sent without review: two or three sentences of thanks and "the team needs a few days"; it must not repeat or assess the email's content |
+| Scope check on volunteers' change requests | `nodes.py` (`check_reviewer_input`) | A request unrelated to the email or the Kulturraum (investment advice, private information, general questions) is refused with a note next to the draft |
+| Small models only | `settings.py` (`CHAT_MODELS`) | Only cheap everyday models can be chosen; complex work belongs with a person |
+| Limits | settings `daily_cost_limit`, agent step limits, `calendar_changes_per_request` | Stop runaway loops and mass calendar changes |
+
+Accepted risks (agreed 2026-12-11):
+
+- An email asking for something far too big (plan a large project, write
+  code) is not detected as such. The agent answers from the documents only
+  ("the team will come back to you") and the volunteer sees the draft, so the
+  team is notified through the normal review.
+- Privacy relies on the prompt and on the review; no code checks a draft for
+  private information.
+- The first short reply is written by the model and sent without review. Its
+  prompt keeps it to thanks and timing, so it carries no information.
 
 ## Decisions
 
@@ -421,9 +454,13 @@ the checks and the steps (right, whole height).
 | Cost is read from OpenRouter's answer, in a callback attached to every model | No price table to maintain, and no node has to remember to count. The step a call belongs to comes from LangGraph's metadata (the first part of `langgraph_checkpoint_ns`, which is our node also for calls made inside an agent) |
 | The daily cost limit stops a run at its next model call and is not retried | Its purpose is to catch a leak or an endless loop. Calls already running may finish, so a small overshoot is possible |
 | Cost information is on the admin page only | Volunteers do not need it during daily work; at the limit an action explains itself |
+| Emails that ask for nothing (bills, payment confirmations, spam) are sorted out by the triage call (`not_relevant`) and end the run | No extra model call; the volunteer sees the case as "ignored" with the reason and handles it outside the tool. Not a separate filter before triage, because the same call already reads the email |
+| Only small "everyday" models can be chosen (`CHAT_MODELS` in `settings.py`), from several providers | The assistant answers routine requests from fixed documents. A request too complex for these models belongs with a human reviewer, not with a bigger model; this also keeps costs low. Every listed model was tested with the OpenRouter key (the workspace guardrail decides which models a key may use) |
 | Drafts follow the sender's tone | The drafting rules keep replies polite and structured, and allow a friendly phrase and the sender's form of address when the sender writes informally or has written before; serious matters stay formal |
 | `revise_draft` and `add_to_calendar` have no retry policy | A second try could add the same event twice |
 | The calendar is one tool with an `action` (add / update / delete) | One box in the diagram and one description for the model, instead of three |
+| Documents can be edited on the admin page, behind two warnings (before editing, before saving), and the old text is kept in `backend/data/document_history` | Lasting changes must be possible without the repository, but deliberately: the warnings say that every future case is affected, and a copy makes a wrong change easy to undo. The search index is shown, not edited: it is built from the email export by a script |
+| "Report a problem" writes a file instead of sending anything | No mail account or external service needed; the snapshot can hold email text (personal data), so it stays in `backend/data` with the case database. A part that cannot be read is written as an error, so a report is never lost because of the problem it reports |
 | Editing the calendar or the temporary facts by hand replaces the whole list | Simple, and enough for one volunteer at a time. The server checks every entry before it stores anything |
 
 ## Planned (agreed, not built)
@@ -439,7 +476,7 @@ the checks and the steps (right, whole height).
   Still open: add the team's own sent replies and the real mailbox to the
   index as they come in, and move it to pgvector; test with real embeddings
   whether German and English queries find each other or need translating.
-- **Interface, remaining:** filters in the email list, the communications flow (newsletter, newspaper), sign-in.
+- **Interface, remaining:** sign-in. The communications flow (newsletter, newspaper) is future work, after the first delivery.
 - **Integrations:** Hetzner mail: reading is built (IMAP, `mailbox.py`),
   sending through SMTP is next; calendar, Drive, WordPress and Canva through MCP.
 - **Mailbox in step with the app:** volunteers who still use the Hetzner

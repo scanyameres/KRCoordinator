@@ -3,6 +3,33 @@
 // Compact rows without frames, separated by a thin green line; the selected
 // one is green with a dark bar; unread ones have a bold subject and a dot:
 // that is done in styles.css (".email-list").
+// Above the list, two filters narrow it down (only in the browser, nothing is
+// asked from the API): a search over subject and sender, and a status filter
+// (see FILTERS below). A short line says how many emails are hidden.
+
+import { useState } from "react";
+
+// Statuses that need a volunteer, and statuses where nothing is left to do.
+// "running" is in neither: the assistant is still working on it.
+const TODO = ["new", "error", "waiting_for_review"];
+const DONE = ["reply_sent", "event_confirmed", "handled_manually", "ignored"];
+
+// The status filter: each option keeps the emails for which its test is true.
+// The statuses come from the backend (planning/cases.py, case_status).
+const FILTERS = {
+  all: () => true,
+  todo: (email) => TODO.includes(email.status),
+  unread: (email) => !email.read,
+  waiting_for_review: (email) => email.status === "waiting_for_review",
+  done: (email) => DONE.includes(email.status),
+};
+
+// Does the search text appear in the subject or the sender? (case ignored)
+function matchesSearch(email, search) {
+  const text = search.trim().toLowerCase();
+  if (!text) return true;
+  return `${email.subject} ${email.sender}`.toLowerCase().includes(text);
+}
 
 // The day an email arrived, short and in the chosen language:
 // "23 Nov" / "23. Nov.", with the year only if it is not this year.
@@ -15,6 +42,11 @@ function receivedDate(isoText, language) {
 }
 
 export default function EmailList({ emails, selectedId, onSelect, onResetAll, busy, language, t }) {
+  const [search, setSearch] = useState("");
+  const [filter, setFilter] = useState("all");
+  const shown = emails.filter((email) => FILTERS[filter](email) && matchesSearch(email, search));
+  const hidden = emails.length - shown.length;
+
   return (
     <section className="panel">
       <div className="panel-head">
@@ -23,8 +55,32 @@ export default function EmailList({ emails, selectedId, onSelect, onResetAll, bu
           {t("startOverAll")}
         </button>
       </div>
+      <div className="email-filters">
+        <input
+          type="text"
+          value={search}
+          placeholder={t("filterSearch")}
+          title={t("filterSearchHint")}
+          onChange={(event) => setSearch(event.target.value)}
+        />
+        <select value={filter} onChange={(event) => setFilter(event.target.value)}>
+          {Object.keys(FILTERS).map((key) => (
+            <option key={key} value={key}>
+              {t(`filter_${key}`)}
+            </option>
+          ))}
+        </select>
+      </div>
+      {hidden > 0 && (
+        <p className="muted email-filter-note">
+          {hidden} {t("filterHidden")}{" "}
+          <button className="link" onClick={() => { setSearch(""); setFilter("all"); }}>
+            {t("filterClear")}
+          </button>
+        </p>
+      )}
       <ul className="email-list">
-        {emails.map((email) => (
+        {shown.map((email) => (
           <li key={email.id}>
             <button
               className={[

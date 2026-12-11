@@ -847,6 +847,30 @@ button.link.diagram-toggle {
 
 /* ---------- email list ---------- */
 
+/* The two filters above the list: search field and status, side by side;
+   they wrap onto two lines when the column is narrow. */
+.email-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-bottom: 4px;
+}
+
+.email-filters input[type="text"] {
+  flex: 1 1 8em;
+  min-width: 0;
+}
+
+.email-filters select {
+  flex: 1 1 8em;
+  min-width: 0;
+}
+
+.email-filter-note {
+  margin: 0 0 4px;
+  font-size: 0.85em;
+}
+
 .email-list {
   list-style: none;
   margin: 0;
@@ -1077,6 +1101,11 @@ button.link.diagram-toggle {
 
 .banner p {
   margin: 6px 0;
+}
+
+/* An email the assistant ignored (a bill, spam): calm grey, nothing urgent. */
+.banner-ignored {
+  background: var(--neutral-bg);
 }
 
 .banner-error {
@@ -1688,4 +1717,37 @@ button.help-open:hover:not(:disabled) {
 
 .costs-table .costs-number:last-child {
   padding-right: 0;
+}
+
+/* ---------- admin page: documents (DocumentsSection) ---------- */
+.doc-table {
+  width: 100%;
+  margin-top: 8px;
+}
+
+/* The large window to edit one document: as tall as the screen allows,
+   the text field takes the room left between warning and buttons. */
+.doc-editor {
+  width: min(960px, 100%);
+  height: 85vh;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.doc-editor textarea {
+  flex: 1;
+  font-family: ui-monospace, Consolas, monospace;
+  font-size: 0.9em;
+  resize: none;
+}
+
+/* ---------- "Report a problem" window (ReportProblem) ---------- */
+.report-window {
+  width: min(520px, 100%);
+}
+
+.report-window textarea {
+  width: 100%;
+  margin-bottom: 8px;
 }

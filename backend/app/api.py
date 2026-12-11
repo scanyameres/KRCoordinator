@@ -21,12 +21,13 @@ from typing import Literal
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel, Field
 
-from app import admin, settings, usage
+from app import admin, reports, settings, usage
 from app.emails import get_email, load_emails, mark_read
 from app.planning import cases
 from app.planning.diagram import compact_diagram, graph_diagram_detailed, node_descriptions
 from app.calendar_store import load_events, save_events
-from app.planning.knowledge import list_temporary, save_temporary
+from app.planning import past_emails
+from app.planning.knowledge import document_list, document_text, list_temporary, save_document, save_temporary
 from app.planning.matching import find_related_case
 
 app = FastAPI(title="KRCoordinator")
@@ -71,6 +72,17 @@ class TemporaryFact(BaseModel):
     until: str | None = Field(None, pattern=DATE)  # the last day; None: until removed
     source: str | None = None
     added: str | None = None
+
+
+class DocumentText(BaseModel):
+    text: str  # the whole document, as edited on the admin page
+
+
+class ProblemReport(BaseModel):
+    note: str = ""  # what went wrong, in the volunteer's words (may be empty)
+    page: Literal["cases", "admin"]
+    email_id: str | None = None  # the selected email, if any
+    client: dict = {}  # what the interface showed (error message, language, ...)
 
 
 class AttachRequest(BaseModel):
@@ -212,6 +224,39 @@ def get_system() -> dict:
     """Read-only details for the admin page: status, storage, and what each
     node of the graph uses (`app/admin.py`)."""
     return {"status": admin.system_status(), "nodes": admin.NODES}
+
+
+@app.get("/api/documents")
+def list_documents() -> dict:
+    """The Kulturraum documents (name, size, last change) and a summary of the
+    search index of past emails. The index is only shown, never edited here."""
+    return {"documents": document_list(), "past_emails_index": past_emails.index_summary()}
+
+
+@app.get("/api/documents/{name}")
+def get_document(name: str) -> dict:
+    """The whole text of one document, to edit it on the admin page."""
+    try:
+        return {"name": name, "text": document_text(name)}
+    except ValueError as error:
+        raise HTTPException(status_code=404, detail=str(error))
+
+
+@app.put("/api/documents/{name}")
+def edit_document(name: str, document: DocumentText) -> dict:
+    """Replace a document; the old text is kept in backend/data/document_history."""
+    try:
+        save_document(name, document.text)
+    except ValueError as error:
+        raise HTTPException(status_code=422, detail=str(error))
+    return {"ok": True}
+
+
+@app.post("/api/reports")
+def report_problem(report: ProblemReport) -> dict:
+    """"Report a problem": save a snapshot for review later (`app/reports.py`)."""
+    name = reports.save_report(report.note.strip(), report.page, report.client, report.email_id)
+    return {"ok": True, "file": name}
 
 
 @app.get("/api/usage")
