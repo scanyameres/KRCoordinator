@@ -1,15 +1,15 @@
 ===== Email 1 =====
 From: Maren Oltmann <maren.oltmann@example.org>
 Date: 23.11.2026 09:14
-Subject: Anfrage: Lesung mit Gespräch im Kulturraum
+Subject: Request: reading and talk at the Kulturraum
 
-Liebes Kulturraum-Team,
+Dear Kulturraum team,
 
-ich bin Autorin aus Wasserburg und habe im Herbst einen Band mit Kurzgeschichten über das Leben am See veröffentlicht. Gerne würde ich bei euch eine Lesung mit anschließendem Gespräch anbieten, offen für alle und ohne Eintritt.
+I am an author from Wasserburg, and this autumn I published a collection of short stories about life by the lake. I would love to offer a reading at your place, followed by a talk, open to everyone and free of charge.
 
-Mir würde ein Abend unter der Woche im Januar gut passen, etwa von 19 bis 21 Uhr. Ich rechne mit 20 bis 30 Gästen. Gibt es bei euch ein Mikrofon und Stühle für so viele Personen?
+A weekday evening in January would suit me well, roughly from 7 to 9 pm. I expect 20 to 30 guests. Do you have a microphone and enough chairs for that many people?
 
-Herzliche Grüße
+Warm regards
 Maren Oltmann
 
 ===== Email 2 =====
@@ -29,13 +29,13 @@ Tobias
 ===== Email 3 =====
 From: Helga Brandl <helga.brandl@example.org>
 Date: 25.11.2026 11:02
-Subject: Spendenquittung
+Subject: Donation receipt
 
-Guten Tag,
+Good day,
 
-ich habe Anfang November 50 Euro an den Kulturraum überwiesen und bräuchte für meine Steuererklärung eine Spendenquittung. An wen kann ich mich dafür wenden?
+At the beginning of November I transferred 50 euros to the Kulturraum, and I need a donation receipt for my tax return. Who can I contact about this?
 
-Vielen Dank und freundliche Grüße
+Many thanks and kind regards
 Helga Brandl
 
 ===== Email 4 =====
@@ -55,37 +55,37 @@ Priya
 ===== Email 5 =====
 From: Jonas Feldkirch <jonas.feldkirch@example.org>
 Date: 29.11.2026 08:47
-Subject: Raum für Geburtstagsfeier am 13. Februar?
+Subject: Room for a birthday party on 13 February?
 
-Hallo zusammen,
+Hello everyone,
 
-ich werde im Februar 40 und suche einen Raum für die Feier mit ungefähr 35 geladenen Gästen aus Familie und Freundeskreis. Wäre der Kulturraum am Samstag, 13. Februar, abends frei? Was würde das kosten, und dürfen wir eigene Getränke und eine Musikanlage mitbringen?
+I am turning 40 in February and am looking for a room for the party, with about 35 invited guests from family and friends. Would the Kulturraum be free on the evening of Saturday, 13 February? What would it cost, and may we bring our own drinks and a sound system?
 
-Viele Grüße
+Best regards
 Jonas Feldkirch
 
 ===== Email 6 =====
 From: Maren Oltmann <maren.oltmann@example.org>
 Date: 02.12.2026 10:05
-Subject: Mein Leseabend – Terminvorschlag
+Subject: My reading evening – proposed date
 
-Hallo zusammen,
+Hello everyone,
 
-danke für eure schnelle Antwort! Ich habe mir die freien Termine angesehen. Der Mittwoch, 20. Januar, von 19 bis 21 Uhr wäre für mich ideal. Ein Mikrofon brauche ich doch nicht, der Raum ist ja nicht so groß.
+thank you for your quick answer! I have looked at the free dates. Wednesday, 20 January, from 7 to 9 pm would be ideal for me. I don't need a microphone after all, the room isn't that big.
 
-Viele Grüße
+Best regards
 Maren
 
 ===== Email 7 =====
 From: Maren Oltmann <maren.oltmann@example.org>
 Date: 03.12.2026 16:30
-Subject: Noch eine Idee: Lesung für Kinder
+Subject: Another idea: a reading for children
 
-Hallo nochmal,
+Hello again,
 
-unabhängig von meinem Abend im Januar hätte ich noch eine zweite Idee: eine Vorlesestunde für Kinder von 5 bis 8 Jahren, an einem Samstagvormittag im April. Wieder kostenlos und offen für alle. Wäre das grundsätzlich möglich?
+separately from my evening in January, I have a second idea: a story hour for children aged 5 to 8, on a Saturday morning in April. Again free of charge and open to everyone. Would that be possible in principle?
 
-Liebe Grüße
+Kind regards
 Maren Oltmann
 
 ===== Email 8 =====
@@ -103,20 +103,63 @@ Tobias and the repair team
 ===== Email 9 =====
 From: Lena Vogt <lena.vogt@example.org>
 Date: 06.12.2026 14:22
-Subject: Raumanfrage: Saatgut-Tauschabend am 18. Februar
+Subject: Room request: seed swap evening on 18 February
 
-Hallo liebes Kulturraum-Team,
+Hello dear Kulturraum team,
 
-wir sind eine kleine Gruppe von Hobbygärtnerinnen aus Lindau und möchten bei euch einen Saatgut-Tauschabend veranstalten: Alle bringen Samen aus dem eigenen Garten mit und tauschen sie, dazu erzählen wir uns, was im letzten Jahr gut gewachsen ist. Der Abend ist kostenlos und offen für alle, auch ohne eigenes Saatgut.
+we are a small group of hobby gardeners from Lindau and would like to hold a seed swap evening at your place: everyone brings seeds from their own garden to swap, and we tell each other what grew well last year. The evening is free and open to everyone, also to people without seeds of their own.
 
-Titel: Saatgut-Tauschabend
-Datum: Donnerstag, 18. Februar
-Zeit: 19:00 bis 21:00 Uhr (Aufbau ab 18:30, um 21:30 ist alles aufgeräumt)
-Erwartete Personen: etwa 15
-Ausstattung: nur die Stühle und die Teeecke, sonst bringen wir alles selbst mit
-Barrierefreiheit: keine besonderen Bedürfnisse bekannt
+Title: Seed swap evening
+Date: Thursday, 18 February
+Time: 19:00 to 21:00 (setting up from 18:30, everything tidied away by 21:30)
+Expected people: about 15
+Equipment: only the chairs and the tea corner, we bring everything else ourselves
+Accessibility: no special needs known
 
-Ich bin die Ansprechpartnerin, erreichbar unter dieser E-Mail-Adresse oder unter 0151 23456789.
+I am the contact person, reachable at this email address or on 0151 23456789.
 
-Viele Grüße
+Best regards
+Lena Vogt
+
+===== Email 10 =====
+From: Moebelwerk Shop <no-reply@moebelwerk-shop.example.com>
+Date: 07.12.2026 07:58
+Subject: Your order #48213 has shipped
+
+Hello Kulturraum Lindau,
+
+Good news: your order #48213 is on its way.
+
+12 x Stacking chair "Lina", oak
+1 x Folding table 180 x 80 cm
+
+Carrier: Parcel Express, tracking number PX-7731-0098-DE
+Expected delivery: Thursday, 10 December, between 8:00 and 14:00.
+
+The invoice is attached as a PDF. Please do not reply to this email; it was sent automatically.
+
+Your Moebelwerk team
+
+===== Email 11 =====
+From: Karl Huber <karl.huber@example.org>
+Date: 08.12.2026 12:31
+Subject: Wheelchair access
+
+Hello,
+
+I use a wheelchair and would like to come to one of your evening events. Can I get into the room without steps, and is there an accessible toilet nearby?
+
+Thank you,
+Karl Huber
+
+===== Email 12 =====
+From: Lena Vogt <lena.vogt@example.org>
+Date: 09.12.2026 18:44
+Subject: Seed swap evening: can we move it?
+
+Hello again,
+
+unfortunately two of us cannot make it on 18 February after all. Could we move the seed swap evening one week later, to Wednesday 24 February, same time (19:00 to 21:00)? Everything else stays the same.
+
+Sorry for the extra work, and thanks!
 Lena Vogt

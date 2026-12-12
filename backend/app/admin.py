@@ -167,7 +167,11 @@ def system_status() -> dict:
                 KNOWLEDGE_DIR,
                 f"{len(document_topics())} documents, {len(list_temporary())} temporary facts",
             ),
-            _file("Problem reports", REPORTS_DIR, f"{reports.count_reports()} reports"),
+            _file(
+                "Problem reports and suggestions",
+                REPORTS_DIR,
+                f"{reports.count_reports()} reports, {reports.count_suggestions()} suggestions",
+            ),
         ],
         "emails_in_inbox": len(load_emails()),
     }

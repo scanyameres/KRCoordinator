@@ -45,9 +45,13 @@ Change or remove an entry when it turns out to be wrong.
 
 ## Room and capacity
 
-- **2026-12-09 · staff:** Rough limits on the number of people: a yoga class
-  with more than 8–10 people, or a concert with more than 100, would be a
-  problem. For other kinds of events, ask staff.
+- **2026-12-12 · staff:** Up to **40 people standing or 25 people seated**
+  the room works for any kind of event; no need to ask staff. The number of
+  people is nice to know, not required: if the organiser does not say how
+  many will come, that is fine. Only when the organiser expects more than 40
+  standing or more than 25 seated should staff be involved.
+- **2026-12-09 · staff:** Exceptions to the limits above: a yoga class with
+  more than 8–10 people would be a problem (mats and floor space).
 
 ## Accessibility
 

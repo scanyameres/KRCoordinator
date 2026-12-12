@@ -9,6 +9,9 @@
 //     the assistant's notes on its answer
 //   - the notes of a check are cut to two lines; "Expand" shows all of them
 //   - a warning if sources disagree, and the trail of steps taken so far
+//   - "Staff to decide": the points staff should decide before the event is
+//     confirmed (worked out by the backend, `staff_reasons` in nodes.py)
+//   - for an event with several dates: every date, a taken one in red
 
 import { useState } from "react";
 import CalendarPreview from "./CalendarPreview.jsx";
@@ -64,15 +67,31 @@ export default function CaseInfo({ caseData, t }) {
 // An event request: the details table and the four checks.
 function EventInfo({ caseData, started, t }) {
   const [showCalendar, setShowCalendar] = useState(false); // opened on demand
-  const requestedDate = caseData.details.find((detail) => detail.name === "date")?.value;
-  const entry = caseData.calendar_event; // set once the event is confirmed
+  const requestedDates = caseData.sessions.map((session) => session.date).filter(Boolean);
+  const entries = caseData.calendar_events; // set once the event is confirmed
 
   return (
     <>
-      {entry && (
-        <p className="banner banner-ok">
-          <strong>{t("inCalendar")}</strong> {entry.date} · {entry.start}–{entry.end} · {entry.title}
-        </p>
+      {entries.length > 0 && (
+        <div className="banner banner-ok">
+          <strong>{t("inCalendar")}</strong>
+          {entries.map((entry) => (
+            <div key={entry.id}>
+              {entry.date} · {entry.start}–{entry.end} · {entry.title}
+            </div>
+          ))}
+        </div>
+      )}
+      {caseData.staff_reasons.length > 0 && (
+        <div className="banner banner-staff">
+          <strong>{t("staffTitle")}</strong>
+          <ul>
+            {caseData.staff_reasons.map((reason, index) => (
+              <li key={index}>{reason}</li>
+            ))}
+          </ul>
+          <p className="muted">{t("staffHint")}</p>
+        </div>
       )}
       <h2>{t("details")}</h2>
       {!started && <p className="muted">{t("notStarted")}</p>}
@@ -96,6 +115,7 @@ function EventInfo({ caseData, started, t }) {
           ))}
         </tbody>
       </table>
+      {caseData.sessions.length > 1 && <Sessions caseData={caseData} t={t} />}
 
       <h2>{t("checks")}</h2>
       {CHECKS.map((name) => {
@@ -117,7 +137,7 @@ function EventInfo({ caseData, started, t }) {
             }
           >
             {name === "calendar" && showCalendar && (
-              <CalendarPreview requestedDate={requestedDate} t={t} />
+              <CalendarPreview requestedDates={requestedDates} caseId={caseData.id} t={t} />
             )}
             {name === "past_emails" && check && <PastEmails check={check} t={t} />}
           </Check>
@@ -198,6 +218,25 @@ function GeneralInfo({ check, t }) {
         t={t}
       />
     </>
+  );
+}
+
+// An event with several dates: a warning and every date. A date the calendar
+// check found taken is red. (The first date is also in the table above.)
+function Sessions({ caseData, t }) {
+  return (
+    <div className="banner banner-warning">
+      <strong>{t("datesTitle")}</strong>
+      <p>{t(caseData.series ? "seriesDates" : "severalDates")}</p>
+      <ul className="sessions">
+        {caseData.sessions.map((session, index) => (
+          <li key={index} className={session.taken ? "session-taken" : ""}>
+            {session.date || "?"} · {session.start || "?"}–{session.end || "?"}
+            {session.taken && ` – ${t("dateTaken")}`}
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }
 

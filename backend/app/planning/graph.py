@@ -137,16 +137,20 @@ def build_graph(checkpointer=None):
     # Fan-in: a list of sources means "decide" waits until all of them are done.
     builder.add_edge(CHECKS, "decide")
 
-    # Conditional edge: the router reads the decision from the state.
-    builder.add_conditional_edges("decide", nodes.route_by_decision, DRAFTERS)
+    # Conditional edge: the router reads the decision from the state. After a
+    # re-check the volunteer's text is kept: straight back to the review.
+    builder.add_conditional_edges("decide", nodes.route_by_decision, [*DRAFTERS, "human_review"])
 
     for drafter in DRAFTERS:
         builder.add_edge(drafter, "human_review")
 
     # human_review, check_reviewer_input and review_knowledge have no outgoing
-    # edges here: they route themselves with Command. revise_draft leads back
-    # to the review.
-    builder.add_edge("revise_draft", "human_review")
+    # edges here: they route themselves with Command (also back to
+    # extract_event_details, for the re-check after a volunteer's input).
+    # Conditional edge: a rewrite goes back to the review, or into the re-check.
+    builder.add_conditional_edges(
+        "revise_draft", nodes.route_after_revision, ["extract_event_details", "human_review"]
+    )
 
     # Conditional edge: a sent confirmation goes on to the calendar.
     builder.add_conditional_edges(

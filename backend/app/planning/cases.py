@@ -27,12 +27,22 @@ from app.calendar_store import forget_case_events
 from app.config import EMAIL_LINKS
 from app.emails import forget_sent_emails, load_emails, mark_read, was_sent
 from app.planning.graph import CHECKS, DRAFTERS, build_graph
-from app.planning.nodes import all_conflicts, rejected_details
-from app.planning.state import DETAIL_NAMES, MANDATORY_DETAILS, detail_status
+from app.planning.nodes import (
+    all_conflicts,
+    is_series,
+    on_event_path,
+    rejected_dates,
+    rejected_details,
+    staff_reasons,
+)
+from app.planning.state import DETAIL_NAMES, MANDATORY_DETAILS, all_sessions, detail_status
 
 
 # The statuses in which a run has ended and the next email can come in.
 ANSWERED = ("reply_sent", "event_confirmed", "handled_manually")
+# Statuses of a case whose event is still being planned: its dates are held
+# as tentative (orange), and staff may still have to decide something.
+PLANNING = ("running", "error", "waiting_for_review", "reply_sent")
 
 
 class CaseError(Exception):
@@ -273,6 +283,14 @@ def case_view(case_id: str) -> dict:
         if name not in running and name not in skipped
     ]
 
+    # Every date of the event; one the calendar check found taken is "taken".
+    taken = rejected_dates(state) if triaged else set()
+    sessions = [
+        {**session, "taken": session["date"] in taken}
+        for session in all_sessions(state.get("event"))
+    ]
+    planning = status in PLANNING
+
     # The details as a list, so the interface can show every field, also the
     # empty ones, each with its status (confirmed, in_discussion, missing,
     # optional). A missing detail is also marked "asked" when the draft asks
@@ -283,13 +301,14 @@ def case_view(case_id: str) -> dict:
     rejected = rejected_details(state) if triaged else []
     details = []
     for name in DETAIL_NAMES:
-        status = detail_status(event, name, rejected)
+        # Not called `status`: that name holds the case's status (returned below).
+        detail_state = detail_status(event, name, rejected)
         details.append({
             "name": name,
             "value": event.get(name),
             "mandatory": name in MANDATORY_DETAILS,
-            "status": status,
-            "asked": asks_back and status == "missing",
+            "status": detail_state,
+            "asked": asks_back and detail_state == "missing",
         })
 
     return {
@@ -310,12 +329,19 @@ def case_view(case_id: str) -> dict:
         "general_check": state.get("general_check"),
         # The case's entry in the calendar, once its event is confirmed.
         "calendar_event": state.get("calendar_event"),
+        # All its entries: an event with several dates has one entry per date.
+        "calendar_events": state.get("calendar_events")
+        or [e for e in [state.get("calendar_event")] if e],
         "path": state.get("path"),
         "acknowledgement": state.get("acknowledgement"),
         # False for a case from before first replies were sent automatically.
         "acknowledgement_sent": was_sent(case_id, state.get("acknowledgement") or ""),
         "details": details,
         "missing": state.get("missing", []),
+        "sessions": sessions,
+        "series": is_series(state.get("event")),
+        # Why staff must decide before the event is confirmed (empty if nothing).
+        "staff_reasons": staff_reasons(state) if planning and triaged else [],
         "checks": {
             "values": state.get("values_check"),
             "calendar": state.get("calendar_check"),
@@ -330,6 +356,13 @@ def case_view(case_id: str) -> dict:
         "knowledge_notes": state.get("knowledge_notes") or [],
         # A message for the volunteer next to the draft (e.g. a refused request).
         "review_note": state.get("review_note"),
+        # The re-check after a volunteer's input (see `continue_review` in
+        # nodes.py): whether this draft comes back from one, the volunteer's
+        # notes on the case, and the facts used for this case but not stored
+        # as temporary information (the interface warns before sending).
+        "rechecked": bool(state.get("recheck")) and status == "waiting_for_review",
+        "staff_notes": [note["text"] for note in state.get("staff_notes") or []],
+        "unstored_facts": state.get("unstored_facts") or [],
         "steps": state.get("steps", []),
     }
 
@@ -383,6 +416,47 @@ def answer_review(case_id: str, answer: dict, kind: str = "draft") -> None:
     if review_type(case_id) != kind:
         raise CaseError("The case is waiting for a different kind of review.")
     launch(case_id, Command(resume=answer), new_email=False)
+
+
+def staff_to_decide(case_id: str) -> bool:
+    """Does this case wait for a staff decision? (marker in the email list)"""
+    if case_status(case_id) not in PLANNING:
+        return False
+    return bool(staff_reasons(get_graph().get_state(config_for(case_id)).values))
+
+
+def tentative_holds(except_case: str | None = None) -> list[dict]:
+    """Dates held for event requests that are still being planned.
+
+    Worked out from the open cases, nothing is stored: every date the
+    organiser asked for (all dates of the event) holds while the case is in
+    planning, unless the calendar check found it taken. A declined request,
+    a confirmed event (it is in the calendar) and a case handled by hand hold
+    nothing. Dates we only offered are not in the event, so they hold nothing.
+
+    Shown in orange in the calendar preview, and given to the calendar check
+    of other cases (`get_calendar`), which leaves the decision to staff.
+    """
+    holds = []
+    for email in load_emails():
+        case_id = email["id"]
+        if case_id == except_case or case_for_email(case_id) != case_id:
+            continue
+        state = get_graph().get_state(config_for(case_id)).values
+        if (
+            not state
+            or not on_event_path(state)
+            or state.get("calendar_event")
+            or state.get("decision") == "decline"
+            or case_status(case_id) not in PLANNING
+        ):
+            continue
+        taken = rejected_dates(state)
+        title = (state.get("event") or {}).get("title") or email["subject"]
+        for session in all_sessions(state.get("event")):
+            if session["date"] and session["date"] not in taken:
+                holds.append({**session, "title": title, "case_id": case_id})
+    return holds
 
 
 def open_cases() -> list[dict]:

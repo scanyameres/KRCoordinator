@@ -45,6 +45,8 @@ export const api = {
   saveTemporary: (facts) => post("/knowledge/temporary", facts, "PUT"),
   // The events in the calendar: [{ id, date, start, end, title, case_id }]
   calendar: () => request("/calendar"),
+  // Dates held for requests still in planning (orange): [{ date, start, end, title, case_id }]
+  calendarHolds: () => request("/calendar/holds"),
   saveCalendar: (events) => post("/calendar", events, "PUT"),
   // Admin page: [{ name, group, label, help, type, value, default, min, max, placeholders }]
   settings: () => request("/settings"),
@@ -61,7 +63,8 @@ export const api = {
   documents: () => request("/documents"),
   document: (name) => request(`/documents/${name}`), // { name, text }
   saveDocument: (name, text) => post(`/documents/${name}`, { text }, "PUT"),
-  // "Report a problem": { note, page, email_id, client } -> { ok, file }
+  // "Report a problem" / "Share a suggestion":
+  //   { kind: "problem" | "suggestion", note, page, email_id, client } -> { ok, file }
   report: (report) => post("/reports", report),
   retry: (id) => post(`/cases/${id}/retry`),
   reset: (id) => request(`/cases/${id}`, { method: "DELETE" }),

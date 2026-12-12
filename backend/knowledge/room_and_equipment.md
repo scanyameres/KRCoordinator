@@ -6,8 +6,8 @@
 ## The room
 
 - One room of **68 m²** at Neugasse 2, Lindau.
-- The official documents give no maximum number of people. Rough limits the
-  team has learned, and details about the toilet, are in
+- The official documents give no maximum number of people. The limits the
+  team uses (40 standing, 25 seated), and details about the toilet, are in
   `learned_information.md`.
 
 ## Always available (immer verfügbar)

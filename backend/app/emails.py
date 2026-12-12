@@ -23,6 +23,7 @@ functions below.
 
 import hashlib
 import json
+import threading
 from datetime import datetime
 
 from app import mailbox
@@ -123,6 +124,12 @@ def mark_read(email_ids: list[str], read: bool = True) -> None:
 # ---------------------------------------------------------------------------
 # Sent replies (simulated)
 # ---------------------------------------------------------------------------
+# Several cases can send at the same moment (each run has its own thread).
+# Reading the list, adding to it and saving it must happen as one step, or
+# two replies sent together would each save a list without the other one.
+_sent_lock = threading.Lock()
+
+
 def load_sent_emails() -> list[dict]:
     """Return every reply sent so far, oldest first."""
     if not SENT_EMAILS.exists():
@@ -131,8 +138,12 @@ def load_sent_emails() -> list[dict]:
 
 
 def _save_sent_emails(sent: list[dict]) -> None:
+    """Write the list to a temporary file first, then put it in place in one
+    step, so a reader never finds a half-written (or empty) file."""
     SENT_EMAILS.parent.mkdir(exist_ok=True)
-    SENT_EMAILS.write_text(json.dumps(sent, indent=2, ensure_ascii=False), encoding="utf-8")
+    temporary = SENT_EMAILS.with_suffix(".tmp")
+    temporary.write_text(json.dumps(sent, indent=2, ensure_ascii=False), encoding="utf-8")
+    temporary.replace(SENT_EMAILS)
 
 
 def send_email(case_id: str, body: str) -> dict:
@@ -149,7 +160,8 @@ def send_email(case_id: str, body: str) -> dict:
         "subject": f"Re: {first.get('subject', '')}".strip(),
         "body": body,
     }
-    _save_sent_emails(load_sent_emails() + [record])
+    with _sent_lock:
+        _save_sent_emails(load_sent_emails() + [record])
     return record
 
 
@@ -162,4 +174,5 @@ def was_sent(case_id: str, body: str) -> bool:
 
 def forget_sent_emails(case_id: str) -> None:
     """Remove the stored replies of one case (when the case starts over)."""
-    _save_sent_emails([mail for mail in load_sent_emails() if mail["case_id"] != case_id])
+    with _sent_lock:
+        _save_sent_emails([mail for mail in load_sent_emails() if mail["case_id"] != case_id])

@@ -170,7 +170,7 @@ def report_tool_use(name: str, detail: str) -> None:
     """
     try:
         get_stream_writer()({"tool": name, "detail": detail})
-    except RuntimeError:
+    except (RuntimeError, KeyError):  # no graph run around this call
         pass
 
 
@@ -187,12 +187,14 @@ def read_document(topic: str) -> str:
 
 
 @tool
-def get_calendar(start_date: str, end_date: str) -> str:
+def get_calendar(start_date: str, end_date: str, config: RunnableConfig) -> str:
     """Show the Kulturraum calendar day by day, with the weekday of each date.
 
     Each line is one day and says "free" or lists the events booked that day,
-    each with its id. Dates are written as YYYY-MM-DD. One lookup covers a
-    limited number of days; a longer period answers with the limit.
+    each with its id. Entries marked "tentative" are held for another request
+    that is still being planned; they have no id. Dates are written as
+    YYYY-MM-DD. One lookup covers a limited number of days; a longer period
+    answers with the limit.
     """
     # The docstring above is what the model reads. Errors are returned as text
     # instead of raised, so the model can correct its input and try again.
@@ -211,6 +213,16 @@ def get_calendar(start_date: str, end_date: str) -> str:
     for event in calendar_store.load_events():
         entry = f"{event['start']}-{event['end']} {event['title']} [id {event['id']}]"
         events_by_day.setdefault(event["date"], []).append(entry)
+    # Dates held by other requests still in planning, without their names
+    # (privacy). The asking case's own dates are left out: `config` is filled
+    # in by LangGraph, its thread_id is the case. Imported here, because
+    # cases.py imports this module through the graph.
+    from app.planning.cases import tentative_holds
+
+    asking = (config.get("configurable") or {}).get("thread_id")
+    for hold in tentative_holds(except_case=asking):
+        times = f"{hold['start']}-{hold['end']}" if hold["start"] and hold["end"] else "time open"
+        events_by_day.setdefault(hold["date"], []).append(f"{times} tentative: held for another request in planning")
 
     lines = []
     day = start

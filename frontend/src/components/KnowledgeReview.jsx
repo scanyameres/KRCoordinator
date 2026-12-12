@@ -5,7 +5,7 @@
 //
 // Per fact:  Keep     store it as it is
 //            Edit     change the text or the end date, then store it
-//            Cancel   do not store it (sent as the action "discard")
+//            Only for this case   do not store it; it still holds for this case (action "discard")
 // Every kept fact goes to the temporary information (left column), with or
 // without an end date. The staff remove it there when it no longer holds.
 // At the end: continue (the reply is sent or rewritten), or go back to the

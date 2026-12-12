@@ -131,9 +131,10 @@ Then open <http://localhost:5173>. A fuller walk-through with examples is in
    a rewrite, or reject it.
 5. After sending, type the organiser's answer into the box to continue the case.
 
-Things to try: "Spendenquittung" (a donation receipt) takes the short path
-without the event checks. "Mein Leseabend – Terminvorschlag" is recognised as
-a follow-up once the first email has been worked on.
+Things to try: the user guide walks through all twelve sample emails
+([docs/user/UserGuide.md](docs/user/UserGuide.md), "Examples"): date clashes,
+follow-ups from a new address, a decline, general questions, an ignored
+shipping notice, and moving an event in the calendar.
 
 "Start over" next to the subject forgets the case. EN / DE at the top right
 switches the language of the interface. <http://localhost:8000/docs> lists
@@ -164,8 +165,9 @@ then checks the proposal again with the whole conversation in view.
 Things to try:
 
 - Email 1 (reading): approve, then answer as the organiser with
-  "Thursday 14 January, 19:00 to 21:00". The next draft confirms the event and
-  announces the two documents.
+  "Thursday 21 January, 19:00 to 21:00, about 25 people". The next draft
+  confirms the event and announces the two documents. (Without the number,
+  her "20 to 30 guests" is more than 25 seated, so staff are asked first.)
 - Email 5 (private birthday party): the draft declines, because events must be public.
 - Leave a case with `l`, quit with `q`, start again: the case is still there.
 

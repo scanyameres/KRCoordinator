@@ -112,8 +112,17 @@ def delete_event(event_id: str) -> dict:
 
 
 def event_of_case(case_id: str) -> dict | None:
-    """The calendar entry of a confirmed case, or None if it has none."""
+    """The first calendar entry of a confirmed case, or None if it has none."""
     return next((event for event in load_events() if event.get("case_id") == case_id), None)
+
+
+def events_of_case(case_id: str) -> list[dict]:
+    """All calendar entries of a case, earliest first: one per date of the event.
+
+    A case counts as confirmed while it has at least one entry, so cancelling
+    one date of a series keeps the others and the case confirmed.
+    """
+    return [event for event in load_events() if event.get("case_id") == case_id]
 
 
 def forget_case_events(case_id: str) -> None:

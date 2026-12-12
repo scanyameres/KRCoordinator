@@ -53,6 +53,26 @@ export default function DraftReview({ caseData, onAnswer, busy, locked = false, 
         <p className="banner banner-warning">{caseData.review_note}</p>
       )}
 
+      {/* After the volunteer's input changed the case, the checks ran again
+          (the re-check). Their text is kept; the result is in the right column. */}
+      {caseData.rechecked && !locked && <p className="banner banner-info">{t("recheckedNote")}</p>}
+
+      {/* Facts from the volunteer's input used for this case only ("Only for
+          this case" in the review of facts): a warning before sending. */}
+      {caseData.unstored_facts.length > 0 && !locked && (
+        <div className="banner banner-warning">
+          <p>{t("unstoredTitle")}</p>
+          <ul>
+            {caseData.unstored_facts.map((fact) => (
+              <li key={fact}>{fact}</li>
+            ))}
+          </ul>
+          <p className="muted">{t("unstoredHint")}</p>
+        </div>
+      )}
+
+      <CalendarOnSend caseData={caseData} t={t} />
+
       <div className="row">
         <button className="primary" disabled={disabled || !text.trim()} onClick={approve}>
           {edited ? t("approveEdited") : t("approve")}
@@ -79,4 +99,21 @@ export default function DraftReview({ caseData, onAnswer, busy, locked = false, 
       <p className="muted">{t("reviseHint")}</p>
     </div>
   );
+}
+
+// What sending does to the calendar, for an event not confirmed yet: with the
+// decision "confirm" the event goes in; otherwise it does not, whatever the
+// text says (e.g. the volunteer wrote a confirmation but a check disagrees).
+function CalendarOnSend({ caseData, t }) {
+  if (caseData.path !== "event" || caseData.calendar_event) return null;
+  if (caseData.decision === "confirm") {
+    // One calendar entry per date of the event.
+    return (
+      <p className="banner banner-info">
+        {t("calendarOnSend")}{" "}
+        {caseData.sessions.map((s) => `${s.date} · ${s.start}–${s.end}`).join(" | ")}
+      </p>
+    );
+  }
+  return <p className="muted">{t("noCalendarOnSend")}</p>;
 }

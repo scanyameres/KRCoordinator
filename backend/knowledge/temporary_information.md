@@ -17,4 +17,4 @@ The assistant adds entries when a volunteer keeps them during a review.
 
 ## Entries
 
-- **until 2027-01-31 · staff · added 2026-12-11:** The Kulturraum is closed throughout January 2027.
+- **staff · added 2026-12-12:** The Kulturraum now has 40 chairs.

@@ -45,6 +45,7 @@
   --error: #c2503f;
   --error-text: #9c3526;
   --action: #e8892b; /* orange: a new email that still needs someone */
+  --action-soft: #fde6cf; /* light orange: "staff to decide", tentative dates */
   --info-bg: #c9e4e1; /* blue-green: waiting for the volunteer, busy days */
   --info: #4a9d9a;
   --skipped-bg: #f2f4f2; /* grey: steps an email does not need */
@@ -173,10 +174,9 @@ pre {
 
 /* Three columns side by side: left (emails above, temporary information
    below, see .left-stack), centre (diagram above, case below) and right (case information,
-   with a SideToggle strip before it). The right column can be hidden; the
-   centre takes the rest. The left column's width is set by dragging the
-   bar at its right edge (ResizableSide in Layout.jsx, which sets flex-basis);
-   the right column has a fixed width. */
+   with a bar at its left edge); the centre takes the rest. The side
+   columns' widths are set by dragging the bar at their inner edge
+   (ResizableSide in Layout.jsx, which sets flex-basis). */
 .columns {
   flex: 1;
   min-height: 0; /* lets the three columns scroll on their own */
@@ -202,7 +202,8 @@ pre {
 }
 
 .right {
-  flex: 0 0 380px;
+  flex: 0 0 25%; /* the starting width; ResizableSide overrides it */
+  min-width: 180px; /* as narrow as the emails column can get */
 }
 
 .right > .panel {
@@ -214,46 +215,6 @@ pre {
 .columns [hidden],
 .columns[hidden] {
   display: none;
-}
-
-/* SideToggle: a thin strip between two columns, with an arrow at the top.
-   A click hides the side column; when it is hidden, the strip is a little
-   wider and shows the column's name, written from top to bottom. */
-.side-toggle {
-  flex: 0 0 14px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 8px;
-  margin: 0 2px;
-  padding: 6px 0;
-  border: none;
-  border-radius: var(--radius);
-  background: transparent;
-  color: var(--text-soft);
-  font-size: 16px;
-  line-height: 1;
-}
-
-.side-toggle:hover:not(:disabled) {
-  background: var(--green-border);
-  color: var(--text);
-}
-
-.side-toggle {
-  transition: background var(--fast), color var(--fast);
-}
-
-.side-toggle-closed {
-  flex-basis: 28px;
-  background: var(--surface);
-  box-shadow: var(--shadow-panel);
-}
-
-.side-toggle-label {
-  writing-mode: vertical-rl;
-  font-size: 13px;
-  color: var(--text-soft);
 }
 
 /* SplitColumn: two panels on top of each other with a bar between them.
@@ -732,7 +693,11 @@ button.link.diagram-toggle {
 .diagram-box .running > rect,
 .diagram-box .running > path,
 .diagram-box .running > polygon {
-  animation: pulse-running 1.2s ease-in-out infinite;
+  /* The glow, and a clear blink with it, so a node that runs again (e.g. the
+     checks after a volunteer's input) catches the eye. */
+  animation:
+    pulse-running 1.2s ease-in-out infinite,
+    blink 1.2s ease-in-out infinite;
 }
 
 .diagram-box .waiting > rect,
@@ -1084,12 +1049,13 @@ button.link.diagram-toggle {
   font-weight: 600;
 }
 
-/* The small Kulturraum logo in the top-right corner of a reply. */
+/* The Kulturraum logo in the top-right corner of a reply. As tall as the
+   organiser's initials circle (.avatar, 32px), so both look the same size. */
 .message-logo {
   position: absolute;
   top: 8px;
   right: 8px;
-  height: 24px;
+  height: 32px;
   border-radius: var(--radius-small);
 }
 
@@ -1153,6 +1119,13 @@ button.link.diagram-toggle {
 .banner-ok {
   margin-top: 0;
   background: var(--ok-soft);
+}
+
+/* Information next to the draft: the checks ran again, or what sending does
+   to the calendar. Calm green, nothing to fix. */
+.banner-info {
+  background: var(--ok-soft);
+  border-left: 4px solid var(--green-dark);
 }
 
 /* ---------- case info ---------- */
@@ -1298,6 +1271,40 @@ button.link.diagram-toggle {
   padding-left: 18px;
 }
 
+/* "Staff to decide" (right column): points staff should decide before the
+   event is confirmed. Orange, like the marker in the email list. */
+.banner-staff {
+  background: var(--action-soft);
+  border-left: 4px solid var(--action);
+}
+
+.banner-staff ul {
+  margin: 6px 0;
+  padding-left: 18px;
+}
+
+/* The dates of an event with several dates; a taken one is red. */
+.sessions {
+  margin: 6px 0 0;
+  padding-left: 18px;
+}
+
+.session-taken {
+  color: var(--error-text);
+  font-weight: 600;
+}
+
+/* The marker in the email list for a case that waits for staff. */
+.staff-marker {
+  align-self: flex-start;
+  padding: 1px 8px;
+  border-radius: var(--radius-pill);
+  background: var(--action-soft);
+  border: 1px solid var(--action);
+  color: var(--text);
+  font-size: 11px;
+}
+
 .box-warning {
   background: var(--warn-soft);
   box-shadow: inset 4px 0 0 var(--warn); /* a bar on the left, like the banners */
@@ -1427,6 +1434,19 @@ button.link.diagram-toggle {
 
 .calendar-busy {
   background: var(--info-bg);
+}
+
+/* A day held for another request that is still being planned. */
+.calendar-tentative {
+  background: var(--action-soft);
+}
+
+.dot.calendar-tentative {
+  border: 1px solid var(--action);
+}
+
+.calendar-held {
+  color: #8a4b10; /* dark orange, readable on white */
 }
 
 .calendar-day.calendar-requested {
@@ -1770,4 +1790,11 @@ button.help-open:hover:not(:disabled) {
 .report-window textarea {
   width: 100%;
   margin-bottom: 8px;
+}
+
+/* "Report a problem" button in the header: small tools icon before the text */
+button.link.report-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
 }

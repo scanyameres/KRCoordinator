@@ -1,12 +1,11 @@
-// Three small helpers for the layout of the page (used in App.jsx):
+// Two small helpers for the layout of the page (used in App.jsx):
 //
 //   SplitColumn   two panels on top of each other, with a bar between them
 //                 that can be dragged up or down to change their sizes
 //   ResizableSide a side column with a bar at its inner edge that can be
 //                 dragged left or right to change the column's width (the
-//                 emails column in App.jsx, the settings in AdminPage.jsx)
-//   SideToggle    the thin strip next to a side column; a click hides the
-//                 column or shows it again
+//                 emails and the case information in App.jsx, the settings
+//                 in AdminPage.jsx)
 //
 // None of them knows anything about emails or cases: they only arrange the
 // panels they are given.
@@ -132,23 +131,5 @@ export function ResizableSide({
       </div>
       {side === "left" && bar}
     </>
-  );
-}
-
-// `side` is "left" or "right": the side of the page the column is on.
-// The arrow points the way the column will move: towards the edge to hide
-// it, away from the edge to show it again. A hidden column leaves a narrow
-// strip with its name, so it is easy to find again.
-export function SideToggle({ side, open, onToggle, label, t }) {
-  const pointsLeft = (side === "left") === open;
-  return (
-    <button
-      className={open ? "side-toggle" : "side-toggle side-toggle-closed"}
-      title={`${t(open ? "hide" : "show")}: ${label}`}
-      onClick={onToggle}
-    >
-      <span>{pointsLeft ? "‹" : "›"}</span>
-      {!open && <span className="side-toggle-label">{label}</span>}
-    </button>
   );
 }

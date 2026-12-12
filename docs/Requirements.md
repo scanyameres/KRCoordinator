@@ -81,10 +81,9 @@ Alternatively, for an existing event there can also be modifications:
 - The emails are on the left and the case information on the right, both
   using the whole height. The diagram and the conversation share the centre; the diagram fills the
   width of the centre.
-- The right column (case information) can be hidden to the side, leaving a
-  narrow strip with its name to show it again. The centre then uses the space.
-  The emails column cannot be hidden (the strip took too much space); its
-  width can be changed by dragging the bar at its right edge.
+- The widths of the emails column and of the case-information column can be
+  changed by dragging the bar at their inner edge. Neither can be hidden: at
+  their narrowest (the same for both) they still show their content.
 - Between the diagram and the conversation, a bar can be dragged up or down
   to change the sizes.
 - The temporary information is only as high as its content, never more than
@@ -100,9 +99,45 @@ Alternatively, for an existing event there can also be modifications:
   organiser proposed that does not work (e.g. a date that is taken) is red
   with "doesn't work": there is no agreed value yet. In case of doubt, red.
 - Mandatory event details: title, description, organiser name and contact,
-  date, start and end time. The number of expected people is optional. The
-  event is assumed open to everyone and free unless the organiser says
-  otherwise, so the assistant never asks about it.
+  date, start and end time. The organiser's contact is the sender's email
+  address unless they give another. A date without a year is the next such
+  day (events are planned at short notice): "18 February" written in
+  December means next February, never a missing date. The event is assumed
+  open to everyone and free unless the organiser says otherwise, so the
+  assistant never asks about it.
+- The number of expected people is nice to know, not required. Up to 40
+  people standing or 25 seated the room works for any event; above that
+  staff decide, not the organiser: the draft is marked uncertain for the
+  volunteer. The number is shown as a plain value, never "in discussion".
+- Staff words prevail. Whatever a volunteer says about a case (in a rewrite
+  request or in their own version of the reply: "35 people is fine", "the
+  overlap is fine", "confirm it") is kept as a note on the case, and the checks
+  run again with it, so the decision follows. A confirmation the volunteer asks
+  for or writes therefore goes into the calendar after sending. Wording-only
+  requests ("shorter") do not re-run the checks.
+- Before sending, the volunteer is warned about facts from their input that
+  are used for this case but not stored as temporary information, and is told
+  whether sending puts the event into the calendar.
+- An event can have several dates: one event in a few parts (two Saturdays,
+  Saturday evening and Sunday morning) or a regular series (monthly, every
+  Wednesday). Nothing is open-ended: without an end date the organiser is
+  asked until when. Every date is checked and must be free before the event
+  is confirmed; after sending, each date becomes its own calendar entry, which
+  can be moved or cancelled on its own.
+- Staff approve every event in the end. The case shows "Staff to decide" (and
+  the email list a marker and a filter) for: a regular series, dates more than
+  6 months ahead (a setting), more people than 40 standing / 25 seated, more
+  dates than the event request form allows, a date held by another request in
+  planning, and facts used only for this case. These are flagged, not refused.
+- Dates of requests still in planning are held as tentative (orange in the
+  calendar preview) as soon as the organiser names them, unless they were
+  found taken. Other requests on the same slot are flagged "staff to decide";
+  the other request is never named to the organiser.
+  Equipment on request, house rules (insurance, cleaning, keys) and
+  practical questions the documents cannot answer never hold up a
+  confirmation: the reply says that staff confirm or clarify them.
+- For now every reply is written in English, whatever the language of the
+  email. German replies come later.
 - A diagram of the agent's nodes and tools stays visible and highlights the
   step that is currently running, so it is clear when the agent checks the
   calendar, the infrastructure or the values. It can be enlarged.
@@ -130,7 +165,8 @@ Alternatively, for an existing event there can also be modifications:
   its state (done, running, waiting for you, not applicable, not reached
   yet) and, when done, its result (e.g. "ok (2 similar)").
 - The calendar check has a button that opens a small calendar preview with
-  the booked days and the requested date.
+  the booked days, the days held for requests in planning (orange) and the
+  requested dates.
 - The calendar and the temporary information can be edited by the volunteer:
   an "Edit" button, then "Save" and "Cancel". The temporary information has
   an "Expand" button while editing: the same fields in a large window in the
@@ -172,6 +208,9 @@ Alternatively, for an existing event there can also be modifications:
   the selected case and of the app (settings changed, temporary information,
   today's costs, the error on screen) as a file, for the developers to look at
   later. Nothing is sent by email.
+- Next to it, a "Share a suggestion" button (lightbulb icon) works the same
+  way, but the volunteer must write a comment. Suggestions are saved apart
+  from problem reports (`backend/data/reports/suggestions`).
 - On the admin page the models are chosen from lists. Only small, cheap
   "everyday" models from different providers are offered (OpenAI, Anthropic,
   Google, DeepSeek): the assistant answers routine requests from fixed

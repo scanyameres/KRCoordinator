@@ -1,6 +1,11 @@
 // A small month view of the Kulturraum calendar, opened from the calendar
 // check (see CaseInfo.jsx). It shows which days already have an event, marks
-// the day the organiser asked for, and lists the events of the month below.
+// the days the organiser asked for (every date of the event), and lists the
+// events of the month below.
+//
+// Orange days are "tentative": held for another request that is still being
+// planned (worked out by the backend from the open cases, /api/calendar/holds).
+// They are not stored in the calendar, so "Edit" never shows or saves them.
 //
 // "Edit" turns the events of the month into input fields. While editing, the
 // component works on its own copy (`rows`); nothing is stored until "Save".
@@ -16,12 +21,15 @@ function monthKey(year, month) {
   return `${year}-${String(month + 1).padStart(2, "0")}`;
 }
 
-export default function CalendarPreview({ requestedDate, t }) {
+export default function CalendarPreview({ requestedDates, caseId, t }) {
   const [events, setEvents] = useState(null); // null while loading
+  const [holds, setHolds] = useState([]); // tentative dates of other requests
   const [failed, setFailed] = useState(false);
   const [rows, setRows] = useState(null); // the month's events being edited; null = not editing
   const [error, setError] = useState("");
 
+  // The first requested date (used for the month shown and for new rows).
+  const requestedDate = requestedDates[0];
   // The month shown: the requested date's month, or the current month.
   const start = requestedDate ? new Date(requestedDate + "T00:00") : new Date();
   const [year, setYear] = useState(start.getFullYear());
@@ -30,7 +38,11 @@ export default function CalendarPreview({ requestedDate, t }) {
   // Fetch the events once, when the preview opens.
   useEffect(() => {
     api.calendar().then(setEvents).catch(() => setFailed(true));
-  }, []);
+    // This case's own dates are not "held for another request".
+    api.calendarHolds()
+      .then((all) => setHolds(all.filter((hold) => hold.case_id !== caseId)))
+      .catch(() => setHolds([]));
+  }, [caseId]);
 
   if (failed) return <p className="muted">{t("calendarFailed")}</p>;
   if (!events) return <p className="muted">…</p>;
@@ -48,6 +60,8 @@ export default function CalendarPreview({ requestedDate, t }) {
     .filter((event) => event.date.startsWith(key))
     .sort((a, b) => (a.date + a.start).localeCompare(b.date + b.start));
   const busyDays = new Set(monthEvents.map((event) => event.date));
+  const monthHolds = holds.filter((hold) => hold.date.startsWith(key));
+  const heldDays = new Set(monthHolds.map((hold) => hold.date));
 
   // The cells of the grid: empty ones before the 1st (weeks start on Monday),
   // then one per day.
@@ -113,7 +127,8 @@ export default function CalendarPreview({ requestedDate, t }) {
           const date = `${key}-${String(day).padStart(2, "0")}`;
           let className = "calendar-day";
           if (busyDays.has(date)) className += " calendar-busy";
-          if (date === requestedDate) className += " calendar-requested";
+          else if (heldDays.has(date)) className += " calendar-tentative";
+          if (requestedDates.includes(date)) className += " calendar-requested";
           return (
             <span key={index} className={className}>
               {day}
@@ -124,6 +139,7 @@ export default function CalendarPreview({ requestedDate, t }) {
 
       <p className="detail-legend">
         <i className="dot calendar-busy" /> {t("calendarBusy")}
+        <i className="dot calendar-tentative" /> {t("calendarTentative")}
         {requestedDate && (
           <>
             <i className="dot calendar-requested" /> {t("calendarRequested")}
@@ -178,11 +194,16 @@ export default function CalendarPreview({ requestedDate, t }) {
         </>
       ) : (
         <>
-          {monthEvents.length === 0 && <p className="muted">{t("calendarEmpty")}</p>}
+          {monthEvents.length + monthHolds.length === 0 && <p className="muted">{t("calendarEmpty")}</p>}
           <ul className="calendar-events">
             {monthEvents.map((event, index) => (
-              <li key={index} className={event.date === requestedDate ? "calendar-clash" : ""}>
+              <li key={index} className={requestedDates.includes(event.date) ? "calendar-clash" : ""}>
                 {Number(event.date.slice(8))}. · {event.start}–{event.end} · {event.title}
+              </li>
+            ))}
+            {monthHolds.map((hold, index) => (
+              <li key={`hold-${index}`} className="calendar-held">
+                {Number(hold.date.slice(8))}. · {hold.start || "?"}–{hold.end || "?"} · {hold.title} ({t("calendarTentative")})
               </li>
             ))}
           </ul>

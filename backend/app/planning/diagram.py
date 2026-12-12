@@ -133,10 +133,23 @@ DIAGRAM_TOOLS = {
     "search_past_emails": ("🔎", ["check_past_emails", "answer_general_request"]),
 }
 
-# Icons of nodes that use no tool, only to tell them apart at a glance in
-# the compact diagram. check_infrastructure reads the Kulturraum documents
-# itself (plain code, not the read_document tool), hence the same icon.
-DIAGRAM_ICONS = {"check_values": "❤️", "check_infrastructure": "📄"}
+# Icons chosen by hand for the compact diagram, to tell nodes apart at a
+# glance. A node listed here shows only these icons, instead of the icons of
+# its tools:
+# - check_infrastructure reads the Kulturraum documents itself (plain code,
+#   not the read_document tool), hence the document icon;
+# - revise_draft shows only the pencil (it may change the calendar), not
+#   the calendar it reads;
+# - a person for the two steps where a volunteer decides;
+# - add_to_calendar writes the event into the calendar.
+DIAGRAM_ICONS = {
+    "check_values": "❤️",
+    "check_infrastructure": "📄",
+    "revise_draft": "✏️",
+    "human_review": "👤",
+    "review_knowledge": "👤",
+    "add_to_calendar": "📅",
+}
 
 
 def node_descriptions(language: str = "en") -> dict[str, str]:
@@ -261,6 +274,18 @@ EXTRA_ENDS = {
     "classify_email": Rect(140, 27, 14, 14),
 }
 
+# Edges of the graph that the compact diagram leaves out: the re-check after
+# a volunteer's input (back to the event details, and from the decision
+# straight back to the review). The layout is final and has no room for them;
+# the re-check shows as the checks running (blinking) again. The admin page's
+# whole graph shows them.
+HIDDEN_EDGES = {
+    ("revise_draft", "extract_event_details"),
+    ("check_reviewer_input", "extract_event_details"),
+    ("review_knowledge", "extract_event_details"),
+    ("decide", "human_review"),
+}
+
 # The route of every arrow: the points it passes through, from its start to
 # the tip of the arrow. Arrows only run horizontally and vertically.
 # An arrow between boxes starts or ends at the box itself when several of
@@ -303,11 +328,13 @@ ROUTES = {
 
 
 def _label(name: str, language: str) -> str:
-    """A node's label for volunteers, followed by its icons (the tools it
-    uses, or its own icon from `DIAGRAM_ICONS`): "Calendar 📅"."""
+    """A node's label for volunteers, followed by its icons: its own from
+    `DIAGRAM_ICONS` if it has some, otherwise those of the tools it uses
+    (`DIAGRAM_TOOLS`): "Calendar 📅"."""
     english, german = DIAGRAM_LABELS[name]
-    icons = DIAGRAM_ICONS.get(name, "")
-    icons += "".join(icon for icon, agents in DIAGRAM_TOOLS.values() if name in agents)
+    icons = DIAGRAM_ICONS.get(name) or "".join(
+        icon for icon, agents in DIAGRAM_TOOLS.values() if name in agents
+    )
     label = german if language == "de" else english
     return f"{label} {icons}" if icons else label
 
@@ -352,6 +379,8 @@ def compact_diagram(graph, language: str = "en") -> dict:
     for edge in drawn.edges:
         if edge.source not in NODE_PLACES or edge.target not in NODE_PLACES:
             continue  # a node that is not drawn
+        if (edge.source, edge.target) in HIDDEN_EDGES:
+            continue
         source, target = edge.source, edge.target
         if box_of.get(source) != box_of.get(target):
             source, target = box_of.get(source, source), box_of.get(target, target)

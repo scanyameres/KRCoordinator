@@ -93,6 +93,14 @@ class PastEmailsCheck(CheckResult):
     )
 
 
+class Session(BaseModel):
+    """One date of an event that has several (see `EventDetails.further_sessions`)."""
+
+    date: str = Field(description="YYYY-MM-DD. Without a year, the next such day after today.")
+    start_time: str = Field(description="Start time as HH:MM (24 hours).")
+    end_time: str = Field(description="End time as HH:MM (24 hours).")
+
+
 class EventDetails(BaseModel):
     """The facts about the proposed event, collected from the conversation.
 
@@ -111,8 +119,9 @@ class EventDetails(BaseModel):
         None,
         description=(
             "The one specific date the organiser asked for or agreed to, as "
-            "YYYY-MM-DD. Leave empty if only a rough period or several options "
-            "were named."
+            "YYYY-MM-DD; for an event with several dates, the first one. Without "
+            "a year, the next such day after today. Leave empty if only a rough "
+            "period or several options to choose from were named."
         ),
     )
     start_time: str | None = Field(None, description="Start time as HH:MM (24 hours).")
@@ -135,7 +144,37 @@ class EventDetails(BaseModel):
         ),
     )
     equipment: str | None = Field(None, description="Furniture and technology the organiser asked for, as a short list of keywords in English.")
-    recurrence: str | None = Field(None, description="How often the event should take place, e.g. 'once' or 'monthly'.")
+    recurrence: str | None = Field(
+        None,
+        description=(
+            "How often, in a few words: 'once', 'two parts' or the rhythm of a "
+            "regular event, e.g. 'monthly, last Saturday, until June'."
+        ),
+    )
+    regular: bool = Field(
+        False,
+        description=(
+            "True for a regular event that repeats in a rhythm (weekly, "
+            "monthly, 'every second Wednesday'). False for a one-off event, "
+            "also one held in a few parts (e.g. two consecutive Saturdays, or "
+            "Saturday evening and Sunday morning)."
+        ),
+    )
+    further_sessions: list[Session] = Field(
+        default_factory=list,
+        description=(
+            "Every date of the same event after the first one (which goes into "
+            "date, start_time and end_time), in order. For a regular event, list "
+            "every date up to the end the organiser named. Empty for a one-off event."
+        ),
+    )
+    series_open_ended: bool = Field(
+        False,
+        description=(
+            "True only for a regular event ('every Wednesday', 'monthly') for "
+            "which the organiser named no end date or number of dates."
+        ),
+    )
     in_discussion: list[str] = Field(
         default_factory=list,
         description=(
@@ -158,7 +197,22 @@ assert all(name in EventDetails.model_fields for name in MANDATORY_DETAILS), "MA
 
 
 # The fields of EventDetails that describe the event (all but the bookkeeping list).
-DETAIL_NAMES = [name for name in EventDetails.model_fields if name != "in_discussion"]
+# The dates are not in this list: they are shown together as sessions
+# (`all_sessions`), not as single fields.
+NOT_DETAILS = ("in_discussion", "further_sessions", "series_open_ended", "regular")
+DETAIL_NAMES = [name for name in EventDetails.model_fields if name not in NOT_DETAILS]
+
+
+def all_sessions(event: dict | None) -> list[dict]:
+    """Every date of the event as {"date", "start", "end"}: the first one (the
+    date and time details, possibly incomplete) and the further sessions."""
+    event = event or {}
+    first = {"date": event.get("date"), "start": event.get("start_time"), "end": event.get("end_time")}
+    further = [
+        {"date": s["date"], "start": s["start_time"], "end": s["end_time"]}
+        for s in event.get("further_sessions") or []
+    ]
+    return [first, *further] if any(first.values()) or further else []
 
 
 def missing_details(event: dict | None) -> list[str]:
@@ -171,10 +225,14 @@ def detail_status(event: dict | None, name: str, rejected: list[str] = ()) -> st
     """Where one detail stands. The interface colours the detail accordingly.
 
     confirmed       it has a clear value                       (green)
-    in_discussion   it has a value, but that is not settled    (orange)
+    in_discussion   mandatory, with a value not settled yet    (orange)
     rejected        it has a value, but a check ruled it out   (red)
     missing         mandatory and empty                        (red)
     optional        not mandatory and empty                    (grey)
+
+    An optional detail (e.g. expected_people) is never "in discussion": a
+    vague value like "20 to 30" is nice to know and holds nothing up, so it
+    is shown like any other given value.
 
     `rejected` lists the details the checks ruled out (`rejected_details` in
     `planning/nodes.py`): a proposed date that is taken is no agreed date.
@@ -185,7 +243,8 @@ def detail_status(event: dict | None, name: str, rejected: list[str] = ()) -> st
     if event.get(name) is None:
         return "missing" if name in MANDATORY_DETAILS else "optional"
     # .get: cases saved before this field existed have no "in_discussion" key.
-    return "in_discussion" if name in event.get("in_discussion", []) else "confirmed"
+    unsettled = name in MANDATORY_DETAILS and name in event.get("in_discussion", [])
+    return "in_discussion" if unsettled else "confirmed"
 
 
 def unsettled_details(event: dict | None) -> list[str]:
@@ -241,6 +300,18 @@ class KnowledgeNotes(BaseModel):
     """What `check_reviewer_input` found in one review input; usually nothing."""
 
     notes: list[KnowledgeNote] = Field(default_factory=list)
+    changes_case: bool = Field(
+        default=False,
+        description=(
+            "True if the input changes what we know or decide about THIS event: "
+            "a date or time, the number of people, equipment, an approval of "
+            "something a check doubted (e.g. 'the overlap is fine', '35 people "
+            "is fine'), or an instruction to confirm or decline it. Also True if "
+            "the volunteer's own version of the reply states such a thing. False "
+            "for changes of wording, tone, length or politeness only, and for "
+            "changes to other events in the calendar."
+        ),
+    )
     off_topic: str | None = Field(
         None,
         description=(
@@ -263,7 +334,7 @@ class GeneralAnswer(BaseModel):
     the model.
     """
 
-    reply: str = Field(description="The email to send, in the language of the sender's latest email.")
+    reply: str = Field(description="The email to send, in English (for now, whatever the language of the emails).")
     notes: str = Field(
         description=(
             "Two to four sentences in English for the volunteer: what the "
@@ -322,6 +393,9 @@ class CaseState(TypedDict):
     #   takes the event path until it is confirmed; later emails about the
     #   confirmed event are answered on the general path.
     calendar_event: dict | None
+    # All calendar entries of this case, earliest first: an event with several
+    # dates has one entry per date. `calendar_event` is the first of them.
+    calendar_events: list[dict] | None
     path: Literal["event", "general"] | None
 
     # Set by `classify_email`: True if a first short reply has to be sent in
@@ -373,6 +447,27 @@ class CaseState(TypedDict):
     # A message for the volunteer next to the draft, e.g. why a change request
     # was not carried out. Cleared with the volunteer's next answer.
     review_note: str | None
+
+    # What volunteers said about this case in their reviews, e.g. "35 people
+    # is fine" or "confirm it". Staff words prevail over the documents for
+    # this case. Each note is {"after": n, "text": ...}: it is shown to the
+    # models after the n-th email of the conversation (`conversation_text`).
+    # `operator.add` appends; "Start over" deletes the whole case.
+    staff_notes: Annotated[list[dict], operator.add]
+
+    # Set by `check_reviewer_input`: True if the volunteer's input changes the
+    # case, so the details and checks run again (the re-check).
+    changes_case: bool | None
+    # While a re-check runs: whose text it keeps ("edit": the volunteer's own
+    # version; "revise": the rewritten draft), and the decision before it.
+    # `route_by_decision` reads both. Cleared by `human_review`.
+    recheck: Literal["edit", "revise"] | None
+    decision_before: str | None
+
+    # Facts from the volunteer's input that were used for this case but not
+    # stored as temporary information ("Only for this case" in the review of
+    # facts). The interface warns about them before sending.
+    unstored_facts: list[str] | None
 
     # Where the case stands: "in_review", "reply_sent", "event_confirmed"
     # (confirmation sent and event in the calendar) or "handled_manually".

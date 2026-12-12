@@ -5,7 +5,11 @@
 // that is done in styles.css (".email-list").
 // Above the list, two filters narrow it down (only in the browser, nothing is
 // asked from the API): a search over subject and sender, and a status filter
-// (see FILTERS below). A short line says how many emails are hidden.
+// (see FILTERS below). Each status option starts with how many emails it
+// would show. A short line says how many emails are hidden.
+// An email whose case waits for a staff decision (a regular series, a big
+// group, a date held by another request…) carries an orange "Staff to decide"
+// marker; the filter of that name shows only those.
 
 import { useState } from "react";
 
@@ -21,6 +25,7 @@ const FILTERS = {
   todo: (email) => TODO.includes(email.status),
   unread: (email) => !email.read,
   waiting_for_review: (email) => email.status === "waiting_for_review",
+  staff: (email) => email.staff_to_decide,
   done: (email) => DONE.includes(email.status),
 };
 
@@ -44,7 +49,11 @@ function receivedDate(isoText, language) {
 export default function EmailList({ emails, selectedId, onSelect, onResetAll, busy, language, t }) {
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState("all");
-  const shown = emails.filter((email) => FILTERS[filter](email) && matchesSearch(email, search));
+  // The emails that match the search text; the status filter then narrows
+  // them down further. Each option in the dropdown shows how many of these
+  // emails it would keep, e.g. "3 · Unread".
+  const searched = emails.filter((email) => matchesSearch(email, search));
+  const shown = searched.filter(FILTERS[filter]);
   const hidden = emails.length - shown.length;
 
   return (
@@ -66,7 +75,7 @@ export default function EmailList({ emails, selectedId, onSelect, onResetAll, bu
         <select value={filter} onChange={(event) => setFilter(event.target.value)}>
           {Object.keys(FILTERS).map((key) => (
             <option key={key} value={key}>
-              {t(`filter_${key}`)}
+              {searched.filter(FILTERS[key]).length} · {t(`filter_${key}`)}
             </option>
           ))}
         </select>
@@ -97,6 +106,7 @@ export default function EmailList({ emails, selectedId, onSelect, onResetAll, bu
               </span>
               <span className="muted">{email.sender.split("<")[0].trim()}</span>
               <span className={`status status-${email.status}`}>{t(`status_${email.status}`)}</span>
+              {email.staff_to_decide && <span className="staff-marker">{t("staffMarker")}</span>}
               {/* An email that was added to the case of an earlier email */}
               {email.case_id !== email.id && (
                 <span className="muted">

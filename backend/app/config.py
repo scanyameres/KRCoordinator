@@ -95,6 +95,9 @@ DOCUMENT_HISTORY = REPO_ROOT / "backend" / "data" / "document_history"
 # "Report a problem": one JSON file per report, with a snapshot of the case and
 # of the app at that moment, for review later (`app/reports.py`). Ignored by git.
 REPORTS_DIR = REPO_ROOT / "backend" / "data" / "reports"
+# "Share a suggestion": the same snapshot, with a required comment, in a
+# subfolder of the reports.
+SUGGESTIONS_DIR = REPORTS_DIR / "suggestions"
 
 # How many tokens the models used and what they cost, per day (`app/usage.py`).
 # The daily cost limit is checked against it. Ignored by git. Delete the file

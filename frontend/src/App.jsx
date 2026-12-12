@@ -5,22 +5,23 @@
 //   +-----------------------------------------------------------------+
 //   | header (logo, title, demo note)                                 |
 //   +------------+-+-+-------------------------+-+--------------------+
-//   | EmailList  |║|‹| GraphDiagram: the steps,|›| CaseInfo           |
-//   | (choose)   |║| | the running one lit up  | | (event details,    |
-//   |------------|║| |=========================| |  checks, steps)    |
-//   | Temporary- |║| | CasePanel (conversation,| |                    |
-//   | Info       |║| | draft, buttons)         | |                    |
+//   | EmailList  |║| | GraphDiagram: the steps,|║| CaseInfo           |
+//   | (choose)   |║| | the running one lit up  |║| (event details,    |
+//   |------------|║| |=========================|║|  checks, steps)    |
+//   | Temporary- |║| | CasePanel (conversation,|║|                    |
+//   | Info       |║| | draft, buttons)         |║|                    |
 //   +------------+-+-+-------------------------+-+--------------------+
 //
 // Layout (components/Layout.jsx): the bar marked ===== can be dragged up
 // and down (SplitColumn); the line marked ----- cannot: TemporaryInfo is as
 // high as its content (at most a quarter of the column) and the emails get
 // the rest; the bar marked ║ can be dragged left and right to
-// make the emails column wider or narrower (ResizableSide); the strip
-// marked › hides the case information or shows it again (SideToggle). The
-// emails column cannot be hidden: the strip took too much space.
+// make the emails column or the case information wider or narrower
+// (ResizableSide). Neither can be hidden; at their narrowest they still
+// show their content.
 //
-// "Report a problem" in the header (components/ReportProblem.jsx) saves a
+// "Report a problem" and "Share a suggestion" in the header (both
+// components/ReportProblem.jsx, with kind="suggestion" for the second) save a
 // snapshot of the selected case and of the app for the developers.
 //
 // The "Admin" button in the header switches to the admin page
@@ -39,7 +40,7 @@ import GraphDiagram from "./components/GraphDiagram.jsx";
 import CasePanel from "./components/CasePanel.jsx";
 import CaseInfo from "./components/CaseInfo.jsx";
 import TemporaryInfo from "./components/TemporaryInfo.jsx";
-import { ResizableSide, SideToggle, SplitColumn } from "./components/Layout.jsx";
+import { ResizableSide, SplitColumn } from "./components/Layout.jsx";
 import Login from "./components/Login.jsx";
 import AdminPage from "./components/AdminPage.jsx";
 import ReportProblem from "./components/ReportProblem.jsx";
@@ -68,7 +69,6 @@ export default function App() {
   const [apiReachable, setApiReachable] = useState(true);
   const [actionError, setActionError] = useState("");
   const [busy, setBusy] = useState(false); // true while a button's request is on its way
-  const [rightOpen, setRightOpen] = useState(true); // the case information can be hidden
   const [diagramSize, setDiagramSize] = useState("full"); // "full", "small" or "closed"
   const [view, setView] = useState("cases"); // "cases" (the main page) or "admin"
 
@@ -222,6 +222,13 @@ export default function App() {
             context={{ language, action_error: actionError, api_reachable: apiReachable, case_status: caseData?.status }}
             t={t}
           />
+          <ReportProblem
+            kind="suggestion"
+            page={view}
+            emailId={selectedId}
+            context={{ language, action_error: actionError, api_reachable: apiReachable, case_status: caseData?.status }}
+            t={t}
+          />
           <button className="link" onClick={() => setView(view === "admin" ? "cases" : "admin")}>
             {t(view === "admin" ? "backToCases" : "admin")}
           </button>
@@ -287,10 +294,11 @@ export default function App() {
             />
           </SplitColumn>
         </div>
-        <SideToggle side="right" open={rightOpen} onToggle={() => setRightOpen(!rightOpen)} label={t("caseInfo")} t={t} />
-        <div className="right" hidden={!rightOpen}>
+        {/* The case information: a quarter of the page at first, the bar at
+            its left edge changes that, the same way as for the emails. */}
+        <ResizableSide className="right" side="right" initialShare={0.25} t={t}>
           <CaseInfo caseData={caseData} t={t} />
-        </div>
+        </ResizableSide>
       </main>
     </div>
   );

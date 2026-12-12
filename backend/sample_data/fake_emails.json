@@ -2,9 +2,9 @@
   {
     "message_id": "<fake-001@example.org>",
     "sender": "Maren Oltmann <maren.oltmann@example.org>",
-    "subject": "Anfrage: Lesung mit Gespräch im Kulturraum",
+    "subject": "Request: reading and talk at the Kulturraum",
     "received_at": "2026-11-23T09:14:00+01:00",
-    "body": "Liebes Kulturraum-Team,\n\nich bin Autorin aus Wasserburg und habe im Herbst einen Band mit Kurzgeschichten über das Leben am See veröffentlicht. Gerne würde ich bei euch eine Lesung mit anschließendem Gespräch anbieten, offen für alle und ohne Eintritt.\n\nMir würde ein Abend unter der Woche im Januar gut passen, etwa von 19 bis 21 Uhr. Ich rechne mit 20 bis 30 Gästen. Gibt es bei euch ein Mikrofon und Stühle für so viele Personen?\n\nHerzliche Grüße\nMaren Oltmann"
+    "body": "Dear Kulturraum team,\n\nI am an author from Wasserburg, and this autumn I published a collection of short stories about life by the lake. I would love to offer a reading at your place, followed by a talk, open to everyone and free of charge.\n\nA weekday evening in January would suit me well, roughly from 7 to 9 pm. I expect 20 to 30 guests. Do you have a microphone and enough chairs for that many people?\n\nWarm regards\nMaren Oltmann"
   },
   {
     "message_id": "<fake-002@example.org>",
@@ -16,9 +16,9 @@
   {
     "message_id": "<fake-003@example.org>",
     "sender": "Helga Brandl <helga.brandl@example.org>",
-    "subject": "Spendenquittung",
+    "subject": "Donation receipt",
     "received_at": "2026-11-25T11:02:00+01:00",
-    "body": "Guten Tag,\n\nich habe Anfang November 50 Euro an den Kulturraum überwiesen und bräuchte für meine Steuererklärung eine Spendenquittung. An wen kann ich mich dafür wenden?\n\nVielen Dank und freundliche Grüße\nHelga Brandl"
+    "body": "Good day,\n\nAt the beginning of November I transferred 50 euros to the Kulturraum, and I need a donation receipt for my tax return. Who can I contact about this?\n\nMany thanks and kind regards\nHelga Brandl"
   },
   {
     "message_id": "<fake-004@example.org>",
@@ -30,23 +30,23 @@
   {
     "message_id": "<fake-005@example.org>",
     "sender": "Jonas Feldkirch <jonas.feldkirch@example.org>",
-    "subject": "Raum für Geburtstagsfeier am 13. Februar?",
+    "subject": "Room for a birthday party on 13 February?",
     "received_at": "2026-11-29T08:47:00+01:00",
-    "body": "Hallo zusammen,\n\nich werde im Februar 40 und suche einen Raum für die Feier mit ungefähr 35 geladenen Gästen aus Familie und Freundeskreis. Wäre der Kulturraum am Samstag, 13. Februar, abends frei? Was würde das kosten, und dürfen wir eigene Getränke und eine Musikanlage mitbringen?\n\nViele Grüße\nJonas Feldkirch"
+    "body": "Hello everyone,\n\nI am turning 40 in February and am looking for a room for the party, with about 35 invited guests from family and friends. Would the Kulturraum be free on the evening of Saturday, 13 February? What would it cost, and may we bring our own drinks and a sound system?\n\nBest regards\nJonas Feldkirch"
   },
   {
     "message_id": "<fake-006@example.org>",
     "sender": "Maren Oltmann <maren.oltmann@example.org>",
-    "subject": "Mein Leseabend – Terminvorschlag",
+    "subject": "My reading evening – proposed date",
     "received_at": "2026-12-02T10:05:00+01:00",
-    "body": "Hallo zusammen,\n\ndanke für eure schnelle Antwort! Ich habe mir die freien Termine angesehen. Der Mittwoch, 20. Januar, von 19 bis 21 Uhr wäre für mich ideal. Ein Mikrofon brauche ich doch nicht, der Raum ist ja nicht so groß.\n\nViele Grüße\nMaren"
+    "body": "Hello everyone,\n\nthank you for your quick answer! I have looked at the free dates. Wednesday, 20 January, from 7 to 9 pm would be ideal for me. I don't need a microphone after all, the room isn't that big.\n\nBest regards\nMaren"
   },
   {
     "message_id": "<fake-007@example.org>",
     "sender": "Maren Oltmann <maren.oltmann@example.org>",
-    "subject": "Noch eine Idee: Lesung für Kinder",
+    "subject": "Another idea: a reading for children",
     "received_at": "2026-12-03T16:30:00+01:00",
-    "body": "Hallo nochmal,\n\nunabhängig von meinem Abend im Januar hätte ich noch eine zweite Idee: eine Vorlesestunde für Kinder von 5 bis 8 Jahren, an einem Samstagvormittag im April. Wieder kostenlos und offen für alle. Wäre das grundsätzlich möglich?\n\nLiebe Grüße\nMaren Oltmann"
+    "body": "Hello again,\n\nseparately from my evening in January, I have a second idea: a story hour for children aged 5 to 8, on a Saturday morning in April. Again free of charge and open to everyone. Would that be possible in principle?\n\nKind regards\nMaren Oltmann"
   },
   {
     "message_id": "<fake-008@example.org>",
@@ -58,8 +58,29 @@
   {
     "message_id": "<fake-009@example.org>",
     "sender": "Lena Vogt <lena.vogt@example.org>",
-    "subject": "Raumanfrage: Saatgut-Tauschabend am 18. Februar",
+    "subject": "Room request: seed swap evening on 18 February",
     "received_at": "2026-12-06T14:22:00+01:00",
-    "body": "Hallo liebes Kulturraum-Team,\n\nwir sind eine kleine Gruppe von Hobbygärtnerinnen aus Lindau und möchten bei euch einen Saatgut-Tauschabend veranstalten: Alle bringen Samen aus dem eigenen Garten mit und tauschen sie, dazu erzählen wir uns, was im letzten Jahr gut gewachsen ist. Der Abend ist kostenlos und offen für alle, auch ohne eigenes Saatgut.\n\nTitel: Saatgut-Tauschabend\nDatum: Donnerstag, 18. Februar\nZeit: 19:00 bis 21:00 Uhr (Aufbau ab 18:30, um 21:30 ist alles aufgeräumt)\nErwartete Personen: etwa 15\nAusstattung: nur die Stühle und die Teeecke, sonst bringen wir alles selbst mit\nBarrierefreiheit: keine besonderen Bedürfnisse bekannt\n\nIch bin die Ansprechpartnerin, erreichbar unter dieser E-Mail-Adresse oder unter 0151 23456789.\n\nViele Grüße\nLena Vogt"
+    "body": "Hello dear Kulturraum team,\n\nwe are a small group of hobby gardeners from Lindau and would like to hold a seed swap evening at your place: everyone brings seeds from their own garden to swap, and we tell each other what grew well last year. The evening is free and open to everyone, also to people without seeds of their own.\n\nTitle: Seed swap evening\nDate: Thursday, 18 February\nTime: 19:00 to 21:00 (setting up from 18:30, everything tidied away by 21:30)\nExpected people: about 15\nEquipment: only the chairs and the tea corner, we bring everything else ourselves\nAccessibility: no special needs known\n\nI am the contact person, reachable at this email address or on 0151 23456789.\n\nBest regards\nLena Vogt"
+  },
+  {
+    "message_id": "<fake-010@example.org>",
+    "sender": "Moebelwerk Shop <no-reply@moebelwerk-shop.example.com>",
+    "subject": "Your order #48213 has shipped",
+    "received_at": "2026-12-07T07:58:00+01:00",
+    "body": "Hello Kulturraum Lindau,\n\nGood news: your order #48213 is on its way.\n\n12 x Stacking chair \"Lina\", oak\n1 x Folding table 180 x 80 cm\n\nCarrier: Parcel Express, tracking number PX-7731-0098-DE\nExpected delivery: Thursday, 10 December, between 8:00 and 14:00.\n\nThe invoice is attached as a PDF. Please do not reply to this email; it was sent automatically.\n\nYour Moebelwerk team"
+  },
+  {
+    "message_id": "<fake-011@example.org>",
+    "sender": "Karl Huber <karl.huber@example.org>",
+    "subject": "Wheelchair access",
+    "received_at": "2026-12-08T12:31:00+01:00",
+    "body": "Hello,\n\nI use a wheelchair and would like to come to one of your evening events. Can I get into the room without steps, and is there an accessible toilet nearby?\n\nThank you,\nKarl Huber"
+  },
+  {
+    "message_id": "<fake-012@example.org>",
+    "sender": "Lena Vogt <lena.vogt@example.org>",
+    "subject": "Seed swap evening: can we move it?",
+    "received_at": "2026-12-09T18:44:00+01:00",
+    "body": "Hello again,\n\nunfortunately two of us cannot make it on 18 February after all. Could we move the seed swap evening one week later, to Wednesday 24 February, same time (19:00 to 21:00)? Everything else stays the same.\n\nSorry for the extra work, and thanks!\nLena Vogt"
   }
 ]

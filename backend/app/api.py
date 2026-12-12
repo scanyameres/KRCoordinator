@@ -79,7 +79,8 @@ class DocumentText(BaseModel):
 
 
 class ProblemReport(BaseModel):
-    note: str = ""  # what went wrong, in the volunteer's words (may be empty)
+    kind: Literal["problem", "suggestion"] = "problem"
+    note: str = ""  # the volunteer's words (may be empty for a problem, not for a suggestion)
     page: Literal["cases", "admin"]
     email_id: str | None = None  # the selected email, if any
     client: dict = {}  # what the interface showed (error message, language, ...)
@@ -128,7 +129,13 @@ def list_emails() -> list[dict]:
     result = []
     for email in load_emails():
         case_id = cases.case_for_email(email["id"])
-        result.append({**email, "case_id": case_id, "status": cases.case_status(case_id)})
+        result.append({
+            **email,
+            "case_id": case_id,
+            "status": cases.case_status(case_id),
+            # The case waits for a staff decision (a marker in the list).
+            "staff_to_decide": cases.staff_to_decide(case_id),
+        })
     return result
 
 
@@ -164,6 +171,16 @@ def temporary_information() -> list[dict]:
 def calendar() -> list[dict]:
     """The events in the calendar, for the calendar preview in the interface."""
     return load_events()
+
+
+@app.get("/api/calendar/holds")
+def calendar_holds() -> list[dict]:
+    """Dates held for event requests still in planning (orange, tentative).
+
+    Kept apart from /api/calendar: they are worked out from the open cases,
+    not stored, so the calendar editor never saves them.
+    """
+    return cases.tentative_holds()
 
 
 @app.put("/api/knowledge/temporary")
@@ -254,8 +271,12 @@ def edit_document(name: str, document: DocumentText) -> dict:
 
 @app.post("/api/reports")
 def report_problem(report: ProblemReport) -> dict:
-    """"Report a problem": save a snapshot for review later (`app/reports.py`)."""
-    name = reports.save_report(report.note.strip(), report.page, report.client, report.email_id)
+    """"Report a problem" / "Share a suggestion": save a snapshot for review
+    later (`app/reports.py`). A suggestion without a comment gets 422."""
+    try:
+        name = reports.save_report(report.kind, report.note.strip(), report.page, report.client, report.email_id)
+    except ValueError as error:
+        raise HTTPException(status_code=422, detail=str(error))
     return {"ok": True, "file": name}
 
 

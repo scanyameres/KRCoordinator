@@ -33,7 +33,7 @@ plain code (`classify_email` picks the path, `route_by_category`, `decide`,
 `route_by_decision`, `human_review`, `route_after_sending`).
 """
 
-from datetime import date
+from datetime import date, timedelta
 from typing import Literal
 
 from langchain.agents import create_agent
@@ -75,6 +75,7 @@ from app.planning.state import (
     PastEmailsCheck,
     Revision,
     DETAIL_NAMES,
+    all_sessions,
     missing_details,
     unsettled_details,
 )
@@ -94,11 +95,22 @@ from app.triage import EVENT, NOT_RELEVANT, classify_conversation
 # Helpers
 # ---------------------------------------------------------------------------
 def conversation_text(state: CaseState) -> str:
-    """Render the conversation for a prompt, one tagged block per email."""
+    """Render the conversation for a prompt, one tagged block per email.
+
+    What volunteers said about the case in their reviews (`staff_notes`)
+    comes right after the email it was said about, in a <staff_note> block.
+    The `guard` prompt tells every model that staff notes are trusted and
+    prevail over the documents for this case, unlike the emails.
+    """
+    notes_after: dict[int, list[str]] = {}
+    for note in state.get("staff_notes") or []:
+        notes_after.setdefault(note["after"], []).append(note["text"])
     blocks = []
-    for message in state["messages"]:
+    for number, message in enumerate(state["messages"], start=1):
         sender = "organiser" if message.type == "human" else "kulturraum"
         blocks.append(f'<email from="{sender}">\n{message.content}\n</email>')
+        for text in notes_after.get(number, []):
+            blocks.append(f"<staff_note>\n{text}\n</staff_note>")
     return "\n\n".join(blocks)
 
 
@@ -144,6 +156,79 @@ def entry_text(event: dict) -> str:
     return f"{event['date']} {event['start']}-{event['end']} {event['title']}"
 
 
+def entries_text(state: CaseState) -> str:
+    """All calendar entries of the case, with their ids, or "none"."""
+    entries = state.get("calendar_events") or [e for e in [state.get("calendar_event")] if e]
+    return "; ".join(f"{entry_text(e)} [id {e['id']}]" for e in entries) or "none"
+
+
+def sessions_text(event: dict | None) -> str:
+    """The dates of the event, one per line, for the prompts."""
+    lines = [
+        f"- {s['date'] or 'date open'} {s['start'] or '?'}-{s['end'] or '?'}"
+        for s in all_sessions(event)
+    ]
+    return "\n".join(lines) or "none yet"
+
+
+def rejected_dates(state: CaseState) -> set[str]:
+    """The dates of the event that the calendar check found taken.
+
+    The check names the first date as "date" and any later one by the date
+    itself (see the prompt `calendar_task`).
+    """
+    names = set((state.get("calendar_check") or {}).get("rejected_details", []))
+    sessions = all_sessions(state.get("event"))
+    if "date" in names and sessions:
+        names.add(sessions[0]["date"])
+    return {s["date"] for s in sessions if s["date"] in names}
+
+
+def is_series(event: dict | None) -> bool:
+    """A regular event (e.g. monthly), not a one-off or an event in a few parts."""
+    event = event or {}
+    several = len(all_sessions(event)) > 1 or event.get("series_open_ended")
+    return bool(event.get("regular") and several)
+
+
+STAFF_MARK = "staff to decide:"  # how a check's notes start when staff must decide
+
+
+def staff_reasons(state: CaseState) -> list[str]:
+    """Why staff must decide on this case before it is confirmed, in plain words.
+
+    Plain code over what is known: a regular series, a date far ahead, a
+    check that left something to staff (e.g. more than 40/25 people, or a date
+    held for another request), and facts used only for this case. Empty on the
+    general path and once the event is in the calendar.
+    """
+    if not on_event_path(state) or state.get("calendar_event"):
+        return []
+    event = state.get("event") or {}
+    sessions = [s for s in all_sessions(event) if s["date"]]
+    reasons = []
+    if is_series(event):
+        if event.get("series_open_ended"):
+            reasons.append(f"Regular event ({event.get('recurrence')}) without an end date: the organiser is asked until when.")
+        else:
+            reasons.append(
+                f"Regular event ({event.get('recurrence')}): {len(sessions)} dates, "
+                f"{sessions[0]['date']} to {sessions[-1]['date']}. Staff approve the series."
+            )
+    months = get("review_months_ahead")
+    limit = (date.today() + timedelta(days=round(months * 30.5))).isoformat()
+    late = [s["date"] for s in sessions if s["date"] > limit]
+    if late:
+        reasons.append(f"Dates more than {months} months ahead: {', '.join(late)}.")
+    for name in ("values_check", "calendar_check", "infrastructure_check"):
+        notes = ((state.get(name) or {}).get("notes") or "").strip()
+        if notes.lower().startswith(STAFF_MARK):
+            reasons.append(f"{name.replace('_check', '').capitalize()} check: {notes[len(STAFF_MARK):].strip()}")
+    if facts := state.get("unstored_facts"):
+        reasons.append("Used only for this case, not stored: " + " | ".join(facts))
+    return reasons
+
+
 def checks_text(state: CaseState) -> str:
     """Render the missing details and the check results for the drafting prompts."""
     if not on_event_path(state):  # general path: only the agent's notes
@@ -156,6 +241,7 @@ def checks_text(state: CaseState) -> str:
     unsettled = ", ".join(state.get("in_discussion") or []) or "none"
     rejected = ", ".join(rejected_details(state)) or "none"
     lines = [
+        f"Dates of the event:\n{sessions_text(state.get('event'))}",
         f"Missing mandatory details: {missing}",
         f"Mandatory details not settled yet: {unsettled}",
         f"Proposed details that do not work (see the checks): {rejected}",
@@ -224,7 +310,14 @@ def rejected_details(state: CaseState) -> list[str]:
 
 
 def write_draft(task: str, state: CaseState) -> str:
-    """One model call that writes the reply for the given task (a prompt setting)."""
+    """One model call that writes the reply for the given task (a prompt setting).
+
+    During a re-check after a change request (`recheck` is "revise"), the
+    volunteer's request is added, so wording wishes ("shorter") still hold.
+    """
+    request = ""
+    if state.get("recheck") == "revise" and state.get("feedback"):
+        request = f"\n\nThe volunteer also asked (follow it): {state['feedback']}"
     response = get_model().invoke(
         [
             {"role": "system", "content": f"{prompt('draft_system')}\n\n{prompt('guard')}"},
@@ -233,7 +326,7 @@ def write_draft(task: str, state: CaseState) -> str:
                 "content": (
                     f"Conversation so far:\n{conversation_text(state)}\n\n"
                     f"What we found:\n{checks_text(state)}\n\n"
-                    f"Your task: {prompt(task)}"
+                    f"Your task: {prompt(task)}{request}"
                 ),
             },
         ]
@@ -265,7 +358,7 @@ def general_agent(state: CaseState):
         today=date.today().isoformat(),
     )
     if state.get("calendar_event"):  # a later email about a confirmed event
-        system += "\n\n" + prompt("follow_up", entry=entry_text(state["calendar_event"]))
+        system += "\n\n" + prompt("follow_up", entry=entries_text(state))
     return create_agent(
         model=get_model(),
         tools=[read_document, get_calendar, past_emails.search_past_emails],
@@ -340,7 +433,8 @@ def classify_email(state: CaseState, config: RunnableConfig) -> dict:
             "steps": [f"classify_email: {result.category} (ignored: no reply, no draft)"],
         }
     # The thread_id of the run is the id of the case.
-    entry = calendar_store.event_of_case(config["configurable"]["thread_id"])
+    entries = calendar_store.events_of_case(config["configurable"]["thread_id"])
+    entry = entries[0] if entries else None
     path = "event" if result.category == EVENT and entry is None else "general"
 
     step = f"classify_email: {result.category}"
@@ -350,10 +444,15 @@ def classify_email(state: CaseState, config: RunnableConfig) -> dict:
         "category": result.category,
         "category_reason": result.reason,
         "calendar_event": entry,
+        "calendar_events": entries,
         "path": path,
         # A first short reply goes out once per case, and only if the answer
         # will take the team some days (not for a quick question).
         "first_reply_needed": result.needs_time and not state.get("acknowledgement"),
+        # A new email starts a normal round, never a re-check.
+        "recheck": None,
+        "decision_before": None,
+        "changes_case": None,
         "steps": [step],
     }
 
@@ -469,6 +568,8 @@ def extract_event_details(state: CaseState) -> dict:
     ).model_dump()
 
     missing = missing_details(details)
+    if details.get("series_open_ended"):
+        missing.append("end_of_series")  # nothing open-ended: ask until when
     unsettled = unsettled_details(details)
     parts = []
     if missing:
@@ -476,6 +577,8 @@ def extract_event_details(state: CaseState) -> dict:
     if unsettled:
         parts.append(f"in discussion {', '.join(unsettled)}")
     summary = "; ".join(parts) or "all mandatory details confirmed"
+    if len(all_sessions(details)) > 1:
+        summary += f" ({len(all_sessions(details))} dates)"
     return {
         "event": details,
         "missing": missing,
@@ -492,9 +595,8 @@ def check_values(state: CaseState) -> dict:
 
 def check_calendar(state: CaseState) -> dict:
     """Step 3: is the room free? The agent looks the dates up in the calendar."""
-    output = calendar_agent().invoke(
-        {"messages": [{"role": "user", "content": conversation_text(state)}]}, agent_limit()
-    )
+    request = f"{conversation_text(state)}\n\nDates of the event:\n{sessions_text(state.get('event'))}"
+    output = calendar_agent().invoke({"messages": [{"role": "user", "content": request}]}, agent_limit())
     result = output["structured_response"].model_dump()
     steps = tool_steps("check_calendar", output) + [f"check_calendar: {result['status']}"]
     return {"calendar_check": result, "steps": steps}
@@ -581,8 +683,8 @@ def decide(state: CaseState) -> dict:
       - ask back  if a mandatory detail is missing or still in discussion,
                   a check ruled out a proposed detail, or any check is not "ok";
       - confirm   otherwise.
-    The draft is flagged as uncertain if a check had low confidence or found
-    sources that disagree.
+    The draft is flagged as uncertain if a check had low confidence, found
+    sources that disagree, or staff must decide something (`staff_reasons`).
 
     The past-emails check does not change the decision: old emails are
     examples, not rules, and the organiser must not get questions about
@@ -605,7 +707,7 @@ def decide(state: CaseState) -> dict:
 
     # Uncertain: a check is not sure, or the sources disagree with each other.
     uncertain = any(check["confidence"] < get("confidence_threshold") for check in checks)
-    uncertain = uncertain or bool(all_conflicts(state))
+    uncertain = uncertain or bool(all_conflicts(state)) or bool(staff_reasons(state))
     past = state.get("past_emails_check")
     if past and not past.get("skipped"):
         uncertain = uncertain or past["status"] != "ok" or past["confidence"] < get("confidence_threshold")
@@ -618,8 +720,19 @@ def decide(state: CaseState) -> dict:
 
 def route_by_decision(
     state: CaseState,
-) -> Literal["draft_confirmation", "draft_questions", "draft_decline"]:
-    """Router of the conditional edge after `decide`: pick the drafter."""
+) -> Literal["draft_confirmation", "draft_questions", "draft_decline", "human_review"]:
+    """Router of the conditional edge after `decide`: pick the drafter.
+
+    After a re-check (the volunteer's input changed the case) the text the
+    volunteer already has is kept and goes straight back to the review:
+      edit     always: it is the volunteer's own version;
+      revise   if the decision stayed the same: the rewritten draft fits.
+    If a rewrite changed the decision (e.g. from asking back to confirming),
+    the matching drafter writes a new draft, following the request as well.
+    """
+    recheck = state.get("recheck")
+    if recheck == "edit" or (recheck == "revise" and state["decision"] == state.get("decision_before")):
+        return "human_review"
     return {
         "confirm": "draft_confirmation",
         "ask_back": "draft_questions",
@@ -691,6 +804,7 @@ def human_review(
             update={
                 "review_answer": answer,
                 "review_note": None,  # a note about the previous answer is outdated
+                **RECHECK_OVER,
                 "steps": [f"human_review: {action}"],
             },
             goto="check_reviewer_input",
@@ -704,31 +818,75 @@ def human_review(
             "draft": None,
             "feedback": None,
             "status": "handled_manually",
+            **RECHECK_OVER,
             "steps": ["human_review: draft rejected, handled by a volunteer"],
         },
         goto=END,
     )
 
 
-def continue_review(state: CaseState, answer: dict, step: str) -> Command:
+# What every answer in the review clears: a re-check that led back to the
+# review is over once the volunteer answers again.
+RECHECK_OVER = {"recheck": None, "decision_before": None, "changes_case": None}
+
+
+def can_recheck(state: CaseState) -> bool:
+    """A re-check runs the event checks, so only for an event not confirmed yet."""
+    return on_event_path(state) and not state.get("calendar_event")
+
+
+def staff_note(state: CaseState, answer: dict) -> dict:
+    """The volunteer's input as a note on the case (see `conversation_text`)."""
+    if answer["action"] == "edit":
+        text = f"The volunteer's own version of our reply, which holds for this case:\n{answer['text']}"
+    else:
+        text = answer["text"]
+    return {"after": len(state["messages"]), "text": f"{date.today().isoformat()}, volunteer: {text}"}
+
+
+def continue_review(state: CaseState, answer: dict, step: str, changes_case: bool = False) -> Command:
     """Carry out an approve, edit or revise answer. Used by the three review nodes.
 
-    approve / edit   the final text goes to `send_reply`
-    revise           the model rewrites the draft, then it is reviewed again
+    approve           the draft goes to `send_reply`
+    edit              the volunteer's text goes to `send_reply`
+    revise            the model rewrites the draft, then it is reviewed again
+
+    The re-check. If the volunteer's input changes the case (`changes_case`,
+    judged in `check_reviewer_input`: "35 people is fine", "confirm it", a
+    new date), it is kept as a staff note, which prevails over the documents
+    for this case. On an event that is not confirmed yet, the details and
+    the checks then run again, so the decision (and with it the calendar
+    entry after sending) follows what the volunteer said:
+
+    edit     their text becomes the draft -> extract_event_details -> checks
+             -> decide -> back to the review with their text, ready to send
+    revise   revise_draft rewrites (and may change the calendar) -> the same
+             re-check -> back to the review; a new draft only if the decision
+             changed (`route_by_decision`)
     """
     done = {"review_answer": None, "knowledge_notes": None}  # the review step is over
+    update = {**done, **RECHECK_OVER, "steps": [step]}
+    recheck = changes_case and can_recheck(state)
+    if changes_case:
+        update["staff_notes"] = [staff_note(state, answer)]
+    if recheck:
+        update["recheck"] = answer["action"]
+        update["decision_before"] = state.get("decision")
 
     if answer["action"] == "revise":
-        return Command(
-            update={**done, "feedback": answer["text"], "steps": [step]},
-            goto="revise_draft",
-        )
+        return Command(update={**update, "feedback": answer["text"]}, goto="revise_draft")
 
     final_text = answer["text"] if answer["action"] == "edit" else state["draft"]
-    return Command(
-        update={**done, "draft": final_text, "feedback": None, "steps": [step]},
-        goto="send_reply",
-    )
+    update = {**update, "draft": final_text, "feedback": None}
+    if recheck:
+        update["steps"] = [step, "re-check: the volunteer's version changes the case, checking again"]
+        return Command(update=update, goto="extract_event_details")
+    return Command(update=update, goto="send_reply")
+
+
+def route_after_revision(state: CaseState) -> Literal["extract_event_details", "human_review"]:
+    """Router of the conditional edge after `revise_draft`: re-check or review."""
+    return "extract_event_details" if state.get("recheck") else "human_review"
 
 
 def send_reply(state: CaseState, config: RunnableConfig) -> dict:
@@ -746,6 +904,7 @@ def send_reply(state: CaseState, config: RunnableConfig) -> dict:
         "draft": None,
         # A case whose event is in the calendar stays "confirmed".
         "status": "event_confirmed" if state.get("calendar_event") else "reply_sent",
+        "unstored_facts": None,
         "steps": [f"send_reply: reply sent to {sent['to'] or 'the sender'} (simulated)"],
     }
 
@@ -762,7 +921,11 @@ def route_after_sending(state: CaseState) -> Literal["add_to_calendar", "__end__
 
 
 def add_to_calendar(state: CaseState, config: RunnableConfig) -> dict:
-    """Put the confirmed event into the calendar. This ends the planning.
+    """Put the confirmed event into the calendar, one entry per date. This
+    ends the planning.
+
+    Each entry can later be moved or cancelled on its own (by a change
+    request or by hand); the case stays confirmed while one entry is left.
 
     The entry carries the id of the case, so later emails in this
     conversation are recognised as follow-ups to a confirmed event
@@ -770,26 +933,32 @@ def add_to_calendar(state: CaseState, config: RunnableConfig) -> dict:
     change or delete the entry.
     """
     event = state["event"]
-    try:
-        entry = calendar_store.add_event(
-            event["date"],
-            event["start_time"],
-            event["end_time"],
-            event["title"],
-            case_id=config["configurable"]["thread_id"],
-        )
-    except ValueError as error:  # e.g. a time the model wrote in an odd form
-        return {"steps": [f"add_to_calendar: not added, please add it by hand ({error})"]}
+    case_id = config["configurable"]["thread_id"]
+    added, steps = [], []
+    # One entry per date: an event in several parts, or a regular series.
+    for session in all_sessions(event):
+        try:
+            entry = calendar_store.add_event(session["date"], session["start"], session["end"], event["title"], case_id=case_id)
+        except ValueError as error:  # e.g. a time the model wrote in an odd form
+            steps.append(f"add_to_calendar: {session['date']} not added, please add it by hand ({error})")
+            continue
+        added.append(entry)
+        steps.append(f"add_to_calendar: added {entry_text(entry)}")
+    if not added:
+        return {"steps": steps or ["add_to_calendar: no date to add, please add it by hand"]}
     return {
-        "calendar_event": entry,
+        "calendar_event": added[0],
+        "calendar_events": added,
         "status": "event_confirmed",
-        "steps": [f"add_to_calendar: added {entry_text(entry)}"],
+        "steps": steps,
     }
 
 
 def check_reviewer_input(
     state: CaseState,
-) -> Command[Literal["review_knowledge", "revise_draft", "send_reply", "human_review"]]:
+) -> Command[
+    Literal["review_knowledge", "revise_draft", "send_reply", "human_review", "extract_event_details"]
+]:
     """Check the volunteer's edit or change request before anything acts on it.
 
     1. Scope. The assistant's job is this email and the Kulturraum. A change
@@ -802,6 +971,9 @@ def check_reviewer_input(
        documents go to `review_knowledge`, where the volunteer decides about
        each of them. The volunteer may also be mistaken: a contradiction is
        shown before the reply is sent.
+    3. Does the input change the case ("35 people is fine", "confirm it")?
+       Then `continue_review` keeps it as a staff note and runs the checks
+       again (the re-check).
     If nothing is found, the review simply continues.
     """
     answer = state["review_answer"]
@@ -846,14 +1018,18 @@ def check_reviewer_input(
             goto="human_review",
         )
 
+    changes = " (changes the case)" if found.changes_case else ""
     if not notes:
-        return continue_review(state, answer, "check_reviewer_input: no new facts")
+        return continue_review(
+            state, answer, f"check_reviewer_input: no new facts{changes}", found.changes_case
+        )
 
     kinds = ", ".join(note.kind for note in notes)
     return Command(
         update={
             "knowledge_notes": [note.model_dump() for note in notes],
-            "steps": [f"check_reviewer_input: found {len(notes)} ({kinds})"],
+            "changes_case": found.changes_case,
+            "steps": [f"check_reviewer_input: found {len(notes)} ({kinds}){changes}"],
         },
         goto="review_knowledge",
     )
@@ -861,7 +1037,7 @@ def check_reviewer_input(
 
 def review_knowledge(
     state: CaseState,
-) -> Command[Literal["human_review", "revise_draft", "send_reply"]]:
+) -> Command[Literal["human_review", "revise_draft", "send_reply", "extract_event_details"]]:
     """Pause again: the volunteer decides about each fact found in their input.
 
     The answer is a dict:
@@ -877,15 +1053,24 @@ def review_knowledge(
     keeping it. Every kept fact goes to `temporary_information.md`, with or
     without an end date; the staff remove it there when it no longer holds.
     A fact meant to last is written into the documents by hand.
+
+    "discard" ("Only for this case" in the interface) stores nothing, but
+    staff words prevail: the fact still holds for this case, through the
+    staff note. Such facts are listed in `unstored_facts`, and the interface
+    warns about them before sending. Facts the volunteer confirmed may change
+    the checks, so they always lead to a re-check.
     """
     notes = state["knowledge_notes"]
     answer = interrupt({"type": "knowledge", "notes": notes})
 
     kept = 0
+    unstored = list(state.get("unstored_facts") or [])
     for note, choice in zip(notes, answer["choices"]):
         if choice["action"] in ("keep", "edit"):
             add_staff_fact(choice["fact"], choice.get("until") or None)
             kept += 1
+        else:
+            unstored.append(note["fact"])
     step = f"review_knowledge: kept {kept} of {len(notes)}"
 
     if answer.get("back_to_draft"):
@@ -894,7 +1079,15 @@ def review_knowledge(
             update={"review_answer": None, "knowledge_notes": None, "steps": [f"{step}, back to the draft"]},
             goto="human_review",
         )
-    return continue_review(state, state["review_answer"], step)
+    command = continue_review(state, state["review_answer"], step, changes_case=True)
+    command.update["unstored_facts"] = unstored or None
+    return command
+
+
+def case_entries(config: RunnableConfig) -> dict:
+    """The case's calendar entries as they are now (the agent may have changed them)."""
+    entries = calendar_store.events_of_case(config["configurable"]["thread_id"])
+    return {"calendar_event": entries[0] if entries else None, "calendar_events": entries}
 
 
 def revise_draft(state: CaseState, config: RunnableConfig) -> dict:
@@ -908,11 +1101,10 @@ def revise_draft(state: CaseState, config: RunnableConfig) -> dict:
     limited by middleware.
     """
     system = f"{prompt('revise_system', today=date.today().isoformat())}\n\n{prompt('draft_system')}\n\n{prompt('guard')}"
-    entry = state.get("calendar_event")
     task = (
         f"Conversation so far:\n{conversation_text(state)}\n\n"
         f"What we found:\n{checks_text(state)}\n\n"
-        f"This conversation's event in the calendar: {entry_text(entry) if entry else 'none'}\n\n"
+        f"This conversation's event in the calendar: {entries_text(state)}\n\n"
         f"Your draft:\n{state['draft']}\n\n"
         f"The volunteer's feedback:\n{state['feedback']}"
     )
@@ -944,10 +1136,12 @@ def revise_draft(state: CaseState, config: RunnableConfig) -> dict:
             f"{get('calendar_changes_per_request')} per change request, or the change "
             "failed. See the steps; the calendar can also be edited by hand."
         )
+    revision = output["structured_response"]
     return {
         "review_note": note,
-        "draft": output["structured_response"].draft.strip(),
+        "draft": revision.draft.strip(),
         # The agent may have added, changed or deleted this case's entry.
-        "calendar_event": calendar_store.event_of_case(config["configurable"]["thread_id"]),
-        "steps": steps + ["revise_draft: draft rewritten"],
+        **case_entries(config),
+        "steps": steps
+        + ["revise_draft: draft rewritten" + (", checking again" if state.get("recheck") else "")],
     }
