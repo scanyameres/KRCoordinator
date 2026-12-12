@@ -32,7 +32,10 @@ docs/               requirements, task description, architecture, task status
   user/             for the users: Pitch.md (one page), Overview.md (the
                     functions in short), UserGuide.md (how to use it, examples)
 docker-compose.yml  local Postgres, used by block 1 only for now
-start.bat           double-click to start the API and the interface and open the browser
+start.bat           double-click to start the API and the interface and open the browser;
+                    first stops an earlier copy, so double-clicking again restarts
+stop-running-app.ps1  used by start.bat: stops only this folder's API (port 8000) and
+                    interface (port 5173), never windows picked by their title
 ```
 
 `backend/` next to `frontend/` is the usual layout for an app with a Python
