@@ -13,6 +13,15 @@ import { useLayoutEffect, useRef } from "react";
 // The text inside a stage box or a node keeps this far from its sides.
 const TEXT_MARGIN = 8;
 
+// The three drafts (box 3) show what they wrote once they are done: a tick
+// for a confirmation, a question mark for questions, a cross for a decline.
+// {node: [sign, class]}; the colours are in styles.css ("compact diagram").
+const RESULT_SIGNS = {
+  draft_confirmation: ["✓", "sign-yes"],
+  draft_questions: ["?", "sign-ask"],
+  draft_decline: ["✗", "sign-no"],
+};
+
 // `layout`: { width, height, boxes, nodes, edges } from the API.
 // `stateOf(name)`: "running", "done", "waiting", "skipped" or "pending".
 // `marks`: { node name: a short green text shown on the node's lower edge }.
@@ -74,7 +83,8 @@ export default function CompactDrawing({ layout, stateOf, marks = {} }) {
       ))}
 
       {nodes.map((node) => (
-        <g key={node.id} className={`node ${stateOf(node.id)}`} data-node={node.id}>
+        // The key includes the place: the end dot can be drawn twice.
+        <g key={`${node.id}-${node.x}-${node.y}`} className={`node ${stateOf(node.id)}`} data-node={node.id}>
           {node.shape === "box" ? (
             <>
               <rect x={node.x} y={node.y} width={node.w} height={node.h} rx="7" />
@@ -84,6 +94,12 @@ export default function CompactDrawing({ layout, stateOf, marks = {} }) {
                 data-room={node.w - 2 * TEXT_MARGIN}
               >
                 {node.label}
+                {RESULT_SIGNS[node.id] && stateOf(node.id) === "done" && (
+                  <tspan className={`sign ${RESULT_SIGNS[node.id][1]}`}>
+                    {" "}
+                    {RESULT_SIGNS[node.id][0]}
+                  </tspan>
+                )}
               </text>
               {marks[node.id] && (
                 <text className="mark" x={node.x + node.w - 6} y={node.y + node.h}>

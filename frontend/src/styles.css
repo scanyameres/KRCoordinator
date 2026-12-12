@@ -665,6 +665,26 @@ button.link.diagram-toggle {
   paint-order: stroke;
 }
 
+/* The sign after a finished draft's label (box 3): a green tick for a
+   confirmation, an amber question mark for questions, a red cross for a
+   decline. Darker shades than usual, to stand out on the green "done" fill. */
+.compact-drawing .node .sign {
+  font-weight: 700;
+  font-size: 14px;
+}
+
+.compact-drawing .node .sign-yes {
+  fill: var(--green-dark);
+}
+
+.compact-drawing .node .sign-ask {
+  fill: #a8740a; /* a darker --warn */
+}
+
+.compact-drawing .node .sign-no {
+  fill: var(--error-text);
+}
+
 .compact-drawing .node .end-ring {
   fill: var(--green-line);
 }

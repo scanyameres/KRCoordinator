@@ -111,9 +111,11 @@ Alternatively, for an existing event there can also be modifications:
   planning, 4 Human review. The four checks run in parallel and sit in a
   tight 2x2 block; the three drafts (only one is written) are three tight
   rows. Boxes 2 and 3 are lower than boxes 1 and 4, and "Generic question"
-  sits below them. In the review box the top row leads to sending (human
-  review, read your feedback, send reply, add to calendar, end); the bottom
-  row is the rework loop (rewrite draft, confirm new facts). It shows every
+  sits centred below box 2, as the counterpart of the checks. In the review box the main flow is a column read from
+  top to bottom (human review, read your feedback, send reply); the rework
+  loop (rewrite draft, confirm new facts) is on its left, "add to calendar"
+  on its right, with the end below it (bottom right of the drawing). Ignored emails end at their own end dot next to
+  "Sort email", not with an arrow across the drawing. It shows every
   real route of the graph, with short, straight arrows. Its height can be
   set to full (default), small (a low strip) or hidden (only the title).
 - The diagram shows the state of every step for the selected email:
@@ -121,7 +123,9 @@ Alternatively, for an existing event there can also be modifications:
   the volunteer (red, so a pending review is obvious), and not needed for
   this email (grey). Steps are greyed once the email is sorted: the event
   checks and drafts for a general question, "answer question" for an event
-  request, and later the two drafts that were not chosen.
+  request, and later the two drafts that were not chosen. The finished
+  draft shows its result after its label: a green tick (confirmation), an
+  amber question mark (questions) or a red cross (decline).
 - With the mouse over a step, a small box says at once what the step does,
   its state (done, running, waiting for you, not applicable, not reached
   yet) and, when done, its result (e.g. "ok (2 similar)").

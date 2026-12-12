@@ -24,7 +24,7 @@ log = logging.getLogger(__name__)
 DIAGRAM_LABELS = {
     "classify_email": ("Sort email", "E-Mail einordnen"),
     "auto_response": ("First short reply", "Erste kurze Antwort"),
-    "extract_event_details": ("Read event details", "Veranstaltung erfassen"),
+    "extract_event_details": ("Process event request", "Event-Anfrage bearbeiten"),
     "answer_general_request": ("Generic question", "Allgemeine Frage"),
     "check_values": ("Values", "Werte"),
     "check_calendar": ("Calendar", "Kalender"),
@@ -152,20 +152,23 @@ def node_descriptions(language: str = "en") -> dict[str, str]:
 # Coordinates are pixels of the drawing: x to the right, y downwards, (0, 0)
 # at the top left. The interface scales the whole drawing to its panel.
 #
-#  +-1 Read------+   +-2 Checks---------------+           +-3 Draft--------+   +-4 Human review--------------------------------------+
-#  |      o      |   | Values      Calendar   |  Decide   |  Confirmation  |   | Human review   Read your feedback   Send   Calendar  o  |
-#  | Sort email  |   | Infrastr.   Past emails|           |  Questions     |   |                                                     |
-#  | First reply |   +------------------------+           |  Decline       |   | Rewrite draft  Confirm new facts                    |
-#  | Read details|              Generic question          +----------------+   |                                                     |
-#  +-------------+                                                             +-----------------------------------------------------+
+#  +-1 Read------+   +-2 Checks---------------+           +-3 Draft--------+   +-4 Human review------------------------------+
+#  |   o      o  |   | Values      Calendar   |  Decide   |  Confirmation  |   |                 Human review                  |
+#  | Sort email  |   | Infrastr.   Past emails|           |  Questions     |   | Rewrite draft   Read your feedback   Calendar |
+#  | First reply |   +------------------------+           |  Decline       |   | Confirm facts   Send reply              o     |
+#  | Process req.|     Generic question                   +----------------+   |                                               |
+#  +-------------+                                                             +-----------------------------------------------+
 #
 # - All boxes line up at the top. Boxes 2 and 3 are lower than 1 and 4, so
 #   the general question fits below them without making the drawing taller.
 # - The four checks run in parallel and only one draft is written, so their
 #   nodes almost touch (no arrows between them).
-# - In box 4 the top row is the way to sending the reply; the bottom row is
-#   the rework loop (rewrite the draft, confirm new facts), which leads back
-#   up to the review.
+# - Box 4 has a main column read from top to bottom (human review, read your
+#   feedback, send reply). On its left the rework loop (rewrite the draft,
+#   confirm new facts), which leads back up to the review; on its right the
+#   calendar, with the end below it: the bottom right of the whole drawing.
+# - Ignored emails (a bill, spam: "Sort email -> END") end at a second end
+#   dot in box 1 (`EXTRA_ENDS`), instead of an arrow across the whole drawing.
 
 NODE_HEIGHT = 28
 
@@ -204,7 +207,7 @@ STAGE_BOXES = {
     },
     "review": {
         "title": ("4 · Human review", "4 · Prüfung durch Menschen"),
-        "place": Rect(870, 0, 750, 180),
+        "place": Rect(870, 0, 580, 180),
         "nodes": [
             "human_review",
             "check_reviewer_input",
@@ -229,22 +232,33 @@ NODE_PLACES = {
     "check_infrastructure": Rect(216, 68, 120),
     "check_calendar": Rect(342, 34, 120),
     "check_past_emails": Rect(342, 68, 120),
-    # Between box 2 and box 3, and below them.
+    # Between box 2 and box 3, and centred below box 2: the general question
+    # takes the place of the checks for an email that is not an event request.
     "decide": Rect(500, 51, 84),
-    "answer_general_request": Rect(454, 152, 176),
+    "answer_general_request": Rect(251, 152, 176),
     # 3 Draft: one column, 6 pixels apart.
     "draft_confirmation": Rect(663, 34, 124),
     "draft_questions": Rect(663, 68, 124),
     "draft_decline": Rect(663, 102, 124),
-    # 4 Human review: the top row (y 46) leads to sending, the bottom row
-    # (y 128) is the rework loop.
-    "human_review": Rect(890, 46, 166),
-    "check_reviewer_input": Rect(1096, 46, 146),
-    "send_reply": Rect(1282, 46, 112),
-    "add_to_calendar": Rect(1432, 46, 140),
-    "__end__": Rect(1593, 53, 14, 14),
-    "revise_draft": Rect(890, 128, 166),
-    "review_knowledge": Rect(1096, 128, 146),
+    # 4 Human review: the main column in the middle (x 1086, rows at y 34,
+    # 88 and 142), the rework loop on its left, the calendar and end on its
+    # right. The left column starts in the second row, so the arrows coming
+    # from boxes 3 and the general question reach the review straight.
+    "human_review": Rect(1086, 34, 150),
+    "check_reviewer_input": Rect(1086, 88, 150),
+    "send_reply": Rect(1086, 142, 150),
+    "revise_draft": Rect(896, 88, 150),
+    "review_knowledge": Rect(896, 142, 150),
+    "add_to_calendar": Rect(1276, 88, 140),
+    "__end__": Rect(1339, 149, 14, 14),  # bottom right: the last thing drawn
+}
+
+# A node whose arrow to the end would cross the whole drawing gets its own
+# end dot nearby. It is the same node (__end__), drawn twice, so it takes the
+# same colour. {source node: place of its end dot}
+EXTRA_ENDS = {
+    # Ignored emails (scope check): a dot at the top right of box 1.
+    "classify_email": Rect(140, 27, 14, 14),
 }
 
 # The route of every arrow: the points it passes through, from its start to
@@ -252,39 +266,39 @@ NODE_PLACES = {
 # An arrow between boxes starts or ends at the box itself when several of
 # its nodes would need an arrow ("four checks -> Decide": one arrow from
 # box 2), otherwise at the node.
-# Two arrows cross once, which no layout of these nodes can avoid: in box 1
-# ("First short reply -> Generic question" with "Read event details ->
-# Checks") and in box 4 ("Read your feedback -> Rewrite draft" with "Confirm
-# new facts -> Human review").
+# Two arrows cross once in box 1, which no layout of these nodes avoids:
+# "First short reply -> Generic question" with "Process event request ->
+# Checks".
 ROUTES = {
     # 1 Read, and out of it.
     ("__start__", "classify_email"): [(87, 40), (87, 52)],
+    ("classify_email", "__end__"): [(147, 52), (147, 41)],  # to its own end dot
     ("classify_email", "auto_response"): [(87, 80), (87, 96)],
     ("auto_response", "extract_event_details"): [(87, 124), (87, 140)],
     ("extract_event_details", "checks"): [(162, 154), (189, 154), (189, 65), (204, 65)],
-    ("auto_response", "answer_general_request"): [(162, 110), (196, 110), (196, 166), (454, 166)],
+    ("auto_response", "answer_general_request"): [(162, 110), (196, 110), (196, 166), (251, 166)],
     # Through the middle, into box 4.
     ("checks", "decide"): [(474, 65), (500, 65)],
     ("decide", "drafts"): [(584, 65), (610, 65)],
-    ("drafts", "human_review"): [(840, 54), (890, 54)],
-    ("answer_general_request", "human_review"): [(630, 166), (855, 166), (855, 66), (890, 66)],
-    # 4 Human review, top row: to sending and the end.
-    ("human_review", "check_reviewer_input"): [(1056, 54), (1096, 54)],
-    ("check_reviewer_input", "human_review"): [(1096, 66), (1056, 66)],
-    ("check_reviewer_input", "send_reply"): [(1242, 60), (1282, 60)],
-    ("send_reply", "add_to_calendar"): [(1394, 60), (1432, 60)],
-    ("add_to_calendar", "__end__"): [(1572, 60), (1593, 60)],
-    # Over the top row: approve (straight to sending), and the two ends.
-    ("human_review", "send_reply"): [(1013, 46), (1013, 36), (1318, 36), (1318, 46)],
-    ("send_reply", "__end__"): [(1358, 46), (1358, 36), (1600, 36), (1600, 53)],
-    ("human_review", "__end__"): [(933, 46), (933, 27), (1600, 27), (1600, 53)],
-    # The rework loop, below.
-    ("check_reviewer_input", "review_knowledge"): [(1169, 74), (1169, 128)],
-    ("check_reviewer_input", "revise_draft"): [(1116, 74), (1116, 110), (1006, 110), (1006, 128)],
-    ("review_knowledge", "revise_draft"): [(1096, 142), (1056, 142)],
-    ("review_knowledge", "human_review"): [(1136, 128), (1136, 96), (1026, 96), (1026, 74)],
-    ("review_knowledge", "send_reply"): [(1242, 142), (1338, 142), (1338, 74)],
-    ("revise_draft", "human_review"): [(973, 128), (973, 74)],
+    ("drafts", "human_review"): [(840, 42), (1086, 42)],
+    ("answer_general_request", "human_review"): [(427, 166), (858, 166), (858, 56), (1086, 56)],
+    # 4 Human review, the main column, top to bottom, and back up.
+    ("human_review", "check_reviewer_input"): [(1146, 62), (1146, 88)],
+    ("check_reviewer_input", "human_review"): [(1176, 88), (1176, 62)],
+    ("check_reviewer_input", "send_reply"): [(1161, 116), (1161, 142)],
+    # Right of the column: approve (straight to sending), the calendar, the ends.
+    ("human_review", "send_reply"): [(1236, 56), (1256, 56), (1256, 128), (1221, 128), (1221, 142)],
+    ("human_review", "__end__"): [(1236, 48), (1436, 48), (1436, 156), (1353, 156)],
+    ("send_reply", "add_to_calendar"): [(1236, 146), (1306, 146), (1306, 116)],
+    ("add_to_calendar", "__end__"): [(1346, 116), (1346, 149)],
+    ("send_reply", "__end__"): [(1236, 156), (1339, 156)],
+    # Left of the column: the rework loop, and back up to the review.
+    ("check_reviewer_input", "revise_draft"): [(1086, 96), (1046, 96)],
+    ("check_reviewer_input", "review_knowledge"): [(1086, 110), (1066, 110), (1066, 149), (1046, 149)],
+    ("review_knowledge", "revise_draft"): [(971, 142), (971, 116)],
+    ("review_knowledge", "send_reply"): [(1046, 162), (1086, 162)],
+    ("revise_draft", "human_review"): [(1031, 88), (1031, 76), (1116, 76), (1116, 62)],
+    ("review_knowledge", "human_review"): [(896, 156), (882, 156), (882, 70), (1101, 70), (1101, 62)],
 }
 
 
@@ -327,6 +341,10 @@ def compact_diagram(graph, language: str = "en") -> dict:
         shape = {"__start__": "start", "__end__": "end"}.get(name, "box")
         label = "" if shape != "box" else _label(name, language)
         nodes.append({"id": name, "label": label, "shape": shape, **NODE_PLACES[name].as_dict()})
+    # The second end dots (EXTRA_ENDS), for the nodes that lead to the end.
+    for source, place in EXTRA_ENDS.items():
+        if any(e.source == source and e.target == "__end__" for e in drawn.edges):
+            nodes.append({"id": "__end__", "label": "", "shape": "end", **place.as_dict()})
 
     # Edges between boxes are first gathered per pair of boxes, with the real
     # nodes at each end: {(source, target, dashed): (sources, targets)}.
