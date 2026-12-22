@@ -25,7 +25,7 @@ from datetime import datetime
 from app import settings, usage
 from app.config import REPORTS_DIR, SUGGESTIONS_DIR
 from app.planning import cases
-from app.planning.knowledge import list_temporary
+from app.planning.memory import list_facts
 
 
 def _case_snapshot(email_id: str) -> dict:
@@ -66,7 +66,7 @@ def save_report(kind: str, note: str, page: str, client: dict, email_id: str | N
     if email_id:
         add("case", lambda: _case_snapshot(email_id))
     add("changed_settings", lambda: {s["name"]: s["value"] for s in settings.all_settings() if s["value"] != s["default"]})
-    add("temporary_information", list_temporary)
+    add("temporary_information", list_facts)
     add("usage_today", lambda: usage.summary()["today"])
 
     folder = SUGGESTIONS_DIR if kind == "suggestion" else REPORTS_DIR

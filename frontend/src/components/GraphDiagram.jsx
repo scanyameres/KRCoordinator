@@ -83,10 +83,12 @@ function nodeStates(caseData, source = "") {
   // question. The API works them out once the email is sorted.
   const skipped = new Set(caseData.not_applicable);
 
-  // The graph pauses in one of two nodes: the draft review, or the review of
-  // facts found in the volunteer's input.
+  // The graph pauses in one of three nodes: the draft review, the review of
+  // facts found in the volunteer's input, or the rewrite (calendar changes
+  // waiting for approval).
+  const pausedIn = { knowledge: "review_knowledge", calendar: "revise_draft" };
   if (caseData.status === "waiting_for_review") {
-    waiting.add(caseData.review_type === "knowledge" ? "review_knowledge" : "human_review");
+    waiting.add(pausedIn[caseData.review_type] ?? "human_review");
   }
   if (running.size || done.size) done.add("__start__");
   if (done.size && ["reply_sent", "event_confirmed", "handled_manually", "ignored"].includes(caseData.status)) {

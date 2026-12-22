@@ -134,7 +134,7 @@ def review_knowledge(graph, config: dict, notes: list[dict]) -> dict | None:
         if choice == "u":
             fact = input("  New text (empty = keep the text) > ").strip() or note["fact"]
             until = input("  Valid until YYYY-MM-DD (empty = permanent) > ").strip() or None
-            choices.append({"action": "update", "fact": fact, "until": until})
+            choices.append({"action": "edit", "fact": fact, "until": until})
         elif choice == "k":
             choices.append({"action": "keep", "fact": note["fact"], "until": note["until"]})
         else:
@@ -142,10 +142,34 @@ def review_knowledge(graph, config: dict, notes: list[dict]) -> dict | None:
     return {"choices": choices, "back_to_draft": False}
 
 
+def review_calendar(requests: list[dict]) -> dict | None:
+    """Approve or reject each calendar change the agent proposes. None means "later"."""
+    print(f"\n{LINE}\nTHE ASSISTANT WANTS TO CHANGE THE CALENDAR (nothing changed yet)")
+    decisions = []
+    for request in requests:
+        print(f"\n  {request['description']}")
+        choice = input("  [a]pprove  [r]eject  [l]ater > ").strip().lower()
+        if choice == "l":
+            return None
+        if choice == "a":
+            decisions.append({"type": "approve"})
+        else:
+            reason = input("  Why? (optional, the assistant reads it) > ").strip()
+            decisions.append({"type": "reject", "message": reason} if reason else {"type": "reject"})
+    return {"decisions": decisions}
+
+
 def review(graph, config: dict) -> None:
     """Show the draft and pass the volunteer's answer back into the graph."""
     while case_status(graph, config) == "waiting for review":
         interrupt_value = graph.get_state(config).interrupts[0].value
+        if "action_requests" in interrupt_value:  # HumanInTheLoopMiddleware in revise_draft
+            answer = review_calendar(interrupt_value["action_requests"])
+            if answer is None:
+                print("Left waiting for review.")
+                return
+            run(graph, Command(resume=answer), config)
+            continue
         if interrupt_value.get("type") == "knowledge":
             answer = review_knowledge(graph, config, interrupt_value["notes"])
             if answer is None:

@@ -1,11 +1,16 @@
 """Does a new email continue an existing case?
 
-Organisers sometimes write a new email instead of answering, with a new
-subject, or reuse a subject like "Event" for a different event. The same
-person may also propose several similar events. So the decision is made by a
-model, which reads the email and a summary of every open case. Two cheap
-checks (same sender address, same subject) are passed to it as hints, not as
-the answer.
+First the email headers: an email written with "Reply" names the emails it
+answers (`references`, read in `mailbox.py`). If one of them belongs to an
+open case, the email belongs there too: certain, and no model is needed
+(`case_from_headers`).
+
+Otherwise a model decides. Organisers sometimes write a new email instead of
+answering, with a new subject, or reuse a subject like "Event" for a
+different event. The same person may also propose several similar events. So
+the model reads the email and a summary of every open case. Two cheap checks
+(same sender address, same subject) are passed to it as hints, not as the
+answer.
 
 The result is only a suggestion: the volunteer confirms it in the interface
 before the email is added to a case (`cases.attach_email`).
@@ -20,7 +25,8 @@ from pydantic import BaseModel, Field
 
 from app import usage
 from app.llm import get_model
-from app.planning.cases import open_cases
+from app.emails import load_emails
+from app.planning.cases import case_for_email, open_cases
 from app.settings import get, prompt
 
 class CaseMatch(BaseModel):
@@ -68,6 +74,22 @@ def case_text(case: dict, case_hints: list[str]) -> str:
     )
 
 
+def case_from_headers(email: dict, case_ids: set[str]) -> str | None:
+    """The open case this email answers, read from its headers, or None.
+
+    Each id in `references` is the Message-ID of an earlier email; if that
+    email is part of an open case, so is this one. The newest id is checked
+    first. Our own replies are only simulated and have no Message-ID yet;
+    the organiser's first email is in `references` all the same.
+    """
+    case_of_message = {e["message_id"]: case_for_email(e["id"]) for e in load_emails()}
+    for message_id in reversed(email.get("references") or []):
+        case_id = case_of_message.get(message_id)
+        if case_id in case_ids:
+            return case_id
+    return None
+
+
 def find_related_case(email: dict) -> dict:
     """Suggest which open case the email belongs to, if any.
 
@@ -78,6 +100,15 @@ def find_related_case(email: dict) -> dict:
     choices = [{"id": case["id"], "subject": case["subject"], "status": case["status"]} for case in cases]
     if not cases:
         return {"case_id": None, "confidence": 1.0, "reason": "There are no open cases.", "cases": []}
+
+    # A reply names the emails it answers: certain, free, no model needed.
+    if case_id := case_from_headers(email, {case["id"] for case in cases}):
+        return {
+            "case_id": case_id,
+            "confidence": 1.0,
+            "reason": "This email is a reply in that conversation: its email headers name an email of the case.",
+            "cases": choices,
+        }
 
     request = (
         "Open cases:\n\n"

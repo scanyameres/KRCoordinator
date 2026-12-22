@@ -81,6 +81,7 @@
     "sender": "Lena Vogt <lena.vogt@example.org>",
     "subject": "Seed swap evening: can we move it?",
     "received_at": "2026-12-09T18:44:00+01:00",
+    "references": ["<fake-009@example.org>"],
     "body": "Hello again,\n\nunfortunately two of us cannot make it on 18 February after all. Could we move the seed swap evening one week later, to Wednesday 24 February, same time (19:00 to 21:00)? Everything else stays the same.\n\nSorry for the extra work, and thanks!\nLena Vogt"
   }
 ]

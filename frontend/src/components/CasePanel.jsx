@@ -6,7 +6,9 @@
 //   running             a note that the assistant is working. During a
 //                       rewrite the old draft stays visible, but locked
 //   waiting_for_review  the draft with approve / rewrite / reject (DraftReview),
-//                       or the facts found in the volunteer's input (KnowledgeReview)
+//                       or the facts found in the volunteer's input (KnowledgeReview),
+//                       or calendar changes the assistant proposes while
+//                       rewriting (CalendarApproval; the old draft stays locked)
 //   reply_sent,
 //   event_confirmed,
 //   handled_manually    a box to type in the organiser's answer
@@ -15,9 +17,11 @@
 //                       spam...) and the reason; nothing else to do here
 
 import { useState } from "react";
+import CalendarApproval from "./CalendarApproval.jsx";
 import DraftReview from "./DraftReview.jsx";
 import KnowledgeReview from "./KnowledgeReview.jsx";
 import RelatedCase from "./RelatedCase.jsx";
+import StatusLabel from "./StatusLabel.jsx";
 // The Kulturraum logo, shown small in the corner of the Kulturraum's replies.
 import logo from "../assets/kr_logo_bckg.png";
 
@@ -32,7 +36,10 @@ export default function CasePanel({ email, caseData, actions, busy, actionError,
 
   const status = caseData.status;
   const reviewingDraft = status === "waiting_for_review" && caseData.review_type === "draft";
-  const rewriting = status === "running" && Boolean(caseData.draft);
+  const approvingCalendar = status === "waiting_for_review" && caseData.review_type === "calendar";
+  // The rewrite is not finished while the assistant works, or while it waits
+  // for the approval of calendar changes.
+  const rewriting = (status === "running" || approvingCalendar) && Boolean(caseData.draft);
   // Before the case starts, the conversation is just the email itself.
   const messages =
     caseData.messages.length > 0
@@ -45,7 +52,7 @@ export default function CasePanel({ email, caseData, actions, busy, actionError,
     <section className="panel">
       <div className="case-head">
         <h2>{email.subject}</h2>
-        <span className={`status status-${status}`}>{t(`status_${status}`)}</span>
+        <StatusLabel status={status} eventStatus={caseData.event_status} t={t} />
         {status !== "new" && status !== "running" && (
           <button className="link" disabled={busy} onClick={actions.reset}>
             {t("startOver")}
@@ -112,6 +119,10 @@ export default function CasePanel({ email, caseData, actions, busy, actionError,
 
       {status === "waiting_for_review" && caseData.review_type === "knowledge" && (
         <KnowledgeReview caseData={caseData} onAnswer={actions.knowledge} busy={busy} t={t} />
+      )}
+
+      {approvingCalendar && (
+        <CalendarApproval caseData={caseData} onAnswer={actions.calendar} busy={busy} t={t} />
       )}
 
       {["reply_sent", "event_confirmed", "handled_manually"].includes(status) && (

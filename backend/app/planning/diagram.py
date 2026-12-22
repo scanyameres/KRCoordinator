@@ -107,8 +107,8 @@ DIAGRAM_DESCRIPTIONS = {
         "Bittet dich, neue oder widersprüchliche Informationen aus deiner Rückmeldung zu bestätigen, bevor sie gemerkt werden.",
     ),
     "revise_draft": (
-        "Rewrites the draft as you asked. Can also change the calendar on your word.",
-        "Überarbeitet den Entwurf nach deinem Wunsch. Kann auf dein Wort hin auch den Kalender ändern.",
+        "Rewrites the draft as you asked. Can also change the calendar on your word, after you approve each change.",
+        "Überarbeitet den Entwurf nach deinem Wunsch. Kann auf dein Wort hin auch den Kalender ändern, nachdem du jede Änderung bestätigt hast.",
     ),
     "send_reply": (
         "Sends the approved reply (simulated in this demo).",

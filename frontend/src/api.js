@@ -35,6 +35,8 @@ export const api = {
   review: (id, answer) => post(`/cases/${id}/review`, answer),
   // answer = { choices: [{ action: "keep" | "edit" | "discard", fact, until }], back_to_draft }
   knowledge: (id, answer) => post(`/cases/${id}/knowledge`, answer),
+  // answer = { decisions: [{ type: "approve" | "reject", message }] }, one per proposed calendar change
+  calendar: (id, answer) => post(`/cases/${id}/calendar`, answer),
   reply: (id, text) => post(`/cases/${id}/reply`, { text }),
   // Does a new email continue an open case? A suggestion from the model.
   related: (id) => request(`/emails/${id}/related`),

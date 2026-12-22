@@ -57,18 +57,41 @@ calendar entry and sends them to `answer_general_request`.
 
 import sqlite3
 
+from langgraph.checkpoint.serde.jsonplus import JsonPlusSerializer
 from langgraph.checkpoint.sqlite import SqliteSaver
 from langgraph.graph import END, START, StateGraph
 from langgraph.types import RetryPolicy, default_retry_on
 
 from app.config import CASES_DB
 from app.planning import nodes
+from app.planning.memory import get_store
+from app.planning import state
 from app.planning.state import CaseState
 from app.settings import get
 from app.usage import CostLimitReached
 
 CHECKS = ["check_values", "check_calendar", "check_infrastructure", "check_past_emails"]
 DRAFTERS = ["draft_confirmation", "draft_questions", "draft_decline"]
+
+
+# Our own data types that end up in saved cases: the agents keep their
+# structured answers (e.g. a `CheckResult`) in their state, which the
+# checkpointer saves. LangGraph only loads types it was told about (besides
+# its own and LangChain's); unknown ones give a warning today and will be
+# refused by a future version, so saved cases could no longer be opened.
+# Add a class here if a new structured answer is introduced.
+SAVED_TYPES = [
+    state.CheckResult,
+    state.PastEmailsCheck,
+    state.PastCase,
+    state.PastReply,
+    state.Session,
+    state.EventDetails,
+    state.KnowledgeNote,
+    state.KnowledgeNotes,
+    state.GeneralAnswer,
+    state.Revision,
+]
 
 
 def _worth_retrying(error: Exception) -> bool:
@@ -161,6 +184,10 @@ def build_graph(checkpointer=None):
     if checkpointer is None:
         CASES_DB.parent.mkdir(exist_ok=True)
         # check_same_thread=False: the parallel checks run in worker threads.
-        checkpointer = SqliteSaver(sqlite3.connect(CASES_DB, check_same_thread=False))
+        serializer = JsonPlusSerializer(allowed_msgpack_modules=SAVED_TYPES)
+        checkpointer = SqliteSaver(sqlite3.connect(CASES_DB, check_same_thread=False), serde=serializer)
 
-    return builder.compile(checkpointer=checkpointer)
+    # Two kinds of memory: the checkpointer keeps the state of each case
+    # (short-term, one thread per case); the store keeps what all cases share
+    # (long-term: the temporary facts, see `memory.py`).
+    return builder.compile(checkpointer=checkpointer, store=get_store())

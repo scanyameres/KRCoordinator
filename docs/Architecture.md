@@ -21,17 +21,16 @@ backend/            everything Python: one uv project, one .venv
   knowledge/        what the assistant knows about the Kulturraum: one Markdown
                     file per topic, compiled from the real documents
   sample_data/      invented emails and calendar
-  data/             local case database, email links, sent replies, the
-                    calendar, the emails copied from the mailbox and the
-                    search index of past emails, created at run time,
-                    ignored by git
+  data/             local case database, long-term memory (memory.sqlite),
+                    email links, sent replies, the calendar, the emails copied
+                    from the mailbox and the search index of past emails,
+                    created at run time, ignored by git
 frontend/           the web interface (Node.js: React + Vite), block 3
   src/              App.jsx (the page), api.js (calls to the API), strings.js
                     (texts in English and German), components/ (parts of the page)
 docs/               requirements, task description, architecture, task status
   user/             for the users: Pitch.md (one page), Overview.md (the
                     functions in short), UserGuide.md (how to use it, examples)
-docker-compose.yml  local Postgres, used by block 1 only for now
 start.bat           double-click to start the API and the interface and open the browser;
                     first stops an earlier copy, so double-clicking again restarts
 stop-running-app.ps1  used by start.bat: stops only this folder's API (port 8000) and
@@ -45,29 +44,19 @@ too (`uv run python demos/<file>.py`).
 
 ## What exists today (block 1: triage)
 
-```
-sample_data/fake_emails.json
-        |  app/seed.py
-        v
-  Postgres "emails" table  <----  app/run_triage.py  ---->  OpenRouter (LLM)
-   (Docker container)               uses app/triage.py
-```
-
 | Part | File | What it does |
 |---|---|---|
-| Database | `docker-compose.yml` | Starts Postgres (with pgvector) in a Docker container on this computer |
-| Configuration | `backend/app/config.py` | Reads `.env`: OpenRouter key, database address; paths of the data files |
-| Storage | `backend/app/db.py` | The `emails` table and the SQL to read and write it |
-| Fake data | `backend/sample_data/fake_emails.json`, `backend/app/seed.py` | Nine invented emails, loaded into the table |
-| Triage | `backend/app/triage.py` | One structured-output LLM call: the kind of request (`event_planning`, `participation`, `accessibility`, `equipment`, `financing`, `flyer`, `other`), plus a reason. Also the first node of the graph (block 2) |
-| Runner | `backend/app/run_triage.py` | Labels all unlabelled emails and prints the result |
+| Configuration | `backend/app/config.py` | Reads `.env`: OpenRouter key, mailbox login; paths of the data files |
+| Triage | `backend/app/triage.py` | One structured-output LLM call: the kind of request (`event_planning`, `participation`, `accessibility`, `equipment`, `financing`, `flyer`, `other`), plus a reason. The first node of the graph (block 2) |
 
-Block 1 needs Docker (Postgres). Block 2 does not.
+An earlier stand-alone version (a Postgres database in Docker, `seed.py`,
+`run_triage.py`) was removed on 2026-12-22: the app never used it. Docker
+comes back as a whole-app image when the app is hosted.
 
 ## What exists today (block 2: event-planning graph)
 
 A LangGraph graph that handles one email conversation (a "case"), with
-invented data and no Docker. Sending is simulated.
+invented data. Sending is simulated.
 
 Every box below is a node. Plain code (edges and routers) decides which node
 comes next.
@@ -185,17 +174,18 @@ the one place where a volunteer's words can lead to a tool call.
 | Part | File | What it does |
 |---|---|---|
 | State | `backend/app/planning/state.py` | `CaseState` (TypedDict with two reducers); `EventDetails`, `CheckResult`, `PastEmailsCheck` and `GeneralAnswer` (Pydantic, validate model output); `missing_details`, `detail_status` (confirmed / in discussion / missing) |
-| Knowledge | `backend/app/planning/knowledge.py` | `load_info`: loads the chosen Kulturraum topic files; tools `get_calendar`, `change_calendar` (add / update / delete an event) and `read_document` (one topic file); `add_staff_fact` (a fact kept in a review), `list_temporary`, `save_temporary` (edited list of temporary facts) |
+| Knowledge | `backend/app/planning/knowledge.py` | `load_info`: loads the chosen Kulturraum topic files (and the temporary facts from the long-term memory, as the document "temporary_information"); tools `get_calendar`, `change_calendar` (add / update / delete an event) and `read_document` (one topic file); `calendar_change_preview`, `describe_calendar_change` (what a proposed calendar change would do, for its approval) |
+| Long-term memory | `backend/app/planning/memory.py` | The facts volunteers kept during reviews, shared by all cases, in a LangGraph `SqliteStore` (`backend/data/memory.sqlite`, namespace `("kulturraum", "temporary_facts")`): `get_store`, `list_facts`, `add_fact` (a fact kept in a review), `save_facts` (the list edited in the interface), `facts_document` (the text for the prompts, without expired facts). The store is attached to the graph (`compile(store=...)`) |
 | Past emails (RAG) | `backend/app/planning/past_emails.py`, `backend/app/build_past_emails.py` | Search over the Kulturraum's real past conversations (`docs/KR_emails/threads.json`, anonymised, not in git). `build_index`: one LangChain `Document` per email, embedded with the embedding model (OpenRouter) into an `InMemoryVectorStore`, saved to `backend/data/past_emails_index.json` (not in git); run `uv run python -m app.build_past_emails`. `search`: the best emails, grouped into their conversations; tool `search_past_emails` (query, optional sender) returns those conversations in full; `reply_text`: the exact text of one earlier reply |
 | Calendar | `backend/app/calendar_store.py` | The calendar as a local file, `backend/data/calendar.json`, copied from the sample calendar on first use: `load_events`, `save_events`, `add_event`, `update_event`, `delete_event`, `event_of_case` |
 | Nodes | `backend/app/planning/nodes.py` | One function per node (prompts come from the settings); routers `route_by_category`, `route_by_decision` and `route_after_sending`; `agent_limit` (step limit of the three agents) |
 | Settings | `backend/app/settings.py` | The one place for everything that can be tuned. At the top, fixed in code: which documents each step reads (`VALUES_DOCS` etc.) and `MANDATORY_DETAILS`. Then `SETTINGS`, editable on the admin page: every prompt, the two models and the embedding model, limits (attempts per step, agent step limit, days per calendar lookup, characters per message when matching, emails copied from the mailbox, past conversations per search) and the thresholds (confidence, similarity for the past-emails check), each with default, label and explanation. `get`, `prompt` (fills in the placeholders), `all_settings`, `save` (checks ranges and placeholders). Changes from the admin page are stored in `backend/data/settings.json` (only values that differ from the default) |
 | Backend details | `backend/app/admin.py` | Read-only, for the admin page (`GET /api/system`): `NODES` (per graph node: kind, settings and prompts it uses, documents in its prompt, tools; kept by hand in step with `planning/nodes.py`, a wrong setting name fails at start-up) and `system_status` (OpenRouter key set, models, data files with their counts) |
-| Graph | `backend/app/planning/graph.py` | `build_graph`: nodes, edges, retry policy, SQLite checkpointer |
+| Graph | `backend/app/planning/graph.py` | `build_graph`: nodes, edges, retry policy, SQLite checkpointer (short-term memory, per case) and the store (long-term memory, shared) |
 | Model | `backend/app/llm.py` | `get_model`: the agent model chosen in the settings, through OpenRouter |
 | Cases | `backend/app/planning/cases.py` | Start a case, answer a review, add a reply, add a later email to a case (`attach_email`); runs the graph in a background thread and records which nodes are running (`launch`, `case_view`) |
-| Matching | `backend/app/planning/matching.py` | `find_related_case`: does a new email continue an open case? Two cheap hints (same sender, same subject) plus one model call; only a suggestion |
-| Learned and staff facts | `backend/knowledge/learned_information.md` (edited by hand only), `temporary_information.md` (written by the app); `planning/knowledge.py`, `add_staff_fact`, `list_temporary` | Lasting facts the team curated by hand; facts kept in reviews, with an optional end date (ignored after that day, or kept until removed) |
+| Matching | `backend/app/planning/matching.py` | `find_related_case`: does a new email continue an open case? First the reply headers (`case_from_headers`: an email written with "Reply" names the emails it answers; certain, no model); otherwise two cheap hints (same sender, same subject) plus one model call; only a suggestion |
+| Learned and staff facts | `backend/knowledge/learned_information.md` (edited by hand only); the long-term memory (`planning/memory.py`, written by the app) | Lasting facts the team curated by hand; facts kept in reviews, with an optional end date (ignored after that day, or kept until removed) |
 | Emails | `backend/app/emails.py` | `load_emails`, `get_email`: the incoming emails, from the invented ones or the real mailbox (`MAIL_SOURCE` in `.env`); `refresh_inbox`: copies the mailbox into `backend/data/inbox.json`; `mark_read`: read/unread, stored in the webmail (real mailbox) or `backend/data/sample_read.json` (sample emails); `send_email`: stores a sent reply in `backend/data/sent_emails.json` (simulated sending) |
 | Mailbox | `backend/app/mailbox.py` | The Hetzner mailbox over IMAP, with `imap-tools`: `connect`, `fetch_inbox` (newest 100, without marking them read), `to_email`, `set_read` |
 | Mail scripts | `backend/app/mail_probe.py`, `backend/app/fetch_mail.py` | `mail_probe`: prints what the server supports, the folders, whether own labels are possible, and every Inbox email with its flags; changes nothing. `fetch_mail`: copies the newest emails into the app again |
@@ -229,6 +219,19 @@ out a proposed detail (`CheckResult.rejected_details`, e.g. the calendar
 check names `date` when the day is taken); `rejected_details` in `nodes.py`
 collects them, the detail gets the status "rejected" (red, "doesn't work"),
 `decide` asks back and the drafter is told what does not work.
+The drafters also get the list of agreed details ("never ask to confirm
+them again", `agreed_text` in `nodes.py`), so a reply does not ask the
+organiser to repeat what they already said. Whether a date clashes with the
+calendar is worked out by plain code (`clashes_text`, `overlaps`) and given
+to the calendar check, which only uses its tool to find free alternatives.
+
+**Overall event status.** Next to where the conversation stands
+(`case_status`), every case has the status of its event (`event_status` in
+`cases.py`): "confirmed" once it is in the calendar, or "confirmed by staff"
+when a volunteer's "confirm it" decided it (`decided_by` = "staff", set by
+`decide`). It is read from the calendar, so it stays when the organiser writes
+again, and goes away if the entries are deleted. Shown as a green label in the
+email list and at the top of the case (`StatusLabel.jsx`).
 
 **Sending.** After approval, `send_reply` stores the reply (recipient,
 subject, date, text) in `backend/data/sent_emails.json` and adds it to the
@@ -236,7 +239,11 @@ conversation. Nothing leaves the computer yet.
 
 **First short reply.** The only email sent without review. The triage call
 also answers whether the reply will take the team some days (`needs_time` in
-`TriageResult`); `classify_email` turns that into `first_reply_needed` (true
+`TriageResult`): only when a person has to decide or act first (an event
+request, money, an offer to volunteer, a complaint). A question the documents
+answer (room, equipment, accessibility, opening hours, taking part, flyers)
+gets no first reply, because the drafted answer is the first reply.
+`classify_email` turns that into `first_reply_needed` (true
 only if no first reply was sent in this case before). `auto_response` then
 writes the reply and stores it with `send_email`, or does nothing. The
 interface shows it as sent (`was_sent` in `app/emails.py`), with a green
@@ -278,8 +285,8 @@ with an end date whenever one is known. If it finds any, the graph pauses a
 second time in `review_knowledge`, before the reply is sent or rewritten. Per
 fact the volunteer chooses Keep, Edit (change text or end date) or Cancel, or
 goes back to the draft because their own input was wrong. Every kept fact goes
-to `temporary_information.md`, shown in the left column, with or without an
-end date; the staff remove it there. A fact meant to last is written into the
+to the long-term memory (`memory.py`, a LangGraph `SqliteStore`), shown in the
+left column, with or without an end date; the staff edit or remove it there. A fact meant to last is written into the
 documents by hand.
 
 **Past emails (RAG).** The fourth check, `check_past_emails`, first tests in
@@ -410,12 +417,10 @@ Accepted risks (agreed 2026-12-11):
 | Models through OpenRouter with `ChatOpenAI` and a custom base URL | Same setup as the course material; model name is a setting |
 | Everything that can be tuned is in one file, `app/settings.py`: what volunteers may change on the admin page (prompts, models, limits, thresholds) in `SETTINGS`, and what only a developer changes (documents per step, mandatory details) at the top. Not there, on purpose: paths and secrets (`app/config.py`, `.env`), the field descriptions of the structured answers and the descriptions of the tools (they define the data and the tools the code relies on, so they stay next to them) | One place to read and edit |
 | Prompts, models, limits and thresholds as settings with defaults in code (`app/settings.py`) and changes in `backend/data/settings.json` | One place to read and tune every prompt; volunteers can change them on the admin page without a restart, and "Reset to default" always works because the defaults are never overwritten. Prompt placeholders are checked on save, so an edit cannot break a node at run time. The descriptions of structured-output fields stay in code: they define the data the code relies on |
-| One Postgres database (pgvector image) for everything | App data now; agent state, long-term memory and email embeddings later, in one service |
-| Docker only for the database, for now | Backend and frontend run directly on the computer while developing |
-| Plain SQL with psycopg, no ORM | One table; the SQL stays visible and easy to follow |
+| SQLite for everything the graph keeps: the checkpointer (`cases.sqlite`, short-term memory per case) and a `SqliteStore` (`memory.sqlite`, long-term memory). No Postgres, no Docker for now (decided 2026-12-22) | One server and a handful of volunteers: SQLite is enough, and a backup is copying the `backend/data/` folder. `PostgresSaver` and `PostgresStore` have the same interface, so moving to Postgres (several servers, or a managed database) changes two lines in `graph.py` and `memory.py` |
 | Fake emails until the flows work | Real emails contain personal data and the repository is visible to reviewers |
 | Email text is wrapped in `<email>` tags and declared untrusted in the prompt | First guard against prompt injection from incoming mail |
-| The graph runs inside our own FastAPI server, not the LangGraph Agent Server | The backend also lists emails, stores drafts and talks to the database; one small server with app-specific endpoints is simpler than two. Persistence via a Postgres checkpointer |
+| The graph runs inside our own FastAPI server, not the LangGraph Agent Server | The backend also lists emails, stores drafts and talks to the database; one small server with app-specific endpoints is simpler than two. Persistence via the SQLite checkpointer |
 | `langgraph.json` only as an optional development tool | Needed only for `langgraph dev` / LangGraph Studio (visual debugging), not to run the app |
 | n8n considered and deferred | Could connect external services later; for now the integrations listed below are enough and avoid a second system |
 | Code, prompts, comments and docs in English | Easier for the developer and the development tools; the language the model writes in is set separately in each prompt |
@@ -424,7 +429,7 @@ Accepted risks (agreed 2026-12-11):
 | RAG with a multilingual embedding model; the search query is translated into the other language only if tests show missed matches | German and English texts share one vector space; translating one query is far cheaper than translating the whole collection |
 | RAG only over the past emails; the Kulturraum documents stay loaded whole | The documents are small (about 30 KB) and fit into the prompt, so retrieval would only risk missing a rule. The past emails keep growing and are only useful in parts |
 | Embeddings through OpenRouter (`openai/text-embedding-3-small` by default, a setting), with `check_embedding_ctx_length=False` and float output | Same key and client as the chat models; no second provider. Plain text and plain numbers work with every provider behind OpenRouter. The anonymised emails leave the computer for embedding, as the emails of a case already do for the checks |
-| LangChain `InMemoryVectorStore`, saved to a JSON file, for now | About 110 emails: no database needed, and it runs without Docker like the rest of the local demo. pgvector in the Postgres service is the place for it once the real mailbox fills the index |
+| LangChain `InMemoryVectorStore`, saved to a JSON file, for now | About 110 emails: no database needed. Once the real mailbox fills the index, a vector database (e.g. Chroma or sqlite-vec) is the place for it |
 | One document per email; the tool returns whole conversations (small-to-big) | A single email is short and often only makes sense with the one before it. Matching single emails is precise; reading whole conversations shows the question, the answer and what happened next |
 | The index records which embedding model built it; a search with another model refuses with a clear message | Vectors of two models cannot be compared; a silent mismatch would return nonsense |
 | The past-emails agent only runs when a past email is very similar (`past_email_similarity`), tested in code first | Past conversations carry context the assistant does not know, so the three other checks carry the answer; old emails only help when a really similar case exists. The test costs one embedding call, the agent several model calls and thousands of tokens. The score is shown in the steps, so the threshold can be tuned on real emails |
@@ -442,7 +447,9 @@ Accepted risks (agreed 2026-12-11):
 | A fixed graph decides the path; models only fill in the steps | The steps are known in advance, and every draft can be traced back to named checks. `decide` is plain rules: decline if the values check finds a problem, ask back if a mandatory detail is missing or a check is open, otherwise confirm |
 | A check may hold up a confirmation (`missing_info`) only for what really needs a decision first. The room check (`infrastructure_task`) answers 'ok' for an unknown number of people, up to 40 standing or 25 seated, equipment on request, house rules (insurance, cleaning, keys) and questions the documents cannot answer in detail; the reply says staff confirm or clarify them. The limits are a staff fact in `learned_information.md` | `decide` asks back as soon as any check is not 'ok'. With a strict room check every event request got questions again and again and never reached a confirmation (seen on 2026-12-12: none of the sample events was confirmed). Equipment and house rules are settled with the usage agreement and before the event, not before the booking |
 | Above 40 standing or 25 seated the room check stays 'ok' with low confidence and notes starting "Staff to decide", so `decide` marks the draft uncertain instead of asking the organiser | Only staff can settle the number. Asking the organiser again could never succeed and kept the case in a loop of questions. Optional details (e.g. expected people) are never "in discussion" (`detail_status`) |
-| The re-check: a volunteer's input that changes the case is kept as a staff note (`staff_notes`), and the details, the four checks and `decide` run again (`continue_review` jumps back to `extract_event_details` with `Command`; `route_after_revision`, a conditional edge, does the same after a rewrite). `check_reviewer_input` judges whether the input changes the case (`KnowledgeNotes.changes_case`); wording-only requests do not trigger it. After the re-check the volunteer's text is kept (`route_by_decision` goes straight to `human_review`); only a rewrite that changed the decision gets a new draft | Checks must reflect every new piece of information, not only the organiser's emails. Before, a volunteer could rewrite the draft into a confirmation, but the decision stayed 'ask back' and the event never reached the calendar. The decision stays in one place (`decide`), so the calendar entry after sending always matches the checks |
+| The re-check: a volunteer's input that changes the case is kept as a staff note (`staff_notes`), and the details, the four checks and `decide` run again (`continue_review` jumps back to `extract_event_details` with `Command`; `route_after_revision`, a conditional edge, does the same after a rewrite). `check_reviewer_input` judges whether the input changes the case (`KnowledgeNotes.changes_case`); wording-only requests do not trigger it. After the re-check the volunteer's text is kept (`route_by_decision` goes straight to `human_review`); only a rewrite that changed the decision gets a new draft | Checks must reflect every new piece of information, not only the organiser's emails. Before, a volunteer could rewrite the draft into a confirmation, but the decision stayed 'ask back' and the event never reached the calendar. The decision stays in one place (`decide`), so the calendar entry after sending always matches the decision |
+| A volunteer's "confirm it" or "decline it" (or their own version of the reply that does so) is a staff decision (`KnowledgeNotes.staff_decision`, judged in `check_reviewer_input`, kept in `staff_decision` during the re-check). `decide` follows it instead of the checks; a confirmation still needs a date with start and end time | Seen on 2026-12-13: after the organiser and the volunteer had both said everything is fine, one check that was not sure (or misread the times) turned the re-check back into 'ask back'. The confirmation was sent without a calendar entry, and the organiser's "ok, thanks" started a new round of questions. Staff words prevail, so the volunteer's decision must hold |
+| Clashes with the calendar are computed in code (`clashes_text`) and given to the calendar check; the drafters get the agreed details | The small model read "booked 10:00-13:00" as a clash with 14:00-16:00, and asked again for details the organiser had already given; both kept cases in a loop of questions |
 | Staff notes are trusted and prevail over the documents for their case (the `guard` prompt); they are shown to every model after the email they were written about (`conversation_text`) | The documents say "check with staff" for exactly this: staff may deviate from the documented rules. Emails stay untrusted |
 | A fact from a volunteer's input that is not stored ("Only for this case" in the review of facts) still holds for the case, and is listed next to the draft as a warning before sending (`unstored_facts`) | Staff words prevail, but the volunteer should notice that other cases will not know it, and can add it to the temporary information |
 | The compact diagram leaves out the re-check edges (`HIDDEN_EDGES` in `diagram.py`); running nodes blink | The approved layout has no room for them. The re-check is visible as the checks running again; the admin page's whole graph shows every edge |
@@ -474,20 +481,21 @@ Accepted risks (agreed 2026-12-11):
 | The four checks run in parallel and write to separate state keys | Faster, and no two nodes write to the same key in one step. The `steps` trail uses a reducer because all four add to it |
 | Conditional edge after `decide`, `Command` in `human_review` | The decision is in the state, so an edge can read it. The reviewer's answer only exists inside the node, so the node routes itself |
 | The conversation is the `messages` list: organiser emails are human messages, sent replies are AI messages | Same pattern as a chat with memory; a follow-up email is a new run on the same `thread_id` |
-| Case state is saved with the SQLite checkpointer for now | Persistent without Docker. Switching to the Postgres checkpointer later changes one line in `build_graph` |
-| The local demo reads emails from the JSON file, not from Postgres | Runs without Docker. The database joins when the API is built |
-| Whether an email continues a case is judged by a model, with sender and subject only as hints, and confirmed by a volunteer | Subjects change, different events share subjects, and one person may organise several similar events. A wrong link would mix two conversations |
+| Case state is saved with the SQLite checkpointer | Persistent, one file. Switching to the Postgres checkpointer later changes one line in `build_graph` |
+| The checkpointer is told which of our own types it may load (`SAVED_TYPES` in `graph.py`: the structured answers the agents keep in their state) | LangGraph warns about unknown types in saved cases and will refuse them in a future version; without the list, an update could make every saved case unreadable |
+| Whether an email continues a case is read from its reply headers (`References`, `In-Reply-To`) when they name an email of an open case; otherwise judged by a model, with sender and subject only as hints. Either way confirmed by a volunteer | The headers are certain and free. The model is still needed for the hard case: a new email about the same event |
 | Matching runs before the graph, not as a node | The graph always works on one known case; choosing the case comes first |
-| Email-to-case links in a small JSON file | Enough for the local demo; moves to Postgres with the rest |
+| Email-to-case links in a small JSON file | Enough for now; replaced when the real mailbox is connected for good |
 | Facts in a volunteer's review input are checked before the reply is sent, with a second `interrupt()` | The volunteer may be wrong. A contradiction is shown while it can still be corrected, not after sending |
 | Nothing is added to the knowledge files without a volunteer's click; the official topic files are never changed by the app | A wrong "lesson" would reach every later prompt |
-| Temporary facts in their own file, one line each with an end date; `load_info` drops expired ones | "Only 10 chairs this week" is useful to other cases this week, and must not be believed next month. No clean-up needed |
-| Everything kept in a review goes to `temporary_information.md` (end date optional), never into the documents | Facts typed in the interface may be wrong. In one short visible list they are noticed and removed; inside the documents they would get lost. Lasting changes go into the documents by hand (repository), deliberately |
+| Temporary facts in the long-term memory (a LangGraph `SqliteStore`, not a file in the repository), each with an optional end date; `facts_document` drops expired ones (2026-12-22; before, a Markdown file in `backend/knowledge/`) | "Only 10 chairs this week" is useful to other cases this week, and must not be believed next month. No clean-up needed |
+| Everything kept in a review goes to the long-term memory (end date optional), never into the documents. Volunteers see the facts as plain text in the left column and can edit, add or remove them there | Facts typed in the interface may be wrong. In one short visible list they are noticed and removed; inside the documents they would get lost. Lasting changes go into the documents by hand (repository), deliberately. The facts are data the volunteers write, so they stay out of git (the Markdown file was tracked, so their words ended up in commits) |
 | A temporary limit is not a conflict | It does not make the documents wrong; only a lasting contradiction needs a decision |
-| `review_knowledge` has no retry policy | It writes to the knowledge files; a retry would write twice |
+| `review_knowledge` has no retry policy | It writes to the long-term memory; a retry would write twice |
 | A confirmed event is recognised by its calendar entry (which carries the case id), looked up at the start of every run | One source of truth: if a volunteer deletes the entry, the case is simply no longer confirmed, and the next email goes through the checks again |
 | Emails after a confirmation take the general path | This is the exit from the loop: without it every further email ran all checks and produced another confirmation or more questions |
 | Only `revise_draft` can write to the calendar, and only volunteers reach it | Emails are untrusted text. A model that reads them must not be able to change the calendar on their word |
+| Every calendar change the `revise_draft` agent proposes waits for a volunteer's approval (`HumanInTheLoopMiddleware` on `change_calendar`, approve or reject per change, 2026-12-22). The pause is an interrupt inside the agent, saved by the graph's checkpointer: the case shows "waiting for review" with `review_type` "calendar" (`CalendarApproval.jsx`); on the answer the node runs again and the agent continues where it paused. `ToolCallLimitMiddleware` still caps the number of changes | The volunteer asked for the change in words; the model chooses which event. Approving the exact change catches a wrong pick before it happens, which matters once the calendar is the real, public one |
 | The scope of a change request is judged in `check_reviewer_input`, not by the agent that carries it out | A model asked to do something is a poor judge of whether it should. A separate call that only classifies the request decides, and code routes on it. It costs no extra call: the same call already looks for facts |
 | The number of calendar changes per request is limited by middleware, not by the prompt | Middleware sits between the model and its tools and counts in code, so the limit holds whatever the model was told. "Delete everything in January" changes three events, and says so |
 | Cost is read from OpenRouter's answer, in a callback attached to every model | No price table to maintain, and no node has to remember to count. The step a call belongs to comes from LangGraph's metadata (the first part of `langgraph_checkpoint_ns`, which is our node also for calls made inside an agent) |
@@ -513,7 +521,7 @@ Accepted risks (agreed 2026-12-11):
   error handling.
 - **Knowledge:** the search over past emails is built (`planning/past_emails.py`).
   Still open: add the team's own sent replies and the real mailbox to the
-  index as they come in, and move it to pgvector; test with real embeddings
+  index as they come in, and move it to a vector database; test with real embeddings
   whether German and English queries find each other or need translating.
 - **Interface, remaining:** sign-in. The communications flow (newsletter, newspaper) is future work, after the first delivery.
 - **Integrations:** Hetzner mail: reading is built (IMAP, `mailbox.py`),
@@ -527,7 +535,7 @@ Accepted risks (agreed 2026-12-11):
   - Replies sent through the app: SMTP does not keep a copy, so the app saves
     one in the "Sent" folder itself and marks the original as answered.
   - Changes made in the webmail (read, moved, deleted) must also reach the app.
-- **Hosting:** local for now; later the same Docker Compose file on a server.
+- **Hosting:** local for now; later a Docker image of the whole app (API and built interface) on a server, with `backend/data/` on a persistent volume.
 - **Testing the graph and the agents (ideas, 2026-12-10, nothing built):**
   three levels, from cheap to costly.
   1. Routing and rules without a model: `decide`, the routers and the detail
@@ -567,9 +575,7 @@ Accepted risks (agreed 2026-12-11):
   - A `.env` file is plain text. It is safe as long as nobody gets onto the
     server. Hosting at Hetzner does not make it safe by itself; the server's
     setup does. Before going live: HTTPS (for example Caddy in the Compose
-    file); `.env` readable only by the app's user (`chmod 600`); a new
-    database password (the one in `docker-compose.yml` is for local
-    development only); SSH with keys only; firewall open only for HTTPS;
+    file); `.env` readable only by the app's user (`chmod 600`); SSH with keys only; firewall open only for HTTPS;
     automatic security updates; backups protected like the server itself,
     since they hold `.env` and the emails.
   - Start with reading and drafting only; add sending later. If Hetzner

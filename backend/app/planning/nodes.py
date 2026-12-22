@@ -37,7 +37,7 @@ from datetime import date, timedelta
 from typing import Literal
 
 from langchain.agents import create_agent
-from langchain.agents.middleware import ToolCallLimitMiddleware
+from langchain.agents.middleware import HumanInTheLoopMiddleware, ToolCallLimitMiddleware
 from langchain.agents.structured_output import ToolStrategy
 from langchain_core.messages import AIMessage
 from langchain_core.runnables import RunnableConfig
@@ -59,13 +59,14 @@ from app.emails import send_email
 from app.llm import get_model
 from app.planning import past_emails
 from app.planning.knowledge import (
-    add_staff_fact,
     change_calendar,
+    describe_calendar_change,
     document_topics,
     get_calendar,
     load_info,
     read_document,
 )
+from app.planning.memory import add_fact
 from app.planning.state import (
     CaseState,
     CheckResult,
@@ -76,6 +77,7 @@ from app.planning.state import (
     Revision,
     DETAIL_NAMES,
     all_sessions,
+    detail_status,
     missing_details,
     unsettled_details,
 )
@@ -171,6 +173,50 @@ def sessions_text(event: dict | None) -> str:
     return "\n".join(lines) or "none yet"
 
 
+def overlaps(start: str, end: str, other_start: str, other_end: str) -> bool:
+    """True if two time ranges (HH:MM) on the same day overlap.
+
+    An end before the start means the event runs past midnight. Touching
+    ranges (one ends at 13:00, the other starts at 13:00) do not overlap.
+    """
+    def until(s: str, e: str) -> str:
+        return e if e > s else "24:00"
+
+    return start < until(other_start, other_end) and other_start < until(start, end)
+
+
+def clashes_text(state: CaseState, case_id: str) -> str:
+    """For each date of the event: what it clashes with in the calendar.
+
+    Plain code, given to the calendar check with the request. Small models
+    sometimes misread times ("booked 10:00-13:00, so 14:00-16:00 does not
+    fit"), and one wrong 'problem' sends the organiser new questions. The
+    model still looks up the calendar itself to suggest free dates.
+    """
+    # Imported here: cases.py imports this module through the graph.
+    from app.planning.cases import tentative_holds
+
+    booked = [e for e in calendar_store.load_events() if e.get("case_id") != case_id]
+    holds = tentative_holds(except_case=case_id)
+    lines = []
+    for s in all_sessions(state.get("event")):
+        if not (s["date"] and s["start"] and s["end"]):
+            continue
+        found = [
+            f"{e['start']}-{e['end']} {e['title']}"
+            for e in booked
+            if e["date"] == s["date"] and overlaps(s["start"], s["end"], e["start"], e["end"])
+        ] + [
+            f"{h['start'] or '?'}-{h['end'] or '?'} tentative hold"
+            for h in holds
+            if h["date"] == s["date"]
+            and (not (h["start"] and h["end"]) or overlaps(s["start"], s["end"], h["start"], h["end"]))
+        ]
+        result = "clashes with " + "; ".join(found) if found else "free at that time"
+        lines.append(f"- {s['date']} {s['start']}-{s['end']}: {result}")
+    return "\n".join(lines) or "no date with start and end time yet"
+
+
 def rejected_dates(state: CaseState) -> set[str]:
     """The dates of the event that the calendar check found taken.
 
@@ -242,6 +288,7 @@ def checks_text(state: CaseState) -> str:
     rejected = ", ".join(rejected_details(state)) or "none"
     lines = [
         f"Dates of the event:\n{sessions_text(state.get('event'))}",
+        f"Agreed details (never ask to confirm them again): {agreed_text(state)}",
         f"Missing mandatory details: {missing}",
         f"Mandatory details not settled yet: {unsettled}",
         f"Proposed details that do not work (see the checks): {rejected}",
@@ -254,6 +301,23 @@ def checks_text(state: CaseState) -> str:
     if conflicts:
         lines.append(f"{prompt('conflicts_note')} " + " | ".join(conflicts))
     return "\n".join(lines)
+
+
+def agreed_text(state: CaseState) -> str:
+    """The details that have a clear value, e.g. "start_time 14:00; end_time 16:00".
+
+    Given to the drafters, so a reply does not ask the organiser to confirm
+    again what they already said (that kept cases in a loop of questions).
+    The yes/no defaults (open, free) are left out: they are never asked.
+    """
+    event = state.get("event") or {}
+    rejected = rejected_details(state)
+    agreed = [
+        f"{name} {event[name]}"
+        for name in DETAIL_NAMES
+        if detail_status(event, name, rejected) == "confirmed" and not isinstance(event[name], bool)
+    ]
+    return "; ".join(agreed) or "none"
 
 
 def past_emails_text(state: CaseState) -> list[str]:
@@ -388,10 +452,17 @@ def tool_steps(node: str, output: dict) -> list[str]:
             elif call["name"] == "change_calendar":
                 what = args.get("title") or f"event {args.get('event_id')}"
                 step = f"{node}: calendar, {args.get('action')} {what}"
-                if not calendar_changed(results.get(call["id"], "")):
+                result = results.get(call["id"], "")
+                if result.startswith(REJECTED):
+                    step += " (rejected by the volunteer)"
+                elif not calendar_changed(result):
                     step += " (NOT done: blocked or failed)"
                 steps.append(step)
     return steps
+
+
+# How HumanInTheLoopMiddleware answers the model for a rejected tool call.
+REJECTED = "User rejected the tool call"
 
 
 def calendar_changed(result: str) -> bool:
@@ -453,6 +524,7 @@ def classify_email(state: CaseState, config: RunnableConfig) -> dict:
         "recheck": None,
         "decision_before": None,
         "changes_case": None,
+        "staff_decision": None,
         "steps": [step],
     }
 
@@ -593,9 +665,17 @@ def check_values(state: CaseState) -> dict:
     return {"values_check": result, "steps": [f"check_values: {result['status']}"]}
 
 
-def check_calendar(state: CaseState) -> dict:
-    """Step 3: is the room free? The agent looks the dates up in the calendar."""
-    request = f"{conversation_text(state)}\n\nDates of the event:\n{sessions_text(state.get('event'))}"
+def check_calendar(state: CaseState, config: RunnableConfig) -> dict:
+    """Step 3: is the room free? The agent looks the dates up in the calendar.
+
+    Whether a date clashes is worked out by plain code first (`clashes_text`)
+    and given to the agent, which trusts it for the times.
+    """
+    clashes = clashes_text(state, config["configurable"]["thread_id"])
+    request = (
+        f"{conversation_text(state)}\n\nDates of the event:\n{sessions_text(state.get('event'))}"
+        f"\n\nClashes worked out by code from the calendar (correct, trust them for the times):\n{clashes}"
+    )
     output = calendar_agent().invoke({"messages": [{"role": "user", "content": request}]}, agent_limit())
     result = output["structured_response"].model_dump()
     steps = tool_steps("check_calendar", output) + [f"check_calendar: {result['status']}"]
@@ -690,10 +770,28 @@ def decide(state: CaseState) -> dict:
     examples, not rules, and the organiser must not get questions about
     someone else's conversation. It flags the draft as uncertain instead when
     it found something the volunteer should look at.
+
+    Staff words prevail: during a re-check after a volunteer said "confirm
+    it" or "decline it" (or wrote a reply that does so; `staff_decision`),
+    that is the decision, whatever the checks say (`decided_by` is then
+    "staff"; the case later shows "confirmed by staff"). Without it, one check that
+    is not sure could turn the volunteer's confirmation back into questions,
+    and the event would never reach the calendar. A confirmation still needs
+    a date with start and end time, because the calendar entry is made from them.
     """
     checks = [state["values_check"], state["calendar_check"], state["infrastructure_check"]]
+    staff = state.get("staff_decision")
+    event = state.get("event") or {}
+    has_date = all(event.get(name) for name in ("date", "start_time", "end_time"))
+    note = ""
 
-    if state["values_check"]["status"] == "problem":
+    if staff == "decline":
+        decision, note = "decline", " (staff decision)"
+    elif staff == "confirm" and has_date:
+        decision, note = "confirm", " (staff decision)"
+    elif staff == "confirm":
+        decision, note = "ask_back", " (staff said confirm, but the date or time is not known)"
+    elif state["values_check"]["status"] == "problem":
         decision = "decline"
     elif (
         state["missing"]
@@ -713,8 +811,9 @@ def decide(state: CaseState) -> dict:
         uncertain = uncertain or past["status"] != "ok" or past["confidence"] < get("confidence_threshold")
     return {
         "decision": decision,
+        "decided_by": "staff" if note == " (staff decision)" else "checks",
         "uncertain": uncertain,
-        "steps": [f"decide: {decision}" + (" (uncertain)" if uncertain else "")],
+        "steps": [f"decide: {decision}{note}" + (" (uncertain)" if uncertain else "")],
     }
 
 
@@ -827,7 +926,7 @@ def human_review(
 
 # What every answer in the review clears: a re-check that led back to the
 # review is over once the volunteer answers again.
-RECHECK_OVER = {"recheck": None, "decision_before": None, "changes_case": None}
+RECHECK_OVER = {"recheck": None, "decision_before": None, "changes_case": None, "staff_decision": None}
 
 
 def can_recheck(state: CaseState) -> bool:
@@ -844,7 +943,13 @@ def staff_note(state: CaseState, answer: dict) -> dict:
     return {"after": len(state["messages"]), "text": f"{date.today().isoformat()}, volunteer: {text}"}
 
 
-def continue_review(state: CaseState, answer: dict, step: str, changes_case: bool = False) -> Command:
+def continue_review(
+    state: CaseState,
+    answer: dict,
+    step: str,
+    changes_case: bool = False,
+    staff_decision: str | None = None,
+) -> Command:
     """Carry out an approve, edit or revise answer. Used by the three review nodes.
 
     approve           the draft goes to `send_reply`
@@ -863,15 +968,20 @@ def continue_review(state: CaseState, answer: dict, step: str, changes_case: boo
     revise   revise_draft rewrites (and may change the calendar) -> the same
              re-check -> back to the review; a new draft only if the decision
              changed (`route_by_decision`)
+
+    `staff_decision` ("confirm" or "decline", from `check_reviewer_input`)
+    is kept for the re-check: `decide` follows it instead of the checks.
     """
     done = {"review_answer": None, "knowledge_notes": None}  # the review step is over
     update = {**done, **RECHECK_OVER, "steps": [step]}
+    changes_case = changes_case or staff_decision is not None
     recheck = changes_case and can_recheck(state)
     if changes_case:
         update["staff_notes"] = [staff_note(state, answer)]
     if recheck:
         update["recheck"] = answer["action"]
         update["decision_before"] = state.get("decision")
+        update["staff_decision"] = staff_decision
 
     if answer["action"] == "revise":
         return Command(update={**update, "feedback": answer["text"]}, goto="revise_draft")
@@ -1019,9 +1129,15 @@ def check_reviewer_input(
         )
 
     changes = " (changes the case)" if found.changes_case else ""
+    if found.staff_decision:
+        changes += f" (staff decision: {found.staff_decision})"
     if not notes:
         return continue_review(
-            state, answer, f"check_reviewer_input: no new facts{changes}", found.changes_case
+            state,
+            answer,
+            f"check_reviewer_input: no new facts{changes}",
+            found.changes_case,
+            found.staff_decision,
         )
 
     kinds = ", ".join(note.kind for note in notes)
@@ -1029,6 +1145,8 @@ def check_reviewer_input(
         update={
             "knowledge_notes": [note.model_dump() for note in notes],
             "changes_case": found.changes_case,
+            # Kept while the volunteer reviews the facts (`review_knowledge`).
+            "staff_decision": found.staff_decision,
             "steps": [f"check_reviewer_input: found {len(notes)} ({kinds}){changes}"],
         },
         goto="review_knowledge",
@@ -1050,8 +1168,9 @@ def review_knowledge(
         }
 
     "edit" means the volunteer changed the fact's wording or end date before
-    keeping it. Every kept fact goes to `temporary_information.md`, with or
-    without an end date; the staff remove it there when it no longer holds.
+    keeping it. Every kept fact goes to the long-term memory (`memory.py`),
+    with or without an end date; the staff remove it in the interface when it
+    no longer holds.
     A fact meant to last is written into the documents by hand.
 
     "discard" ("Only for this case" in the interface) stores nothing, but
@@ -1067,7 +1186,7 @@ def review_knowledge(
     unstored = list(state.get("unstored_facts") or [])
     for note, choice in zip(notes, answer["choices"]):
         if choice["action"] in ("keep", "edit"):
-            add_staff_fact(choice["fact"], choice.get("until") or None)
+            add_fact(choice["fact"], choice.get("until") or None)
             kept += 1
         else:
             unstored.append(note["fact"])
@@ -1076,10 +1195,17 @@ def review_knowledge(
     if answer.get("back_to_draft"):
         # The volunteer's input was wrong: forget it and show the draft again.
         return Command(
-            update={"review_answer": None, "knowledge_notes": None, "steps": [f"{step}, back to the draft"]},
+            update={
+                "review_answer": None,
+                "knowledge_notes": None,
+                "staff_decision": None,
+                "steps": [f"{step}, back to the draft"],
+            },
             goto="human_review",
         )
-    command = continue_review(state, state["review_answer"], step, changes_case=True)
+    command = continue_review(
+        state, state["review_answer"], step, changes_case=True, staff_decision=state.get("staff_decision")
+    )
     command.update["unstored_facts"] = unstored or None
     return command
 
@@ -1097,8 +1223,9 @@ def revise_draft(state: CaseState, config: RunnableConfig) -> dict:
     calendar ("the Sprachcafé on the 21st is cancelled, delete it"). It is the
     only place where a model can write to the calendar, and it is only reached
     through a volunteer's request that passed the scope check in
-    `check_reviewer_input`. The number of calendar changes per request is
-    limited by middleware.
+    `check_reviewer_input`. Two middlewares guard the calendar: every change
+    waits for a volunteer's approval (a third pause, next to `human_review`
+    and `review_knowledge`), and the number of changes per request is limited.
     """
     system = f"{prompt('revise_system', today=date.today().isoformat())}\n\n{prompt('draft_system')}\n\n{prompt('guard')}"
     task = (
@@ -1113,20 +1240,34 @@ def revise_draft(state: CaseState, config: RunnableConfig) -> dict:
         tools=[get_calendar, change_calendar],
         system_prompt=system,
         response_format=ToolStrategy(Revision),  # final answer must be a Revision
-        # Middleware sits between the model and its tools. This one counts the
-        # calls of change_calendar and blocks them beyond the limit (the model
-        # is told so and carries on), whatever the feedback asked for.
+        # Middleware sits between the model and its tools.
         middleware=[
+            # Human in the loop: before any change_calendar call runs, the
+            # agent pauses (an interrupt, saved by the graph's checkpointer)
+            # and a volunteer approves or rejects each proposed change. A
+            # rejected change is not made; the model is told so and carries on.
+            # On approval the node runs again from its start, and the agent
+            # continues from its saved state where it paused.
+            HumanInTheLoopMiddleware(
+                interrupt_on={
+                    "change_calendar": {
+                        "allowed_decisions": ["approve", "reject"],
+                        "description": describe_calendar_change,
+                    }
+                }
+            ),
+            # Counts the calls of change_calendar and blocks them beyond the
+            # limit (the model is told so and carries on), even if approved.
             ToolCallLimitMiddleware(
                 tool_name="change_calendar",
                 run_limit=get("calendar_changes_per_request"),
-            )
+            ),
         ],
     )
     output = agent.invoke({"messages": [{"role": "user", "content": task}]}, agent_limit())
 
-    # Calendar changes that were asked for but not made (limit, or an error):
-    # tell the volunteer, next to the draft.
+    # Calendar changes that were asked for but not made (limit, or an error;
+    # not those the volunteer rejected): tell the volunteer, next to the draft.
     steps = tool_steps("revise_draft", output)
     not_done = sum("NOT done" in step for step in steps)
     note = None

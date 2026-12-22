@@ -71,11 +71,18 @@ class TriageResult(BaseModel):
     reason: str = Field(description="One short sentence in English explaining the choice.")
     needs_time: bool = Field(
         description=(
-            "True if the team will need some days to answer: a request to host an "
-            "event, or anything a person has to decide, check or look up. "
-            "False for a quick question that can be answered right away from "
-            "general information, for example opening hours, the address, or how "
-            "to join an event."
+            "Does the answer have to wait for a decision of the team? The "
+            "assistant answers from the Kulturraum documents within a day; they "
+            "cover the room, its furniture and technology, accessibility (step-free "
+            "access, toilets), the address and how to get there, opening hours, "
+            "house rules, how to take part in or sign up for an event, and flyers "
+            "and posters. "
+            "False for a question these documents answer, even if the answer "
+            "needs looking up: then the real answer is the first reply. "
+            "True only if a person has to decide or act first: a request to host, "
+            "book, move or cancel an event; money (donations, receipts, invoices, "
+            "funding); an offer to volunteer or to cooperate; a complaint; "
+            "anything unusual or personal."
         )
     )
 
@@ -113,12 +120,4 @@ def classify_conversation(conversation: str, source: str | None = None) -> Triag
             {"role": "user", "content": conversation},
         ],
         named(source) if source else None,
-    )
-
-
-def classify_email(sender: str, subject: str, body: str) -> TriageResult:
-    """Label one single email (used by `run_triage`)."""
-    return classify_conversation(
-        f"<email>\nFrom: {sender}\nSubject: {subject}\n\n{body}\n</email>",
-        source="run_triage",
     )

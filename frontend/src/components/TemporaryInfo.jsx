@@ -1,6 +1,6 @@
 // Left column, below the emails: the facts volunteers kept during reviews
-// ("this week only 10 chairs"). They come from backend/knowledge/
-// temporary_information.md. The end date is optional: the assistant ignores
+// ("this week only 10 chairs"). They are kept in the long-term memory of the
+// assistant (backend/app/planning/memory.py). The end date is optional: the assistant ignores
 // a fact after its end date, and one without an end date until it is removed
 // here. Facts meant to last are written into the documents by hand.
 //

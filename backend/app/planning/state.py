@@ -256,7 +256,7 @@ class KnowledgeNote(BaseModel):
     """One piece of Kulturraum information found in a volunteer's review input.
 
     Written by `check_reviewer_input`; the volunteer then keeps, edits or
-    discards it. A kept fact goes to `temporary_information.md`. The field
+    discards it. A kept fact goes to the long-term memory (`memory.py`). The field
     descriptions are sent to the model.
     """
 
@@ -310,6 +310,16 @@ class KnowledgeNotes(BaseModel):
             "the volunteer's own version of the reply states such a thing. False "
             "for changes of wording, tone, length or politeness only, and for "
             "changes to other events in the calendar."
+        ),
+    )
+    staff_decision: Literal["confirm", "decline"] | None = Field(
+        default=None,
+        description=(
+            "'confirm' if the volunteer tells you to confirm the event ('all "
+            "fine, confirm it', 'send the confirmation'), or their own version "
+            "of the reply confirms the event. 'decline' if they tell you to "
+            "decline it, or their version declines it. Otherwise empty, also "
+            "when they only ask the organiser something or change the wording."
         ),
     )
     off_topic: str | None = Field(
@@ -432,6 +442,10 @@ class CaseState(TypedDict):
     # Set by `decide` from the missing details and the three checks, or
     # "answer" on the general path.
     decision: Decision | None
+    # Who made the decision in `decide`: "checks" (the rules over the check
+    # results) or "staff" (a volunteer said "confirm it" or "decline it").
+    # A confirmed event shows "confirmed by staff" when staff decided.
+    decided_by: Literal["checks", "staff"] | None
     uncertain: bool  # True if any check had low confidence
 
     # The reply waiting for review, and the reviewer's change request, if any.
@@ -463,6 +477,10 @@ class CaseState(TypedDict):
     # `route_by_decision` reads both. Cleared by `human_review`.
     recheck: Literal["edit", "revise"] | None
     decision_before: str | None
+    # While a re-check runs: what the volunteer decided ("confirm it",
+    # "decline it", or a version of the reply that does so). `decide` follows
+    # it instead of the checks: staff words prevail. Cleared with the re-check.
+    staff_decision: Literal["confirm", "decline"] | None
 
     # Facts from the volunteer's input that were used for this case but not
     # stored as temporary information ("Only for this case" in the review of

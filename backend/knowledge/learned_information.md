@@ -12,8 +12,8 @@ interpretation.
 official document, say so in the notes for staff and name both sources. If an
 entry is unclear for the case at hand, ask staff instead of guessing.
 
-What volunteers tell the assistant during a review goes to
-`temporary_information.md` first. Only a fact meant to last is copied here,
+What volunteers tell the assistant during a review goes to the temporary
+information first (a list kept by the assistant, see `temporary_information`). Only a fact meant to last is copied here,
 by hand.
 
 **How to add an entry:** by hand only (the assistant never changes this file):

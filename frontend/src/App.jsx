@@ -142,6 +142,7 @@ export default function App() {
     start: () => act(() => api.start(selectedId)),
     review: (answer) => act(() => api.review(selectedId, answer)),
     knowledge: (answer) => act(() => api.knowledge(selectedId, answer)),
+    calendar: (answer) => act(() => api.calendar(selectedId, answer)),
     attach: (caseId) => act(() => api.attach(selectedId, caseId)),
     reply: (text) => act(() => api.reply(selectedId, text)),
     retry: () => act(() => api.retry(selectedId)),

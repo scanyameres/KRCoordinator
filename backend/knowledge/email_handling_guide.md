@@ -109,7 +109,7 @@ Always need human review. Routing never relaxes this rule.
 
 ## Adding what the team learns
 
-Facts a volunteer gives during the review of a draft go into
-`temporary_information.md`, with or without an end date. Facts meant to last
-are written by hand into `learned_information.md` (not into the official
-documents). Both files explain their format.
+Facts a volunteer gives during the review of a draft go into the
+temporary information (a list kept by the assistant), with or without an end
+date. Facts meant to last are written by hand into `learned_information.md`
+(not into the official documents).

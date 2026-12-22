@@ -11,10 +11,11 @@ It helps volunteers answer the emails that arrive, above all event proposals.
 
 ## Current state
 
-- **Block 1, triage:** one LLM call labels each stored email with its kind of request
-  (`event_planning`, `financing`, `participation`, ...). Needs Docker.
+- **Block 1, triage:** one LLM call labels each email with its kind of request
+  (`event_planning`, `financing`, `participation`, ...). It is the first node of
+  the graph (the earlier stand-alone version with a Postgres database was removed).
 - **Block 2, the graph:** a LangGraph graph works on one email. It first labels it
-  (the same triage). For an event request it collects the event details, checks
+  (the triage). For an event request it collects the event details, checks
   the rules, the calendar and the room, and drafts a reply; any other email is
   answered from the Kulturraum documents. A volunteer reviews every draft before
   it is "sent".
@@ -24,7 +25,7 @@ It helps volunteers answer the emails that arrive, above all event proposals.
 The emails are invented, or read from a real Hetzner mailbox (see "Real
 mailbox" below). The calendar is invented, the Kulturraum documents are real
 (without personal phone numbers), and nothing is really sent: a sent reply is
-only stored in `backend/data/sent_emails.json`. Blocks 2 and 3 run without Docker.
+only stored in `backend/data/sent_emails.json`. Nothing needs Docker.
 
 ## Setup
 
@@ -178,35 +179,8 @@ uv run python -m app.run_case --graph
 ```
 
 Cases are saved in `backend/data/cases.sqlite`. Delete that file to start over.
+The temporary information (facts kept during reviews, shared by all cases) is
+in `backend/data/memory.sqlite`, a LangGraph store.
 The Kulturraum's documents (rules, values, room, equipment), one file per topic,
 are in `backend/knowledge/`; the invented emails and calendar are
 in `backend/sample_data/`.
-
-## Block 1: label the emails
-
-Run from the `backend` folder. This block also needs [Docker Desktop](https://www.docker.com/products/docker-desktop/) (running).
-
-1. Start the database, from the repository root:
-
-   ```
-   docker compose up -d
-   ```
-
-2. Load the fake emails, then label them:
-
-   ```
-   uv run python -m app.seed
-   uv run python -m app.run_triage
-   ```
-
-   Each email is printed with its label and a one-sentence reason. Emails that
-   already have a label are skipped; add `--redo` to label all of them again,
-   for example after changing the prompt in `backend/app/triage.py`.
-
-To look at the stored data directly:
-
-```
-docker compose exec db psql -U krc -c "SELECT id, subject, category FROM emails"
-```
-
-To stop the database use `docker compose down`. The data is kept; add `-v` to delete it.

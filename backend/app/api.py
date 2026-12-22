@@ -27,7 +27,8 @@ from app.planning import cases
 from app.planning.diagram import compact_diagram, graph_diagram_detailed, node_descriptions
 from app.calendar_store import load_events, save_events
 from app.planning import past_emails
-from app.planning.knowledge import document_list, document_text, list_temporary, save_document, save_temporary
+from app.planning.knowledge import document_list, document_text, save_document
+from app.planning.memory import list_facts, save_facts
 from app.planning.matching import find_related_case
 
 app = FastAPI(title="KRCoordinator")
@@ -41,6 +42,15 @@ class ReviewAnswer(BaseModel):
 
 class OrganiserReply(BaseModel):
     text: str
+
+
+class CalendarDecision(BaseModel):
+    type: Literal["approve", "reject"]
+    message: str = ""  # why it was rejected (optional); the agent reads it
+
+
+class CalendarAnswer(BaseModel):
+    decisions: list[CalendarDecision]  # one per proposed change, in the same order
 
 
 class KnowledgeChoice(BaseModel):
@@ -133,6 +143,8 @@ def list_emails() -> list[dict]:
             **email,
             "case_id": case_id,
             "status": cases.case_status(case_id),
+            # "confirmed" or "confirmed_by_staff" once the event is in the calendar.
+            "event_status": cases.event_status(case_id),
             # The case waits for a staff decision (a marker in the list).
             "staff_to_decide": cases.staff_to_decide(case_id),
         })
@@ -164,7 +176,7 @@ def attach_email(email_id: str, request: AttachRequest) -> dict:
 @app.get("/api/knowledge/temporary")
 def temporary_information() -> list[dict]:
     """The staff's facts: without an end date first, then latest end date first."""
-    return list_temporary()
+    return list_facts()
 
 
 @app.get("/api/calendar")
@@ -186,7 +198,7 @@ def calendar_holds() -> list[dict]:
 @app.put("/api/knowledge/temporary")
 def edit_temporary_information(facts: list[TemporaryFact]) -> dict:
     """Replace the temporary facts with the list a volunteer edited."""
-    return save(save_temporary, [fact.model_dump() for fact in facts])
+    return save(save_facts, [fact.model_dump() for fact in facts])
 
 
 @app.put("/api/calendar")
@@ -319,6 +331,18 @@ def review_knowledge(email_id: str, answer: KnowledgeAnswer) -> dict:
         if choice.action != "discard" and not choice.fact.strip():
             raise HTTPException(status_code=422, detail="A kept fact cannot be empty.")
     return perform(cases.answer_review, case_id, answer.model_dump(), "knowledge")
+
+
+@app.post("/api/cases/{email_id}/calendar")
+def approve_calendar_changes(email_id: str, answer: CalendarAnswer) -> dict:
+    """Pass the volunteer's approval or rejection of each proposed calendar change."""
+    case_id = find_case(email_id)
+    # Without a reason, the middleware tells the agent itself not to try again.
+    decisions = [
+        {"type": d.type, "message": d.message.strip()} if d.message.strip() else {"type": d.type}
+        for d in answer.decisions
+    ]
+    return perform(cases.answer_review, case_id, {"decisions": decisions}, "calendar")
 
 
 @app.post("/api/cases/{email_id}/reply")

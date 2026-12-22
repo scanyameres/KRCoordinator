@@ -74,7 +74,9 @@ To play her answer, type into the SIMULATION box: *"Ok then on the 21st"* and
 press **Add the answer and run again**. The time she gave earlier still holds. Now every detail is settled and all checks are ok:
 the draft **confirms** the evening and announces the usage agreement and the
 event form. After **Send**, the event is in the calendar on 21 January and
-the case shows **event confirmed**.
+the case shows **event confirmed**. If you confirmed an event yourself
+("all fine, confirm it") although a check still had doubts, it shows
+**confirmed by staff** instead. The label stays when the organiser writes again.
 
 ### 2. A follow-up from a different address, and an overlap
 
@@ -117,7 +119,8 @@ away. After **Send** it is in the calendar and the case shows **event
 confirmed**.
 
 Then **"Seed swap evening: can we move it?"**: Lena asks for Wednesday
-24 February. Add it to her case. Because the event is already confirmed, the
+24 February. She wrote it with "Reply", so the assistant knows for sure that
+it belongs to her case. Add it to her case. Because the event is already confirmed, the
 assistant does not run the event checks again; it never moves an event just
 because an email asks. The draft says the team will check and come back to
 her, and is marked **uncertain** ("a person should decide").
@@ -125,8 +128,9 @@ her, and is marked **uncertain** ("a person should decide").
 You decide. The StrickTreff is in the calendar on 24 February, so type in the
 rewrite field, for example *"Move the seed swap evening in the calendar to
 Thursday 25 February, 19:00–21:00, and tell Lena the new date"*, and press
-Enter. The assistant moves the calendar entry to 25 February (the same entry,
-not a second one) and rewrites the draft to match. The same field can add,
+Enter. The assistant first shows the change it wants to make; **Approve** it
+(see example 9). It then moves the calendar entry to 25 February (the same
+entry, not a second one) and rewrites the draft to match. The same field can add,
 move, rename or delete events, at most a few per request (a limit on the
 admin page).
 
@@ -180,6 +184,20 @@ have 10 chairs"* and press Enter.
   was wrong, back to the draft**).
 
 Requests unrelated to the email or the Kulturraum are refused.
+
+### 9. Asking for a calendar change
+
+While reviewing a draft, ask for a rewrite that changes the calendar, for
+example *"The Sprachcafé on the 21st is cancelled, delete it and tell the
+organiser"*.
+
+- The assistant changes nothing on its own. It shows **The assistant wants to
+  change the calendar**, with each change it would make (**Add**, **Change**
+  or **Delete**, with date, time and title).
+- Choose **Approve** or **Reject** for each change. When rejecting you can
+  say why; the assistant reads it. Then **Continue**.
+- Only approved changes are made, and the assistant finishes the draft. The
+  steps list shows which changes were made and which you rejected.
 
 ## When does the assistant confirm?
 
@@ -253,7 +271,7 @@ over. Dates we only offered hold nothing.
 
 ## Corrections and housekeeping
 
-- **Temporary information**: **Edit** to change or remove facts, then **Save**.
+- **Temporary information**: **Edit** to add, change or remove facts, then **Save**.
 - **Calendar**: open it from the calendar check, **Edit**, **Save**.
 - **Start over** next to a case's subject forgets the work on that email;
   next to "Emails" it forgets the work on all of them (after a confirmation),

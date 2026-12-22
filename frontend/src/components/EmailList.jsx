@@ -12,6 +12,7 @@
 // marker; the filter of that name shows only those.
 
 import { useState } from "react";
+import StatusLabel from "./StatusLabel.jsx";
 
 // Statuses that need a volunteer, and statuses where nothing is left to do.
 // "running" is in neither: the assistant is still working on it.
@@ -105,7 +106,7 @@ export default function EmailList({ emails, selectedId, onSelect, onResetAll, bu
                 <span className="email-date">{receivedDate(email.received_at, language)}</span>
               </span>
               <span className="muted">{email.sender.split("<")[0].trim()}</span>
-              <span className={`status status-${email.status}`}>{t(`status_${email.status}`)}</span>
+              <StatusLabel status={email.status} eventStatus={email.event_status} t={t} />
               {email.staff_to_decide && <span className="staff-marker">{t("staffMarker")}</span>}
               {/* An email that was added to the case of an earlier email */}
               {email.case_id !== email.id && (

@@ -65,7 +65,7 @@ def to_email(message: MailMessage) -> dict:
     """Turn one message from the server into the dict the app uses.
 
     Same keys as the fake emails (message_id, sender, subject, received_at,
-    body), plus `uid`: the number the server gives the email in this folder,
+    body, references), plus `uid`: the number the server gives the email in this folder,
     needed to change its flags later, and `read`: whether it is marked as
     read in the webmail.
     """
@@ -82,7 +82,24 @@ def to_email(message: MailMessage) -> dict:
         "received_at": message.date.isoformat(),
         "read": MailMessageFlags.SEEN in message.flags,
         "body": message.text.strip() or html_to_text(message.html),
+        "references": references(message),
     }
+
+
+def references(message: MailMessage) -> list[str]:
+    """The Message-IDs of the earlier emails this one answers, oldest first.
+
+    When someone clicks "Reply", their email program fills two headers:
+    `References` (the ids of the whole conversation so far) and
+    `In-Reply-To` (the id of the email being answered). Both are lists of
+    ids like `<abc@example.org>`. `matching.case_from_headers` uses them to
+    find the case a reply belongs to, without asking a model.
+    """
+    ids = []
+    for header in ("references", "in-reply-to"):
+        for value in message.headers.get(header, ()):
+            ids += re.findall(r"<[^<>\s]+>", value)
+    return list(dict.fromkeys(ids))  # each id once, order kept
 
 
 def html_to_text(text: str) -> str:

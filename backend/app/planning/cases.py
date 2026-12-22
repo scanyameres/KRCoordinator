@@ -23,10 +23,11 @@ from langchain_core.messages import HumanMessage
 from langgraph.types import Command
 
 from app import usage
-from app.calendar_store import forget_case_events
+from app.calendar_store import events_of_case, forget_case_events
 from app.config import EMAIL_LINKS
 from app.emails import forget_sent_emails, load_emails, mark_read, was_sent
 from app.planning.graph import CHECKS, DRAFTERS, build_graph
+from app.planning.knowledge import calendar_change_preview
 from app.planning.nodes import (
     all_conflicts,
     is_series,
@@ -36,6 +37,7 @@ from app.planning.nodes import (
     staff_reasons,
 )
 from app.planning.state import DETAIL_NAMES, MANDATORY_DETAILS, all_sessions, detail_status
+from app.settings import get
 
 
 # The statuses in which a run has ended and the next email can come in.
@@ -206,13 +208,53 @@ def case_status(case_id: str) -> str:
     return "reply_sent" if status == "reply_approved" else status
 
 
+def event_status(case_id: str, state: dict | None = None) -> str | None:
+    """The overall status of the case's event, whatever the conversation does.
+
+    confirmed           the event is in the calendar; the checks found
+                        everything in order
+    confirmed_by_staff  the event is in the calendar because a volunteer said
+                        "confirm it" (`decided_by` is "staff"), even though a
+                        check still had doubts
+    None                not in the calendar (still in planning, declined, or
+                        not an event)
+
+    Read from the calendar itself, so an event deleted there by hand is no
+    longer confirmed. `case_status` says where the conversation stands; after
+    the confirmation it can go on (e.g. "waiting for review" for a follow-up).
+    """
+    if not events_of_case(case_id):
+        return None
+    if state is None:
+        state = get_graph().get_state(config_for(case_id)).values
+    return "confirmed_by_staff" if state.get("decided_by") == "staff" else "confirmed"
+
+
 def review_type(case_id: str) -> str | None:
-    """What a paused case waits for: "draft" (human_review), "knowledge"
-    (review_knowledge), or None if it is not paused."""
+    """What a paused case waits for, or None if it is not paused:
+
+    draft      the draft (human_review)
+    knowledge  the facts found in the volunteer's input (review_knowledge)
+    calendar   calendar changes the agent proposes in revise_draft. This
+               pause comes from HumanInTheLoopMiddleware, whose request has
+               no "type" but lists the proposed calls in "action_requests".
+    """
     snapshot = get_graph().get_state(config_for(case_id))
     if not snapshot.interrupts:
         return None
-    return snapshot.interrupts[0].value.get("type", "draft")
+    value = snapshot.interrupts[0].value
+    if "action_requests" in value:
+        return "calendar"
+    return value.get("type", "draft")
+
+
+def calendar_requests(case_id: str) -> list[dict]:
+    """The calendar changes waiting for approval, in the order of the request
+    (the answer must list one decision per change, in the same order)."""
+    snapshot = get_graph().get_state(config_for(case_id))
+    if not snapshot.interrupts or "action_requests" not in snapshot.interrupts[0].value:
+        return []
+    return [calendar_change_preview(request["args"]) for request in snapshot.interrupts[0].value["action_requests"]]
 
 
 def node_results(steps: list[str]) -> dict[str, str]:
@@ -314,6 +356,7 @@ def case_view(case_id: str) -> dict:
     return {
         "id": case_id,
         "status": status,
+        "event_status": event_status(case_id, state),
         "running": running,
         "done": list(dict.fromkeys(done)),  # each node once, in order
         "results": results,
@@ -354,6 +397,10 @@ def case_view(case_id: str) -> dict:
         "draft": state.get("draft"),
         "review_type": review_type(case_id),
         "knowledge_notes": state.get("knowledge_notes") or [],
+        # Calendar changes waiting for approval, and how many of them can be
+        # made at most (more are blocked even if approved).
+        "calendar_requests": calendar_requests(case_id),
+        "calendar_limit": get("calendar_changes_per_request"),
         # A message for the volunteer next to the draft (e.g. a refused request).
         "review_note": state.get("review_note"),
         # The re-check after a volunteer's input (see `continue_review` in
@@ -409,12 +456,16 @@ def attach_email(email: dict, case_id: str) -> None:
 def answer_review(case_id: str, answer: dict, kind: str = "draft") -> None:
     """Continue a paused case: `interrupt()` returns `answer` inside the node.
 
-    `kind` says which pause the answer is for: "draft" (human_review) or
-    "knowledge" (review_knowledge).
+    `kind` says which pause the answer is for: "draft" (human_review),
+    "knowledge" (review_knowledge) or "calendar" (revise_draft: the answer is
+    {"decisions": [{"type": "approve"} or {"type": "reject", "message": ...}]},
+    one per proposed change, as HumanInTheLoopMiddleware expects).
     """
     _require(case_id, "waiting_for_review")
     if review_type(case_id) != kind:
         raise CaseError("The case is waiting for a different kind of review.")
+    if kind == "calendar" and len(answer["decisions"]) != len(calendar_requests(case_id)):
+        raise CaseError("Please decide about every proposed calendar change.")
     launch(case_id, Command(resume=answer), new_email=False)
 
 

@@ -22,6 +22,7 @@ from app.calendar_store import load_events
 from app.config import (
     CALENDAR,
     CASES_DB,
+    MEMORY_DB,
     EMAIL_LINKS,
     INBOX_CACHE,
     KNOWLEDGE_DIR,
@@ -34,7 +35,8 @@ from app.config import (
     USAGE_FILE,
 )
 from app.emails import load_emails, load_sent_emails
-from app.planning.knowledge import document_topics, list_temporary
+from app.planning.knowledge import document_topics
+from app.planning.memory import list_facts
 from app.planning.past_emails import index_size
 from app.settings import (
     CALENDAR_DOCS,
@@ -162,11 +164,8 @@ def system_status() -> dict:
             ),
             _file("Changed settings", SETTINGS_FILE, f"{_entries(SETTINGS_FILE)} changed"),
             _file("Token usage and cost per day", USAGE_FILE, f"{_entries(USAGE_FILE)} days"),
-            _file(
-                "Kulturraum documents",
-                KNOWLEDGE_DIR,
-                f"{len(document_topics())} documents, {len(list_temporary())} temporary facts",
-            ),
+            _file("Kulturraum documents", KNOWLEDGE_DIR, f"{len(document_topics())} documents"),
+            _file("Temporary information (long-term memory)", MEMORY_DB, f"{len(list_facts())} facts"),
             _file(
                 "Problem reports and suggestions",
                 REPORTS_DIR,

@@ -22,7 +22,7 @@ The Hetzner webmail and the app must not contradict each other, since some volun
 - Reading emails into the app does not mark them as read. When a volunteer opens an email in the app or starts the assistant on it, it becomes read, also in the webmail; "Start over" makes it unread again. The emails list shows unread emails with a bold subject and a dot, and emails read in the webmail as read. (Built.)
 - A reply sent through the app shows as answered and appears in "Sent".
 - Every email is labelled with one category: "Event Organisers", "Participants", "Finances", "Administration", "Receipts" or "Others". Short emails that probably have a quick or urgent answer get a second label, "Quick". The labels are visible in the webmail, preferably as labels; the category may be a folder if labels are not possible, but "Quick" is always a label.
-- The short first reply ("we will get back to you") is sent automatically, without review, once per conversation. Not every email gets one: the triage decides whether the answer will take the team some days (an event request, anything a person must decide or look up). A quick question gets no first reply; its answer is the first reply. The diagram shows a green "Sent" on the step once the reply has gone out. (Sending is still simulated.)
+- The short first reply ("we will get back to you") is sent automatically, without review, once per conversation. Not every email gets one: the triage decides whether the answer will take the team some days (an event request, money, an offer to volunteer, a complaint: anything a person must decide or act on first). A question the Kulturraum documents answer (room, equipment, accessibility, opening hours, taking part in an event, flyers) gets no first reply, even if the answer needs looking up; its answer is the first reply. The diagram shows a green "Sent" on the step once the reply has gone out. (Sending is still simulated.)
 - What volunteers do in the webmail (read, move, delete) is reflected in the app.
 - Emails that ask the Kulturraum for nothing (payment confirmations, bills of its own purchases, newsletters, advertising, spam) are ignored: no first reply and no draft. The case shows as "ignored" with the reason, and volunteers deal with it outside the tool. When unsure, the assistant treats an email as a real request. (Built.)
 - Replies never share private information about other people, conversations or events. What was public anyway may be shared (which events took place, when, who organised them); contact details, costs, payments, personal circumstances and how an event was organised (time spent, number of emails, problems) may not. (Built, as a rule in the prompts.)
@@ -44,7 +44,9 @@ Eventually, answers will come back from the organiser and will be shown as any o
 An organiser may also write a new email instead of answering. Before a new
 case is started, the assistant suggests whether the email continues an open
 case; it must not rely on the subject or the sender alone, since one person
-may organise several similar events. The volunteer confirms the suggestion.
+may organise several similar events. An email written with "Reply" names the
+emails it answers in its headers; such a reply is matched to its case without
+guessing. The volunteer confirms the suggestion.
 If the email looks like a new conversation, no other conversation is offered
 or pre-selected; the volunteer can still ask for the list of open ones.
 
@@ -62,6 +64,15 @@ lists it, and the volunteer chooses Keep, Edit or Cancel for each item:
 - information that contradicts the documents ("we have no chairs") is shown
   as a warning with the document's text: is it a permanent change, a
   temporary exception, or a mistake (then back to the draft)?
+- the temporary information is kept by the app, outside the documents and
+  outside the code repository, and survives a restart. Volunteers read it as
+  plain text and can edit, add and remove facts in the interface.
+
+When a rewrite request asks for a calendar change ("the Sprachcafé on the 21st
+is cancelled, delete it"), the assistant changes nothing on its own: it shows
+each change it wants to make (add, change or delete, with the event's date,
+time and title), and the volunteer approves or rejects each one, optionally
+with a reason. Only approved changes are made; then the draft is finished.
 
 If two documents disagree on something that matters for a case, the assistant
 does not rely on either, marks the draft as uncertain and shows a warning.
@@ -113,8 +124,15 @@ Alternatively, for an existing event there can also be modifications:
   request or in their own version of the reply: "35 people is fine", "the
   overlap is fine", "confirm it") is kept as a note on the case, and the checks
   run again with it, so the decision follows. A confirmation the volunteer asks
-  for or writes therefore goes into the calendar after sending. Wording-only
-  requests ("shorter") do not re-run the checks.
+  for or writes therefore goes into the calendar after sending, even if a
+  check still has doubts. Wording-only requests ("shorter") do not re-run
+  the checks.
+- Every case shows the overall status of its event, also while the
+  conversation goes on: "event confirmed", or "confirmed by staff" when a
+  volunteer's decision confirmed it although a check still had doubts.
+- A reply never asks the organiser to confirm again what they already
+  said. An organiser's plain "ok, thanks" after the confirmation gets a
+  short friendly answer, not new questions.
 - Before sending, the volunteer is warned about facts from their input that
   are used for this case but not stored as temporary information, and is told
   whether sending puts the event into the calendar.

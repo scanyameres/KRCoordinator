@@ -3,20 +3,17 @@
 The documents are the real Kulturraum documents, one Markdown file per topic in
 `backend/knowledge` (personal phone numbers left out). They are changed on
 purpose only: in the repository, or on the admin page (`save_document`, after
-two warnings, with a copy of the old text). The one file the assistant writes
-to itself is `temporary_information.md`, the staff's notes. Every fact a volunteer keeps
-during a review goes there (`add_staff_fact`), with or without an end date,
-and the staff remove it again in the interface. Nothing typed in the
-interface changes the documents themselves, so a wrong fact stays visible in
-one short list instead of hiding in a document. A fact meant to last is
-written into the documents by hand, then removed from the list.
+two warnings, with a copy of the old text). What the volunteers tell the
+assistant during reviews is not written into them: those facts are kept in
+the long-term memory (`memory.py`) and reach the prompts like one more
+document, "temporary_information" (`load_info`).
+
 The calendar itself is kept in `app/calendar_store.py`; here are the two
 tools through which a model reaches it: `get_calendar` (read) and
 `change_calendar` (write, only on a volunteer's word). The search over past
 emails (RAG) is in `past_emails.py`.
 """
 
-import re
 import threading
 from datetime import date, datetime, timedelta
 from typing import Literal
@@ -27,18 +24,10 @@ from langgraph.config import get_stream_writer
 
 from app import calendar_store
 from app.config import DOCUMENT_HISTORY, KNOWLEDGE_DIR
+from app.planning.memory import DOCUMENT_NAME, facts_document
 from app.settings import get
 
-TEMPORARY_FILE = KNOWLEDGE_DIR / "temporary_information.md"
-
-# One entry is one line, the end date is optional:
-#   - **until 2026-12-13 · staff · added 2026-12-09:** fact
-#   - **staff · added 2026-12-09:** fact            (valid until removed)
-TEMPORARY_LINE = re.compile(
-    r"^- \*\*(?:until (\d{4}-\d{2}-\d{2}) · )?(\w+) · added (\d{4}-\d{2}-\d{2}):\*\* (.*)$"
-)
-
-_write_lock = threading.Lock()  # two cases may add an entry at the same time
+_write_lock = threading.Lock()  # two volunteers may save a document at the same time
 
 
 def load_info(*topics: str) -> str:
@@ -46,14 +35,16 @@ def load_info(*topics: str) -> str:
 
     A topic is the name of a file in `backend/knowledge` without `.md`,
     for example "values". Each document is wrapped in a tag with its name, so
-    the model can tell the documents apart and name its source. Temporary
-    entries whose end date has passed are left out.
+    the model can tell the documents apart and name its source.
+    "temporary_information" is not a file: it is the list of facts in the
+    long-term memory, without those whose end date has passed.
     """
     parts = []
     for topic in topics:
-        text = (KNOWLEDGE_DIR / f"{topic}.md").read_text(encoding="utf-8")
-        if topic == TEMPORARY_FILE.stem:
-            text = "\n".join(line for line in text.splitlines() if not _expired(line))
+        if topic == DOCUMENT_NAME:
+            text = facts_document()
+        else:
+            text = (KNOWLEDGE_DIR / f"{topic}.md").read_text(encoding="utf-8")
         parts.append(f'<document name="{topic}">\n{text}\n</document>')
     return "\n\n".join(parts)
 
@@ -104,64 +95,6 @@ def save_document(topic: str, text: str) -> None:
         (KNOWLEDGE_DIR / f"{topic}.md").write_text(text.rstrip("\n") + "\n", encoding="utf-8")
 
 
-def _expired(line: str) -> bool:
-    """True for an entry whose end date is before today (never without one)."""
-    match = TEMPORARY_LINE.match(line)
-    return bool(match and match.group(1)) and date.fromisoformat(match.group(1)) < date.today()
-
-
-def _entry_line(fact: str, until: str | None, source: str, added: str) -> str:
-    """One entry as its line in the file. `until` is checked to be a date."""
-    fact = " ".join(fact.split())  # one line, no stray line breaks
-    if not until:
-        return f"- **{source} · added {added}:** {fact}"
-    date.fromisoformat(until)  # refuse anything that is not a date
-    return f"- **until {until} · {source} · added {added}:** {fact}"
-
-
-def list_temporary() -> list[dict]:
-    """Return the entries for the interface: those without an end date first
-    (they stay until someone removes them), then the latest end date first."""
-    entries = []
-    for line in TEMPORARY_FILE.read_text(encoding="utf-8").splitlines():
-        if match := TEMPORARY_LINE.match(line):
-            until, source, added, fact = match.groups()
-            entries.append(
-                {"until": until, "source": source, "added": added, "fact": fact, "expired": _expired(line)}
-            )
-    return sorted(entries, key=lambda entry: entry["until"] or "9999-12-31", reverse=True)
-
-
-def add_staff_fact(fact: str, until: str | None = None, source: str = "staff") -> None:
-    """Add a fact a volunteer kept during a review to `temporary_information.md`.
-
-    With `until` (YYYY-MM-DD) the assistant ignores it after that day; without
-    it, it is used until a volunteer removes it.
-    """
-    line = _entry_line(fact, until, source, date.today().isoformat())
-    with _write_lock:
-        with TEMPORARY_FILE.open("a", encoding="utf-8") as file:
-            file.write(line + "\n")
-
-
-def save_temporary(entries: list[dict]) -> None:
-    """Replace all temporary entries (used when a volunteer edits the list).
-
-    Each entry needs `fact`; `until` (YYYY-MM-DD) is optional. `source` and
-    `added` are kept if given; a new entry gets "staff" and today. The
-    explanation at the top of the file stays as it is.
-    """
-    today = date.today().isoformat()
-    lines = [
-        _entry_line(entry["fact"], entry.get("until"), entry.get("source") or "staff", entry.get("added") or today)
-        for entry in entries
-    ]
-    with _write_lock:
-        old = TEMPORARY_FILE.read_text(encoding="utf-8").rstrip("\n").splitlines()
-        kept = [line for line in old if not TEMPORARY_LINE.match(line)]
-        TEMPORARY_FILE.write_text("\n".join(kept + lines) + "\n", encoding="utf-8")
-
-
 def report_tool_use(name: str, detail: str) -> None:
     """Tell whoever is watching the graph run that a tool is being used.
 
@@ -181,7 +114,9 @@ def read_document(topic: str) -> str:
     The system prompt lists the documents that exist.
     """
     report_tool_use("read_document", topic)
-    if topic not in document_topics():
+    # The temporary information is not a file, but the prompts name it like a
+    # document, so a model may ask for it.
+    if topic not in document_topics() and topic != DOCUMENT_NAME:
         return f"Error: there is no document '{topic}'. Choose from: {', '.join(document_topics())}."
     return load_info(topic)
 
@@ -275,3 +210,52 @@ def change_calendar(
 
 def _describe(event: dict) -> str:
     return f"{event['date']} {event['start']}-{event['end']} {event['title']} [id {event['id']}]"
+
+
+# ---------------------------------------------------------------------------
+# Approval of calendar changes (human in the loop)
+# ---------------------------------------------------------------------------
+# `revise_draft` pauses before every `change_calendar` call until a volunteer
+# approves or rejects it (HumanInTheLoopMiddleware, see nodes.py). These two
+# functions say what a proposed call would do, so the volunteer can judge it.
+EVENT_FIELDS = ("date", "start", "end", "title")
+
+
+def calendar_change_preview(args: dict) -> dict:
+    """A proposed `change_calendar` call as plain data for the interface.
+
+        {"action": "add" | "update" | "delete",
+         "event": the event as it is now (update, delete), or None,
+         "changes": the new values the call sets (add, update),
+         "unknown_event": True if the event_id is not in the calendar}
+    """
+    event = None
+    if args.get("event_id"):
+        found = [e for e in calendar_store.load_events() if e["id"] == args["event_id"]]
+        event = {field: found[0][field] for field in EVENT_FIELDS} if found else None
+    return {
+        "action": args.get("action"),
+        "event": event,
+        "changes": {field: args[field] for field in EVENT_FIELDS if args.get(field)},
+        "unknown_event": bool(args.get("event_id")) and event is None,
+    }
+
+
+def describe_calendar_change(tool_call: dict, state=None, runtime=None) -> str:
+    """One English sentence about a proposed change (terminal and logs).
+
+    The signature is the one HumanInTheLoopMiddleware expects for a
+    `description`; only the tool call is needed here.
+    """
+    preview = calendar_change_preview(tool_call["args"])
+
+    def text(values: dict) -> str:
+        return " ".join(str(values[field]) for field in EVENT_FIELDS if values.get(field))
+
+    if preview["unknown_event"]:
+        return f"{preview['action']}: event {tool_call['args'].get('event_id')} (not in the calendar)"
+    if preview["action"] == "add":
+        return f"Add: {text(preview['changes'])}"
+    if preview["action"] == "delete":
+        return f"Delete: {text(preview['event'])}"
+    return f"Change: {text(preview['event'])} -> {text(preview['changes'])}"

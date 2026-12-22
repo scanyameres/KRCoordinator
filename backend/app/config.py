@@ -14,11 +14,6 @@ from dotenv import load_dotenv
 REPO_ROOT = Path(__file__).resolve().parents[2]
 load_dotenv(REPO_ROOT / ".env")
 
-# Postgres started by docker-compose.yml
-DATABASE_URL = os.getenv(
-    "DATABASE_URL", "postgresql://krc:krc_local_dev@localhost:5432/krc"
-)
-
 # OpenRouter exposes an OpenAI-compatible API, so only the URL and key differ.
 OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1"
 OPENROUTER_API_KEY = os.getenv("OPENROUTER_API_KEY", "")
@@ -64,6 +59,11 @@ PAST_EMAILS_INDEX = REPO_ROOT / "backend" / "data" / "past_emails_index.json"
 # Local file where the graph saves the state of every case (SQLite, no Docker
 # needed). Ignored by git. Delete the file to start all cases from scratch.
 CASES_DB = REPO_ROOT / "backend" / "data" / "cases.sqlite"
+
+# Long-term memory: the facts volunteers kept during reviews ("this week only
+# 10 chairs"), shared by all cases. A LangGraph SqliteStore (`planning/memory.py`).
+# Ignored by git. Delete the file to start with no facts.
+MEMORY_DB = REPO_ROOT / "backend" / "data" / "memory.sqlite"
 
 # Which later email belongs to which case (when an organiser wrote a new email
 # instead of answering). A small JSON file next to the case database.
