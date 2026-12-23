@@ -5,6 +5,7 @@ description = "Backend of the Kulturraum coordination assistant"
 requires-python = ">=3.12"
 dependencies = [
     "fastapi>=0.166.0",
+    "google-auth>=2.63.7",
     "imap-tools>=1.17",       # reads the Hetzner mailbox (IMAP)
     "langchain>=1.5.3",
     "langchain-openai>=1.0",   # ChatOpenAI client, pointed at OpenRouter
@@ -13,6 +14,8 @@ dependencies = [
     "numpy>=2.0",              # similarity search over the past emails
     # Postgres driver
     "python-dotenv>=1.0",      # reads the .env file
+    "requests>=2.34.2",
+    "tzdata>=2026.6",
     "uvicorn[standard]>=0.56.0",
 ]
 

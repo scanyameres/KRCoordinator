@@ -85,6 +85,17 @@ Alternatively, for an existing event there can also be modifications:
 
 ## Interface
 
+- The app is only usable after signing in with a user name and a password.
+  Before that, the page shows the diagram (without its buttons) and, in the
+  centre below it, the sign-in form. Everything else is blurred, holds no
+  readable information and cannot be clicked. No email or other content is
+  sent to the browser before the sign-in. "Sign out" in the header locks the
+  page again. All users have the same rights for now. (Built.)
+- Until the sign-in, the diagram plays a show: one event request passes
+  through all its steps in green, from the first email to the calendar, in 10
+  seconds (3 of them at the human review), then starts over. It follows the
+  real flow: read feedback, confirm facts, rewrite, back to the review, send. It stays still
+  for users whose computer is set to "reduce motion". (Built.)
 - Above the emails list, a search field (subject or sender) and a status
   filter: all, to do (new, error, waiting for review), unread, waiting for
   review, done (replied, confirmed, handled manually, ignored). The filters
@@ -147,6 +158,19 @@ Alternatively, for an existing event there can also be modifications:
   6 months ahead (a setting), more people than 40 standing / 25 seated, more
   dates than the event request form allows, a date held by another request in
   planning, and facts used only for this case. These are flagged, not refused.
+  Also flagged: a check that is not sure, a later email that disagrees with a
+  detail staff set, and an organiser asked back twice (a setting) already.
+- Staff can end any open point without typing to the assistant, in one
+  place: "Edit details" in the right column. There they set details agreed
+  outside the emails (e.g. on the phone; they count as settled and always
+  hold) and tick the doubts that are fine (a point under "Staff to decide",
+  a check, or a detail in discussion or ruled out). The assistant then
+  writes a new draft; nothing is sent. A new email from the organiser is
+  judged afresh. Accepting a taken date is red and asks again.
+- The calendar entry and the confirmation email go together: under a
+  confirming draft, "Confirm event and send" sends it and then enters every
+  date. "Send without confirming yet" sends the text only.
+- Every review button has a (?) that explains what it does.
 - Dates of requests still in planning are held as tentative (orange in the
   calendar preview) as soon as the organiser names them, unless they were
   found taken. Other requests on the same slot are flagged "staff to decide";

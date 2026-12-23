@@ -7,7 +7,9 @@ async function request(path, options) {
   if (!response.ok) {
     // The API explains refused actions in "detail" (see `perform` in api.py).
     const detail = typeof data.detail === "string" ? data.detail : response.statusText;
-    throw new Error(detail);
+    const error = new Error(detail);
+    error.status = response.status; // 401 = not signed in (see App.jsx)
+    throw error;
   }
   return data;
 }
@@ -22,6 +24,11 @@ function post(path, body = {}, method = "POST") {
 }
 
 export const api = {
+  // Sign-in. The browser keeps the session cookie by itself and sends it with
+  // every request; the page never sees it.
+  session: () => request("/session"), // { name } or { name: null }
+  login: (name, password) => post("/login", { name, password }), // { name }
+  logout: () => post("/logout"),
   emails: () => request("/emails"),
   // The graph. Detailed (admin page): every node and edge, as Mermaid text:
   // { mermaid }. Otherwise the compact diagram, with labels in `language`

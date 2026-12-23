@@ -109,9 +109,10 @@ MANDATORY_DETAILS = [
 # the current OpenRouter key (tested December 2026; the workspace guardrail on
 # openrouter.ai decides which models a key may use). Prices are US dollars per
 # million tokens (input / output), as a rough guide for the daily cost limit.
+# "openai/gpt-6-luna" (0.10 / 0.50) is left out for now: since 2026-12-22 OpenAI
+# refuses it for this key with "403 Policy Violation". Test it again later.
 CHAT_MODELS = [
-    "openai/gpt-6-luna",  # 0.10 / 0.50, the default
-    "anthropic/claude-haiku-5.5",  # 0.10 / 0.50
+    "anthropic/claude-haiku-5.5",  # 0.10 / 0.50, the default
     "google/gemini-3.5-flash-lite",  # 0.30 / 2.50
     "deepseek/deepseek-v4.1-flash",  # 0.05 / 0.48, an open model
 ]
@@ -130,7 +131,7 @@ SETTINGS = {
         "help": "Sorts each email into a kind of request. The cheapest model in the list is usually enough.",
         "type": "choice",
         "options": CHAT_MODELS,
-        "default": "openai/gpt-6-luna",
+        "default": "anthropic/claude-haiku-5.5",
     },
     "agent_model": {
         "group": "models",
@@ -138,7 +139,7 @@ SETTINGS = {
         "help": "Used by every other step: checks, drafts, agents, matching of related emails.",
         "type": "choice",
         "options": CHAT_MODELS,
-        "default": "openai/gpt-6-luna",
+        "default": "anthropic/claude-haiku-5.5",
     },
     "embedding_model": {
         "group": "models",
@@ -244,6 +245,18 @@ SETTINGS = {
         ),
         "type": "integer",
         "default": 3,
+        "min": 1,
+        "max": 10,
+    },
+    "question_rounds_to_staff": {
+        "group": "limits",
+        "label": "Rounds of questions before staff look",
+        "help": (
+            "After this many replies with questions to the same organiser, the case is flagged "
+            "\"staff to decide\": staff settle the open points in the right column or confirm the event."
+        ),
+        "type": "integer",
+        "default": 2,
         "min": 1,
         "max": 10,
     },
@@ -420,9 +433,13 @@ SETTINGS = {
             "everyone and free unless the emails say otherwise; never ask about that. "
             "Choose 'problem' only if a rule is clearly broken, and 'missing_info' if "
             "something the rules depend on is unclear, for example what happens at "
-            "the event. If participants must pay or are expected to give a set "
-            "donation, choose 'missing_info' and say in the notes that staff need to "
-            "discuss it. Do not judge dates or equipment."
+            "the event; say in the notes what staff should look at. If participants "
+            "must pay or are expected to give a set donation, choose 'missing_info' "
+            "and say in the notes that staff need to discuss it. Do not judge dates, "
+            "times, the number of dates, the end of a series or equipment: other "
+            "checks do that, so they are never a reason for 'missing_info' or "
+            "'problem' here, and never list date, start_time or end_time under "
+            "rejected_details."
         ),
     },
     "calendar_task": {
@@ -432,7 +449,10 @@ SETTINGS = {
         "type": "prompt",
         "placeholders": [],
         "default": _text(
-            "Your check: is the room free when the organiser wants it? If the emails "
+            "Your check: is the room free when the organiser wants it? Events are "
+            "always in the future: a month or day named without a year means the "
+            "next one after today (in December, 'January' is next year's January), "
+            "and never name a date before today as free. If the emails "
             "name no date, weekday or period at all, do not use the tool: choose "
             "'missing_info' and say that a date is needed. Otherwise look up the "
             "calendar with the get_calendar tool; never guess dates or weekdays. "
@@ -468,7 +488,10 @@ SETTINGS = {
         "placeholders": [],
         "default": _text(
             "Your check: can the room and its equipment cover what the event needs "
-            "(number of people, furniture, technology, times of day)? In your notes, "
+            "(number of people, furniture, technology, opening hours)? Whether the "
+            "room is free or booked at that time is the calendar check's job: "
+            "another booking is never a 'problem' here, and never list date, "
+            "start_time or end_time under rejected_details because of one. In your notes, "
             "answer the organiser's practical questions about the room, equipment, "
             "costs and house rules.\n"
             "Choose 'ok' unless something cannot work (see 'problem' below). "
@@ -492,7 +515,7 @@ SETTINGS = {
             "Choose 'problem' if something the organiser asked for cannot work "
             "(e.g. an end time after closing), and list that detail under "
             "rejected_details.\n"
-            "Do not judge dates, or whether the event fits the values."
+            "Do not judge dates, bookings, or whether the event fits the values."
         ),
     },
     "past_emails_task": {

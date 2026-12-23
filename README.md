@@ -23,7 +23,8 @@ It helps volunteers answer the emails that arrive, above all event proposals.
   graph work, and review the draft in the browser.
 
 The emails are invented, or read from a real Hetzner mailbox (see "Real
-mailbox" below). The calendar is invented, the Kulturraum documents are real
+mailbox" below). The calendar is a local file with real Kulturraum events,
+or a Google calendar (see "Google calendar" below); the Kulturraum documents are real
 (without personal phone numbers), and nothing is really sent: a sent reply is
 only stored in `backend/data/sent_emails.json`. Nothing needs Docker.
 
@@ -46,6 +47,16 @@ You need [uv](https://docs.astral.sh/uv/), [Node.js](https://nodejs.org/) and an
    cd frontend
    npm install
    ```
+
+4. Create a user for the sign-in, from the `backend` folder. It asks for the
+   password; the same command later gives the user a new one:
+
+   ```
+   uv run python -m app.auth NAME
+   ```
+
+   Users are kept in `backend/data/users.json` (ignored by git, password
+   hashes only). To remove a user, delete their entry there.
 
 ## Real mailbox (optional)
 
@@ -78,6 +89,36 @@ Opening an email in the app, or starting the assistant on it, marks it as
 read in the webmail; "Start over" marks it unread again. Emails read in the
 webmail show as read in the app after the inbox is copied again. Set `MAIL_SOURCE=sample` to go back to the
 invented emails.
+
+## Google calendar (optional)
+
+By default the calendar is the local file `backend/data/calendar.json`. To use
+a Google calendar instead:
+
+1. In Google Calendar, create a calendar (e.g. "Kulturraum Test").
+2. In the Google Cloud console (console.cloud.google.com): create a project,
+   enable the Google Calendar API, create a service account and download a
+   JSON key for it. Save the key as `backend/data/google-service-account.json`
+   (ignored by git; it is a secret).
+3. Share the calendar with the service account's email address, with "Make
+   changes to events".
+4. In `.env`, set:
+
+   ```
+   CALENDAR_SOURCE=google
+   GOOGLE_CALENDAR_ID=the Calendar ID from "Integrate calendar"
+   ```
+
+5. Copy the local events into it once, from the `backend` folder. The first
+   command only shows what it would copy; events already there are skipped:
+
+   ```
+   uv run python -m app.import_calendar
+   uv run python -m app.import_calendar --apply
+   ```
+
+Changes made directly in Google Calendar show up in the app after at most 30
+seconds. Set `CALENDAR_SOURCE=local` to go back to the local file.
 
 ## Search over past emails (optional)
 
@@ -118,7 +159,7 @@ Terminal 2, the interface (Node.js), in the `frontend` folder:
 npm run dev
 ```
 
-Then open <http://localhost:5173>. A fuller walk-through with examples is in
+Then open <http://localhost:5173> and sign in. A fuller walk-through with examples is in
 [docs/user/UserGuide.md](docs/user/UserGuide.md).
 
 1. Select an email on the left and press "Let the assistant work on it".
@@ -139,7 +180,7 @@ shipping notice, and moving an event in the calendar.
 
 "Start over" next to the subject forgets the case. EN / DE at the top right
 switches the language of the interface. <http://localhost:8000/docs> lists
-everything the API offers.
+everything the API offers (sign in to the app first to try the addresses out).
 
 ## Block 2 in the terminal: work on an event proposal
 

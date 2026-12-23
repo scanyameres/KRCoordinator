@@ -103,6 +103,7 @@ def _triage_model(name: str):
         model=name,
         base_url=OPENROUTER_BASE_URL,
         api_key=OPENROUTER_API_KEY,
+        temperature=0,  # fixed on purpose: the same email should get the same answer
         callbacks=[tracker],  # counts tokens and cost, enforces the daily limit
     )
     return llm.with_structured_output(TriageResult, method="function_calling")

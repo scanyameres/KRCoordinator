@@ -77,10 +77,22 @@ SENT_EMAILS = REPO_ROOT / "backend" / "data" / "sent_emails.json"
 # The real mailbox keeps this itself, as the webmail's read flag. Ignored by git.
 SAMPLE_READ = REPO_ROOT / "backend" / "data" / "sample_read.json"
 
-# The calendar. A local file for now, copied from the sample calendar on first
-# use; the assistant adds confirmed events and volunteers can edit it. Ignored
-# by git. Delete the file to go back to the sample calendar.
+# Where the calendar is: "local" (the file below) or "google" (a Google
+# calendar, see `app/google_calendar.py`).
+CALENDAR_SOURCE = os.getenv("CALENDAR_SOURCE", "local")
+
+# The local calendar, copied from the sample calendar on first use; the
+# assistant adds confirmed events and volunteers can edit it. Ignored by git.
+# Delete the file to go back to the sample calendar.
 CALENDAR = REPO_ROOT / "backend" / "data" / "calendar.json"
+
+# The Google calendar (only used with CALENDAR_SOURCE=google): its id, and the
+# key of the service account it is shared with. The key is a secret: it stays
+# in backend/data/, which is ignored by git.
+GOOGLE_CALENDAR_ID = os.getenv("GOOGLE_CALENDAR_ID", "")
+GOOGLE_SERVICE_ACCOUNT_FILE = Path(
+    os.getenv("GOOGLE_SERVICE_ACCOUNT_FILE", REPO_ROOT / "backend" / "data" / "google-service-account.json")
+)
 
 # What a volunteer changed on the admin page (models, limits, prompts). Only
 # the changed values; the defaults are in `app/settings.py`. Ignored by git.
@@ -104,9 +116,14 @@ SUGGESTIONS_DIR = REPORTS_DIR / "suggestions"
 # to start counting from zero.
 USAGE_FILE = REPO_ROOT / "backend" / "data" / "usage.json"
 
+# Who may sign in (password hashes) and who is signed in now (`app/auth.py`).
+# Ignored by git.
+USERS_FILE = REPO_ROOT / "backend" / "data" / "users.json"
+SESSIONS_FILE = REPO_ROOT / "backend" / "data" / "sessions.json"
+
 # The real Kulturraum calendar (public Google calendar, iCal format). Not used
-# by the code yet: `sample_data/sample_calendar.json` was copied from it once.
-# Later the local calendar will be synced with it from time to time.
+# by the code: `sample_data/sample_calendar.json` was copied from it once. The
+# app works with its own calendar instead (CALENDAR_SOURCE above).
 CALENDAR_ICAL_URL = os.getenv(
     "CALENDAR_ICAL_URL",
     "https://calendar.google.com/calendar/ical/"

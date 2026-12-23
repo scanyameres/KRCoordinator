@@ -7,6 +7,8 @@ case can be paused for review and continued days later.
 """
 
 import operator
+import re
+from datetime import date
 from typing import Annotated, Literal
 
 from langgraph.graph.message import add_messages
@@ -245,6 +247,110 @@ def detail_status(event: dict | None, name: str, rejected: list[str] = ()) -> st
     # .get: cases saved before this field existed have no "in_discussion" key.
     unsettled = name in MANDATORY_DETAILS and name in event.get("in_discussion", [])
     return "in_discussion" if unsettled else "confirmed"
+
+
+def next_occurrence(day: str | None, today: date) -> str | None:
+    """The date moved into the future: "2026-01-20" in December 2026 -> "2027-01-20".
+
+    An event request is always for a day still to come. Organisers often
+    write "20 January" without a year, and the model sometimes picks the
+    current year even when that day has passed. A date that is not
+    YYYY-MM-DD is returned unchanged (the checks deal with it).
+    """
+    try:
+        original = date.fromisoformat(day)
+    except (TypeError, ValueError):
+        return day
+    found, year = original, original.year
+    while found < today:
+        year += 1
+        try:
+            found = original.replace(year=year)
+        except ValueError:  # 29 February in a year without it: try the next year
+            continue
+    return found.isoformat()
+
+
+MONTHS = {
+    name: number
+    for number, names in enumerate(
+        [("january", "januar"), ("february", "februar"), ("march", "märz", "maerz"), ("april",),
+         ("may", "mai"), ("june", "juni"), ("july", "juli"), ("august",), ("september",),
+         ("october", "oktober"), ("november",), ("december", "dezember")],
+        start=1,
+    )
+    for name in names
+}
+_MONTH = "(" + "|".join(MONTHS) + ")"
+# Dates with a year, as they appear in drafts: 2027-01-13, 13 January 2027,
+# 13. Januar 2027, January 13, 2027, and a month alone: February 2026.
+DATE_PATTERNS = [
+    (re.compile(r"\b(\d{4})-(\d{2})-(\d{2})\b"), ("y", "m", "d")),
+    (re.compile(r"\b(\d{1,2})(?:st|nd|rd|th)?\.?\s+" + _MONTH + r",?\s+(\d{4})\b", re.I), ("d", "M", "y")),
+    (re.compile(_MONTH + r"\s+(\d{1,2})(?:st|nd|rd|th)?,?\s+(\d{4})\b", re.I), ("M", "d", "y")),
+    (re.compile(_MONTH + r"\s+(\d{4})\b", re.I), ("M", "y")),
+]
+
+
+def past_dates_in(text: str | None, today: date) -> list[str]:
+    """The dates with a year in a text that are already over, as written,
+    e.g. ["13 January 2026", "February 2026"]. Used to warn next to a draft
+    (`case_view`), because a model may still write a wrong year. A month
+    alone counts as over when its last day has passed."""
+    found = []
+    for pattern, parts in DATE_PATTERNS:
+        for match in pattern.finditer(text or ""):
+            values = dict(zip(parts, match.groups()))
+            month = MONTHS.get(values["M"].lower()) if "M" in values else int(values["m"])
+            year = int(values["y"])
+            try:
+                if "d" in values:
+                    over = date(year, month, int(values["d"])) < today
+                else:  # a whole month: over once the next month has begun
+                    over = (year, month) < (today.year, today.month)
+            except ValueError:
+                continue  # not a real date (e.g. 2027-13-45)
+            # A month alone ("January 2026") inside a full date found before is
+            # the same date: not listed twice.
+            if over and not any(match.group(0) in earlier for earlier in found):
+                found.append(match.group(0))
+    return found
+
+
+def dates_in_future(event: dict, today: date) -> tuple[dict, list[str]]:
+    """Move every date of the event (the first one and the further sessions)
+    into the future. Returns the event and a note per moved date."""
+    moved = []
+
+    def fix(day):
+        new = next_occurrence(day, today)
+        if new != day:
+            moved.append(f"{day} -> {new}")
+        return new
+
+    event = {**event, "date": fix(event.get("date"))}
+    event["further_sessions"] = [
+        {**session, "date": fix(session.get("date"))} for session in event.get("further_sessions") or []
+    ]
+    return event, moved
+
+
+def apply_staff_details(event: dict, staff: dict | None) -> tuple[dict, list[str]]:
+    """Lay the values a volunteer set over the details read from the emails.
+
+    A staff value wins and counts as settled (it leaves `in_discussion`).
+    Returns the new details and, for every value the emails name differently,
+    a short note (e.g. the organiser proposed another date after the call).
+    """
+    staff = staff or {}
+    differ = [
+        f"{name}: the emails say '{event[name]}', staff set '{value}' (the staff value is used)"
+        for name, value in staff.items()
+        if event.get(name) is not None and event.get(name) != value
+    ]
+    merged = {**event, **staff}
+    merged["in_discussion"] = [name for name in event.get("in_discussion", []) if name not in staff]
+    return merged, differ
 
 
 def unsettled_details(event: dict | None) -> list[str]:
@@ -486,6 +592,32 @@ class CaseState(TypedDict):
     # stored as temporary information ("Only for this case" in the review of
     # facts). The interface warns about them before sending.
     unstored_facts: list[str] | None
+
+    # Event details a volunteer set in the right column ("Edit details"), e.g.
+    # agreed on the phone: {"date": "2027-01-30", "start_time": "14:00"}.
+    # They are laid over what the model reads from the emails, every time
+    # (`extract_event_details`), and count as settled. Cleared field by field
+    # when the volunteer empties it again.
+    staff_details: dict | None
+    # Where a later email names something else than a value staff set, e.g.
+    # "date: the emails say 2027-02-06, staff set 2027-01-30". Shown under
+    # "Staff to decide"; the staff value is still used.
+    staff_detail_conflicts: list[str] | None
+    # How many replies with questions were sent to the organiser. From
+    # `question_rounds_to_staff` (a setting) on, the case goes to staff.
+    questions_sent: int | None
+    # The doubts staff accepted with "Accept" in the right column, as keys:
+    # "detail:date", "check:infrastructure_check", "series", ... (see
+    # `accepted` in nodes.py). They no longer count in `decide`. Cleared by
+    # `classify_email` with every new email: what it says is judged again.
+    accepted: list[str] | None
+    # Dates of the confirmed event that `add_to_calendar` could not enter
+    # (e.g. "2027-02-27 (bad time)"). The right column warns about them
+    # instead of showing the confirmation sign.
+    calendar_failed: list[str] | None
+    # Set when a volunteer pressed "Send without confirming yet": the reply
+    # is sent, but the event does not go into the calendar (`route_after_sending`).
+    send_only: bool | None
 
     # Where the case stands: "in_review", "reply_sent", "event_confirmed"
     # (confirmation sent and event in the calendar) or "handled_manually".

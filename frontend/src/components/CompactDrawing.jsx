@@ -25,7 +25,8 @@ const RESULT_SIGNS = {
 // `layout`: { width, height, boxes, nodes, edges } from the API.
 // `stateOf(name)`: "running", "done", "waiting", "skipped" or "pending".
 // `marks`: { node name: a short green text shown on the node's lower edge }.
-export default function CompactDrawing({ layout, stateOf, marks = {} }) {
+// `litArrows`: arrows lit green by the show on the locked page (demoFlow.js).
+export default function CompactDrawing({ layout, stateOf, marks = {}, litArrows = {} }) {
   const drawing = useRef(null);
 
   // A text wider than its box (e.g. a long German word) is squeezed to fit.
@@ -81,6 +82,22 @@ export default function CompactDrawing({ layout, stateOf, marks = {} }) {
           markerEnd="url(#compact-arrow)"
         />
       ))}
+
+      {/* Lit arrows, drawn over the normal ones: a green line that grows from
+          its start to its end and, while it does, a bright light at its tip.
+          pathLength="1" lets styles.css treat every arrow as 1 long. */}
+      {edges.map((edge) => {
+        const key = `${edge.source}-${edge.target}`;
+        const lit = litArrows[key];
+        if (!lit) return null;
+        const points = edge.points.map(([x, y]) => `${x},${y}`).join(" ");
+        return (
+          <g key={key}>
+            <polyline className="edge-lit" points={points} pathLength="1" />
+            {lit.travelling && <polyline className="edge-light" points={points} pathLength="1" />}
+          </g>
+        );
+      })}
 
       {nodes.map((node) => (
         // The key includes the place: the end dot can be drawn twice.

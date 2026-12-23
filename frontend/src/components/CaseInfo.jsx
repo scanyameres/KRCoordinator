@@ -12,13 +12,29 @@
 //   - "Staff to decide": the points staff should decide before the event is
 //     confirmed (worked out by the backend, `staff_reasons` in nodes.py)
 //   - for an event with several dates: every date, a taken one in red
+//   - "Edit details": the one place where staff override the assistant,
+//     while a draft waits for review. The form has
+//       - a field per detail, for values agreed outside the emails (e.g. on
+//         the phone); they then hold over what the assistant reads from the
+//         emails ("set by staff"), and the checks run again;
+//       - a tick box per doubt (a point under "Staff to decide", a check that
+//         is not plainly ok, a detail in discussion or ruled out): staff say
+//         it is fine ("accepted by staff"). The backend lists them
+//         (`acceptable`); a new email from the organiser clears them.
+//     "Save details" sends both as one review answer {action: "details",
+//     details, accept}; the assistant then writes a new draft.
+//     Ticking a taken date can double-book the room: it is red, and saving
+//     asks again in a popup (`risky_accepts` from the backend, which also
+//     refuses it without that yes).
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import CalendarPreview from "./CalendarPreview.jsx";
+import HelpIcon from "./HelpIcon.jsx";
 
 const CHECKS = ["values", "calendar", "infrastructure", "past_emails"];
 
-export default function CaseInfo({ caseData, t }) {
+// `onAnswer` sends a review answer (the same as the buttons under the draft).
+export default function CaseInfo({ caseData, onAnswer, busy, t }) {
   if (!caseData) return <section className="panel" />;
 
   const started = caseData.steps.length > 0;
@@ -37,7 +53,7 @@ export default function CaseInfo({ caseData, t }) {
         </div>
       )}
 
-      {isEvent && <EventInfo caseData={caseData} started={started} t={t} />}
+      {isEvent && <EventInfo caseData={caseData} started={started} onAnswer={onAnswer} busy={busy} t={t} />}
       {(!isEvent || caseData.path === "general") && (
         <GeneralInfo check={caseData.general_check} t={t} />
       )}
@@ -65,29 +81,107 @@ export default function CaseInfo({ caseData, t }) {
 }
 
 // An event request: the details table and the four checks.
-function EventInfo({ caseData, started, t }) {
+function EventInfo({ caseData, started, onAnswer, busy, t }) {
   const [showCalendar, setShowCalendar] = useState(false); // opened on demand
+  const [editing, setEditing] = useState(false); // the details table as a form
+  const [values, setValues] = useState({}); // the form's values, by detail name
   const requestedDates = caseData.sessions.map((session) => session.date).filter(Boolean);
   const entries = caseData.calendar_events; // set once the event is confirmed
+  // Details can be edited while a draft of an event request waits for
+  // review, and the event is not in the calendar yet.
+  const canEdit =
+    caseData.status === "waiting_for_review" &&
+    caseData.review_type === "draft" &&
+    caseData.path === "event" &&
+    !caseData.calendar_event;
+
+  // Another case selected, or the review is over: leave the form.
+  useEffect(() => {
+    setEditing(false);
+  }, [caseData.id, canEdit]);
+
+  const [ticked, setTicked] = useState([]); // the doubts ticked in the form, as keys
+
+  function startEditing() {
+    setValues(Object.fromEntries(caseData.details.map((d) => [d.name, d.value ?? ""])));
+    setTicked([]);
+    setEditing(true);
+  }
+
+  // The words next to a tick box, worked out from its key.
+  function acceptLabel(key) {
+    const [kind, name] = key.split(":");
+    if (kind === "detail") {
+      const detail = caseData.details.find((d) => d.name === name);
+      return `${t(`detail_${name}`)}: ${detail && detail.value !== null ? String(detail.value) : "–"}`;
+    }
+    if (kind === "check") {
+      const check = caseData.checks[name.replace("_check", "")];
+      return `${t(`check_${name.replace("_check", "")}`)}: ${check ? t(`check_${check.status}`) : ""}`;
+    }
+    const reason = caseData.staff_reasons.find((r) => r.key === key);
+    return reason ? reason.text : key;
+  }
+
+  // Send what changed, and every detail "in discussion": saving settles it
+  // as it stands. An emptied field sends "": the staff value is removed and
+  // what the assistant reads from the emails counts again.
+  function saveDetails() {
+    const changes = {};
+    for (const detail of caseData.details) {
+      const value = typeof values[detail.name] === "string" ? values[detail.name].trim() : values[detail.name];
+      const changed = value !== (detail.value ?? "");
+      const settles = detail.status === "in_discussion" && value !== "";
+      if (changed || settles) changes[detail.name] = value;
+    }
+    // A ticked taken date: ask again before saving.
+    const risky = ticked.some((key) => caseData.risky_accepts.includes(key));
+    if (risky && !window.confirm(t("takenDateWarning").replace("{dates}", caseData.taken_dates.join(", ")))) return;
+    setEditing(false);
+    if (Object.keys(changes).length > 0 || ticked.length > 0) {
+      onAnswer({ action: "details", details: changes, accept: ticked, confirm_risk: risky });
+    }
+  }
 
   return (
     <>
+      {/* The confirmation sign: shown only when every date of the event is
+          in the calendar, read back from it (in Google Calendar when that is
+          the source). Otherwise a warning lists what is missing. */}
       {entries.length > 0 && (
-        <div className="banner banner-ok">
-          <strong>{t("inCalendar")}</strong>
+        <div className={caseData.calendar_missing.length ? "banner banner-warning" : "banner banner-ok"}>
+          <strong>
+            {caseData.calendar_missing.length
+              ? t("inCalendar")
+              : t(`calendarAllIn_${caseData.calendar_source}`).replace("{n}", entries.length)}
+          </strong>
           {entries.map((entry) => (
             <div key={entry.id}>
               {entry.date} · {entry.start}–{entry.end} · {entry.title}
             </div>
           ))}
+          {caseData.calendar_missing.length > 0 && (
+            <>
+              <strong>{t("calendarNotAllIn")}</strong>
+              <ul>
+                {caseData.calendar_missing.map((item) => (
+                  <li key={item}>{item}</li>
+                ))}
+              </ul>
+            </>
+          )}
         </div>
       )}
       {caseData.staff_reasons.length > 0 && (
         <div className="banner banner-staff">
-          <strong>{t("staffTitle")}</strong>
+          <span className="with-help">
+            <strong>{t("staffTitle")}</strong>
+          </span>
           <ul>
-            {caseData.staff_reasons.map((reason, index) => (
-              <li key={index}>{reason}</li>
+            {caseData.staff_reasons.map((reason) => (
+              <li key={reason.key}>
+                {reason.text}
+              </li>
             ))}
           </ul>
           <p className="muted">{t("staffHint")}</p>
@@ -109,17 +203,75 @@ function EventInfo({ caseData, started, t }) {
             <tr key={detail.name} className={started ? `detail-${detail.status}` : ""}>
               <th>{t(`detail_${detail.name}`)}</th>
               <td>
-                <DetailValue detail={detail} started={started} t={t} />
+                {editing ? (
+                  <DetailInput
+                    detail={detail}
+                    value={values[detail.name]}
+                    onChange={(value) => setValues({ ...values, [detail.name]: value })}
+                    t={t}
+                  />
+                ) : (
+                  <DetailValue detail={detail} started={started} t={t} />
+                )}
+                {detail.by_staff && !editing && <span className="by-staff">{t("byStaff")}</span>}
+                {detail.accepted && !editing && <span className="by-staff">{t("acceptedByStaff")}</span>}
               </td>
             </tr>
           ))}
         </tbody>
       </table>
+      {canEdit && !editing && (
+        <div className="row">
+          <span className="with-help">
+            <button disabled={busy} onClick={startEditing}>
+              {t("editDetails")}
+            </button>
+            <HelpIcon text={t("editDetailsHelp")} label={t("help")} />
+          </span>
+        </div>
+      )}
+      {/* In the form: a tick box per doubt staff can accept. */}
+      {canEdit && editing && caseData.acceptable.length > 0 && (
+        <div className="accept-list">
+          <span className="with-help">
+            <strong>{t("acceptTitle")}</strong>
+            <HelpIcon text={t("acceptHelp")} label={t("help")} />
+          </span>
+          {caseData.acceptable.map((key) => {
+            const risky = caseData.risky_accepts.includes(key);
+            return (
+              <label key={key} className={risky ? "accept-risky" : ""}>
+                <input
+                  type="checkbox"
+                  checked={ticked.includes(key)}
+                  onChange={(event) =>
+                    setTicked(event.target.checked ? [...ticked, key] : ticked.filter((k) => k !== key))
+                  }
+                />{" "}
+                {acceptLabel(key)}
+                {risky && <strong> – {t("acceptTaken")}</strong>}
+              </label>
+            );
+          })}
+        </div>
+      )}
+      {canEdit && editing && (
+        <div className="row">
+          <span className="with-help">
+            <button className="primary" disabled={busy} onClick={saveDetails}>
+              {t("saveDetails")}
+            </button>
+            <HelpIcon text={t("saveDetailsHelp")} label={t("help")} />
+          </span>
+          <button onClick={() => setEditing(false)}>{t("cancel")}</button>
+        </div>
+      )}
       {caseData.sessions.length > 1 && <Sessions caseData={caseData} t={t} />}
 
       <h2>{t("checks")}</h2>
       {CHECKS.map((name) => {
         const check = caseData.checks[name];
+        const key = `check:${name}_check`;
         return (
           <Check
             key={name}
@@ -129,11 +281,14 @@ function EventInfo({ caseData, started, t }) {
             check={check}
             t={t}
             action={
-              name === "calendar" && (
-                <button className="link" onClick={() => setShowCalendar(!showCalendar)}>
-                  {t(showCalendar ? "calendarHide" : "calendarShow")}
-                </button>
-              )
+              <>
+                {name === "calendar" && (
+                  <button className="link" onClick={() => setShowCalendar(!showCalendar)}>
+                    {t(showCalendar ? "calendarHide" : "calendarShow")}
+                  </button>
+                )}
+                {caseData.accepted.includes(key) && <span className="by-staff">{t("acceptedByStaff")}</span>}
+              </>
             }
           >
             {name === "calendar" && showCalendar && (
@@ -237,6 +392,29 @@ function Sessions({ caseData, t }) {
         ))}
       </ul>
     </div>
+  );
+}
+
+// One field of the "Edit details" form. The browser's own date and time
+// fields give exactly the form the calendar needs (2027-01-30, 14:00);
+// yes/no details are a choice; everything else is a short text.
+function DetailInput({ detail, value, onChange, t }) {
+  if (detail.yes_no) {
+    return (
+      <select value={String(value)} onChange={(event) => onChange(event.target.value === "true")}>
+        <option value="true">{t("yes")}</option>
+        <option value="false">{t("no")}</option>
+      </select>
+    );
+  }
+  const type = detail.name === "date" ? "date" : detail.name.endsWith("_time") ? "time" : "text";
+  return (
+    <input
+      className="detail-input"
+      type={type}
+      value={value}
+      onChange={(event) => onChange(event.target.value)}
+    />
   );
 }
 

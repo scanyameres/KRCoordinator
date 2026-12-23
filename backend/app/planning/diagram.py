@@ -284,6 +284,10 @@ HIDDEN_EDGES = {
     ("check_reviewer_input", "extract_event_details"),
     ("review_knowledge", "extract_event_details"),
     ("decide", "human_review"),
+    # "Save details" in the review (back to the checks, or straight to
+    # decide); the layout has no room for more arrows.
+    ("human_review", "extract_event_details"),
+    ("human_review", "decide"),
 }
 
 # The route of every arrow: the points it passes through, from its start to

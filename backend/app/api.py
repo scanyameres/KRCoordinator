@@ -14,14 +14,16 @@ about twice a second to show the progress.
 
 The interface always uses the id of the selected email. An email that was
 added to an existing case leads to that case (`cases.case_for_email`).
+
+Every address needs a signed-in user, except the few in `auth.PUBLIC_PATHS`.
 """
 
 from typing import Literal
 
-from fastapi import FastAPI, HTTPException
+from fastapi import Depends, FastAPI, HTTPException, Request, Response
 from pydantic import BaseModel, Field
 
-from app import admin, reports, settings, usage
+from app import admin, auth, reports, settings, usage
 from app.emails import get_email, load_emails, mark_read
 from app.planning import cases
 from app.planning.diagram import compact_diagram, graph_diagram_detailed, node_descriptions
@@ -31,13 +33,30 @@ from app.planning.knowledge import document_list, document_text, save_document
 from app.planning.memory import list_facts, save_facts
 from app.planning.matching import find_related_case
 
-app = FastAPI(title="KRCoordinator")
+# `auth.require_user` runs before every function below: 401 if not signed in.
+app = FastAPI(title="KRCoordinator", dependencies=[Depends(auth.require_user)])
 
 
 # --- What the interface sends with an action. FastAPI checks it for us. ----
 class ReviewAnswer(BaseModel):
-    action: Literal["approve", "edit", "revise", "reject"]
+    # "details": "Save details" in the right column (values set and doubts
+    # accepted by staff). Checked in `cases.check_review_answer`.
+    action: Literal["approve", "edit", "revise", "reject", "details"]
     text: str = ""  # the edited reply ("edit") or the change request ("revise")
+    # "approve"/"edit": False = "Send without confirming yet" (no calendar entry).
+    confirm: bool = True
+    # "details": {detail name: new value}; "" removes the staff value.
+    details: dict[str, str | bool | None] = {}
+    # "details": the doubts staff accept, as keys, e.g. "check:infrastructure_check".
+    accept: list[str] = []
+    # The volunteer confirmed the warning about accepting a taken date.
+    # See `cases.risky_accepts`.
+    confirm_risk: bool = False
+
+
+class LoginData(BaseModel):
+    name: str
+    password: str
 
 
 class OrganiserReply(BaseModel):
@@ -132,6 +151,39 @@ def save(function, entries: list[dict]) -> dict:
     return {"ok": True}
 
 
+# --- Sign-in (`app/auth.py`) -------------------------------------------------
+@app.post("/api/login")
+def login(data: LoginData, request: Request, response: Response) -> dict:
+    """Check name and password; if right, the browser gets the session cookie."""
+    result = auth.sign_in(data.name, data.password)
+    if result is None:
+        raise HTTPException(status_code=401, detail="Wrong user or password.")
+    user, token = result
+    response.set_cookie(
+        auth.COOKIE,
+        token,
+        max_age=auth.SESSION_SECONDS,
+        httponly=True,  # scripts in the page cannot read it
+        samesite="strict",  # other websites cannot make the browser send it
+        secure=request.url.scheme == "https",  # once hosted: never sent unencrypted
+    )
+    return {"name": user}
+
+
+@app.post("/api/logout")
+def logout(request: Request, response: Response) -> dict:
+    """End the session, here and in the browser."""
+    auth.sign_out(request.cookies.get(auth.COOKIE, ""))
+    response.delete_cookie(auth.COOKIE)
+    return {"ok": True}
+
+
+@app.get("/api/session")
+def session(request: Request) -> dict:
+    """Who is signed in: {"name": ...}, or null. Asked when the page opens."""
+    return {"name": auth.current_user(request)}
+
+
 # --- Reading ---------------------------------------------------------------
 @app.get("/api/emails")
 def list_emails() -> list[dict]:
@@ -208,15 +260,20 @@ def edit_calendar(events: list[CalendarEvent]) -> dict:
 
 
 @app.get("/api/graph")
-def get_graph_diagram(detailed: bool = False, language: Literal["en", "de"] = "en") -> dict:
+def get_graph_diagram(
+    request: Request, detailed: bool = False, language: Literal["en", "de"] = "en"
+) -> dict:
     """The graph, for the diagram at the top of the page.
 
     Main page: the compact diagram as data to draw ("layout": boxes, nodes
     and arrows at fixed places, labels in `language`), with a sentence per
     node saying what it does, shown when the mouse is over it.
     `?detailed=true` (admin page): every node and edge with their real
-    names, as Mermaid text."""
+    names, as Mermaid text. The compact one is also on the locked page, so
+    it works without signing in; the detailed one does not."""
     if detailed:
+        if auth.current_user(request) is None:
+            raise HTTPException(status_code=401, detail="Please sign in.")
         return {"mermaid": graph_diagram_detailed(cases.get_graph())}
     return {
         "layout": compact_diagram(cases.get_graph(), language),

@@ -46,6 +46,12 @@
 human_review, check_reviewer_input and review_knowledge route themselves with
 `Command`; their possible next steps are named in their return types.
 
+"Save details" in the review, not drawn above:
+  changed details  human_review -> extract_event_details -> checks -> decide
+                   -> a new draft (details agreed e.g. on the phone)
+  only accepted    human_review -> decide -> a new draft (doubts staff
+  doubts           accepted, no model call)
+
 One run of the graph handles one incoming email. When the organiser answers,
 the graph runs again on the same thread_id, and the saved state gives it the
 whole conversation.

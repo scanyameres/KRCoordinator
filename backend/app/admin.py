@@ -18,7 +18,7 @@ import json
 import sqlite3
 
 from app import reports, settings
-from app.calendar_store import load_events
+from app.calendar_store import USE_GOOGLE, describe_source, load_events
 from app.config import (
     CALENDAR,
     CASES_DB,
@@ -142,6 +142,17 @@ def _file(label: str, path, amount: str) -> dict:
     return {"label": label, "path": path.relative_to(REPO_ROOT).as_posix(), "exists": path.exists(), "amount": amount}
 
 
+def _calendar_row() -> dict:
+    """The storage row of the calendar: a local file, or the Google calendar."""
+    try:
+        amount = f"{len(load_events())} events"
+    except Exception as error:  # e.g. Google cannot be reached: show it, do not fail
+        amount = f"not reachable: {error}"
+    if not USE_GOOGLE:
+        return _file("Calendar", CALENDAR, amount)
+    return {"label": "Calendar (Google)", "path": describe_source(), "exists": True, "amount": amount}
+
+
 def system_status() -> dict:
     """The current state of the backend, for the admin page."""
     return {
@@ -153,7 +164,7 @@ def system_status() -> dict:
         },
         "storage": [
             _file("Cases (graph state)", CASES_DB, f"{_count_cases()} cases"),
-            _file("Calendar", CALENDAR, f"{len(load_events())} events"),
+            _calendar_row(),
             _file("Emails copied from the mailbox", INBOX_CACHE, f"{_entries(INBOX_CACHE)} emails"),
             _file("Sent replies (simulated)", SENT_EMAILS, f"{len(load_sent_emails())} replies"),
             _file("Emails added to a case", EMAIL_LINKS, f"{_entries(EMAIL_LINKS)} emails"),

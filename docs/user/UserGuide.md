@@ -11,6 +11,14 @@ only stored. What the examples describe was seen in test runs on 12 December
 2026. The assistant writes every draft anew, so your wording will differ, and
 now and then a check may judge differently.
 
+## Signing in
+
+Before you sign in, only the diagram of the assistant's steps and the sign-in
+form can be read; everything else is blurred. Enter your user name and password
+and press **Sign in**. You stay signed in on this computer for a week, or until
+you press **Sign out** at the top right. Forgot your password? Whoever looks
+after the app can set a new one.
+
 ## The screen
 
 | Where | What you see |
@@ -19,7 +27,7 @@ now and then a check may judge differently.
 | Centre, top | **What the assistant is doing**: the diagram of its steps. Amber = running, green = done, red = waiting for you, grey = not needed for this email. Hover over a step to see what it does and its result. |
 | Centre, bottom | **Conversation** and the **Draft reply**. |
 | Right | **About the case**: kind of request, **Staff to decide** (orange box, if any), event details (green confirmed, orange in discussion, red missing or "doesn't work"), for an event with several dates the list of **Dates of this event** (a taken one in red), the four checks, and the steps so far. Can be hidden. |
-| Header | **EN / DE** language, **Report a problem**, **Share a suggestion**, **Admin**. |
+| Header | **EN / DE** language, **Report a problem**, **Share a suggestion**, **Admin**, your name and **Sign out**. |
 
 ## Everyday workflow
 
@@ -257,10 +265,40 @@ send a confirmation:
 - more than 40 people standing or 25 seated, or more dates than the event
   request form allows (at most 6 per series);
 - a date already **held** for another request that is still being planned;
-- facts you gave that are used only for this case.
+- facts you gave that are used only for this case;
+- a check that is not sure, or a later email that disagrees with a detail
+  you set;
+- an organiser who has already been asked back twice: are the open points
+  really open?
 
-To approve, just send the draft (or say so in a rewrite request, e.g. *"the
-series until September is approved"*).
+To approve, say so in a rewrite request (e.g. *"the series until September
+is approved"*), or use **Edit details** in the right column (while a draft
+waits for you). It is the one place to settle things yourself:
+
+- **Type in** what was agreed outside the emails, e.g. on the phone. These
+  values are marked *set by staff* and always hold; every detail still *in
+  discussion* counts as settled as shown. Empty a field to go back to what
+  the emails say.
+- **Tick** the points that are fine (a point under *Staff to decide*, a
+  check, or a detail *in discussion* / *doesn't work*), e.g. 30 guests
+  instead of 25. They no longer hold anything up.
+
+Then **Save details**: you get a new draft, nothing is sent. If the organiser
+writes again, everything is checked afresh.
+
+A **taken date** is different: its tick box is red and saving asks again,
+because the room could be double-booked. Only continue if the other booking
+is cancelled or the times really don't overlap.
+
+When the draft confirms the event, there are two ways to send it:
+
+- **Confirm event and send**: the email goes out, then every date goes into
+  the calendar. A green sign on the right shows when all dates are in.
+- **Send without confirming yet**: the email goes out, nothing goes into the
+  calendar (e.g. a last question; change the text so it doesn't promise the
+  booking).
+
+Not sure what a button does? Point at the small **(?)** next to it.
 
 **Tentative dates.** As soon as an organiser names a date, it is held for
 them while the request is planned: orange in the calendar preview. A second

@@ -728,6 +728,79 @@ button.link.diagram-toggle {
   }
 }
 
+/* The show on the locked page (demoFlow.js): one event request in green.
+   The node that is reached pops up a little and glows; colours fade, so the
+   start of the next cycle is soft. */
+.compact-drawing .node rect,
+.compact-drawing .node circle {
+  transition: fill 0.3s ease, stroke 0.3s ease;
+}
+
+.compact-drawing .demo-active {
+  transform-box: fill-box; /* grow from the node's own middle */
+  transform-origin: center;
+  animation: demo-pop 0.35s ease-out;
+}
+
+.compact-drawing .demo-active rect,
+.compact-drawing .demo-active circle {
+  fill: #9ed67f; /* brighter than --ok-strong: this is where the show is */
+  stroke: var(--green-button);
+  stroke-width: 2.5px;
+  animation: demo-glow 1s ease-in-out infinite; /* 3 times at the first human review */
+}
+
+@keyframes demo-pop {
+  40% {
+    transform: scale(1.1);
+  }
+}
+
+@keyframes demo-glow {
+  0%,
+  100% {
+    filter: drop-shadow(0 0 3px rgba(108, 156, 46, 0.6)); /* --green-button */
+  }
+  50% {
+    filter: drop-shadow(0 0 12px rgba(108, 156, 46, 1));
+  }
+}
+
+/* An arrow is 1 long here (pathLength). Both take 0.2s, TRAVEL_MS in
+   demoFlow.js: the line grows, the light runs ahead of it. */
+.compact-drawing .edge-lit,
+.compact-drawing .edge-light {
+  fill: none;
+  stroke-linejoin: round;
+}
+
+.compact-drawing .edge-lit {
+  stroke: var(--green-button);
+  stroke-width: 2.5px;
+  stroke-dasharray: 1 1;
+  animation: demo-draw 0.2s linear;
+}
+
+.compact-drawing .edge-light {
+  stroke: #b6f08f;
+  stroke-width: 7px;
+  stroke-linecap: round;
+  stroke-dasharray: 0.12 2;
+  animation: demo-travel 0.2s linear forwards;
+}
+
+@keyframes demo-draw {
+  from {
+    stroke-dashoffset: 1;
+  }
+}
+
+@keyframes demo-travel {
+  to {
+    stroke-dashoffset: -0.88;
+  }
+}
+
 /* Nodes react to the mouse (their explanation appears below them). */
 .diagram-box .node {
   transition: opacity var(--fast);
@@ -1473,7 +1546,7 @@ button.link.diagram-toggle {
   font-weight: 600;
 }
 
-/* ---------- sign-in (demo) ---------- */
+/* ---------- sign-in (components/LockedPage.jsx) ---------- */
 
 .header-right {
   display: flex;
@@ -1481,29 +1554,48 @@ button.link.diagram-toggle {
   gap: 12px;
 }
 
-.login-page {
+/* The blurred parts: grey bars that only look like text. The blur is for the
+   look; what protects the data is that nothing was loaded. */
+.blurred {
+  filter: blur(6px);
+  pointer-events: none;
+  user-select: none;
+}
+
+.fake-line {
+  height: 12px;
+  margin-bottom: 14px;
+  border-radius: var(--radius-small);
+  background: var(--green-line);
+}
+
+.header .fake-line {
+  width: 110px;
+  margin: 0;
+}
+
+/* As high as the real logo, so the header does not change height at sign-in. */
+.header .logo.fake-line {
+  width: 60px;
+  height: 42px;
+}
+
+/* The gap between two columns: as wide as the bar that is dragged there. */
+.locked-gap {
+  flex: 0 0 8px;
+}
+
+.login-panel {
   display: flex;
-  align-items: center;
-  justify-content: center;
-  height: 100vh;
 }
 
 .login-box {
   display: flex;
   flex-direction: column;
   gap: 12px;
-  width: 420px;
-  padding: 24px;
-  background: var(--surface);
-  border-radius: var(--radius-large);
-  box-shadow: var(--shadow-raised);
-}
-
-.login-head {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 8px;
+  width: 320px;
+  max-width: 100%;
+  margin: auto; /* in the middle of the panel */
 }
 
 .login-box label {
@@ -1521,7 +1613,7 @@ button.link.diagram-toggle {
   border-radius: var(--radius);
 }
 
-.login-box p {
+.login-box .banner {
   margin: 0;
 }
 
@@ -1797,4 +1889,64 @@ button.link.report-button {
   display: inline-flex;
   align-items: center;
   gap: 5px;
+}
+
+/* ---------------------------------------------------------------------------
+   Staff overrides: "Confirm event and send", "Edit details", and the (?) explanations
+   next to the review buttons (HelpIcon.jsx).
+   ------------------------------------------------------------------------- */
+
+/* A button with its (?) right next to it. */
+.with-help {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.row .with-help + .with-help {
+  margin-left: 6px;
+}
+
+/* "Confirm event and send": dark green with white text: a strong, deliberate staff decision. */
+button.confirm {
+  background: var(--green-dark);
+  border-color: var(--green-dark);
+  color: white;
+  font-weight: 600;
+}
+
+button.confirm:hover:not(:disabled) {
+  background: var(--green-deep);
+  border-color: var(--green-deep);
+}
+
+/* A detail a volunteer set: a small mark after the value. */
+.by-staff {
+  margin-left: 6px;
+  padding: 0 6px;
+  border-radius: var(--radius-pill);
+  background: var(--action-soft);
+  color: var(--text-soft);
+  font-size: 11.5px;
+  white-space: nowrap;
+}
+
+/* The fields of the "Edit details" form fill their table cell. */
+.details input.detail-input,
+.details select {
+  width: 100%;
+  box-sizing: border-box;
+}
+
+/* "Edit details": the tick boxes for doubts staff accept. A taken date is
+   red, because accepting it can double-book the room (a popup asks again). */
+.accept-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 8px 0;
+}
+
+.accept-list .accept-risky {
+  color: var(--error-text);
 }

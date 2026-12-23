@@ -129,7 +129,8 @@ def get_calendar(start_date: str, end_date: str, config: RunnableConfig) -> str:
     each with its id. Entries marked "tentative" are held for another request
     that is still being planned; they have no id. Dates are written as
     YYYY-MM-DD. One lookup covers a limited number of days; a longer period
-    answers with the limit.
+    answers with the limit. Days before today are "past" and can never be
+    booked: a month or day named without a year means the next one.
     """
     # The docstring above is what the model reads. Errors are returned as text
     # instead of raised, so the model can correct its input and try again.
@@ -143,6 +144,19 @@ def get_calendar(start_date: str, end_date: str, config: RunnableConfig) -> str:
     max_days = get("calendar_max_days")  # a setting on the admin page
     if (end - start).days >= max_days:
         return f"Error: ask for at most {max_days} days at a time."
+    # An event is always in the future. Models sometimes look up this
+    # year's January in December; the days of a period that is over would
+    # all look "free" and be offered to the organiser. So a past period
+    # answers with the same period in the next year that is still to come.
+    today = date.today()
+    if end < today:
+        years = today.year - end.year + (1 if end.replace(year=today.year) < today else 0)
+        later_start, later_end = _years_later(start, years), _years_later(end, years)
+        return (
+            f"Error: {start_date} to {end_date} is over (today is {today.isoformat()}). "
+            "Events are always in the future: a month or day without a year means the next one. "
+            f"Look up {later_start.isoformat()} to {later_end.isoformat()} instead."
+        )
 
     events_by_day: dict[str, list[str]] = {}
     for event in calendar_store.load_events():
@@ -163,9 +177,25 @@ def get_calendar(start_date: str, end_date: str, config: RunnableConfig) -> str:
     day = start
     while day <= end:
         booked = events_by_day.get(day.isoformat())
-        lines.append(f"{day.isoformat()} {day:%A}: {'; '.join(booked) if booked else 'free'}")
+        if day < today:  # part of the period is over: never offer those days
+            lines.append(f"{day.isoformat()} {day:%A}: past, cannot be booked")
+        else:
+            lines.append(f"{day.isoformat()} {day:%A}: {'; '.join(booked) if booked else 'free'}")
         day += timedelta(days=1)
     return "\n".join(lines)
+
+
+def _today_text() -> str:
+    """Today as YYYY-MM-DD (compared as text with dates in the same form)."""
+    return date.today().isoformat()
+
+
+def _years_later(day: date, years: int) -> date:
+    """The same day `years` later (29 February becomes 28 February)."""
+    try:
+        return day.replace(year=day.year + years)
+    except ValueError:
+        return day.replace(year=day.year + years, day=28)
 
 
 @tool
@@ -195,6 +225,9 @@ def change_calendar(
         if action == "add":
             if not (date and start and end and title):
                 return "Error: 'add' needs date, start, end and title."
+        # Events are always in the future (also when moving one).
+        if date and action in ("add", "update") and date < _today_text():
+            return f"Error: {date} is in the past (today is {_today_text()}). Use a future date."
             case_id = config["configurable"]["thread_id"] if this_conversation else None
             event = calendar_store.add_event(date, start, end, title, case_id)
             return f"Added: {_describe(event)}"

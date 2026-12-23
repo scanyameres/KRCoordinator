@@ -16,6 +16,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import mermaid from "mermaid";
 import CompactDrawing from "./CompactDrawing.jsx";
+import { useDemoFlow } from "./demoFlow.js";
 
 // The look of the Mermaid drawing (admin page): Mermaid's plain "base" theme, with the font
 // and greens of the rest of the page. Nodes are white with a light green
@@ -138,7 +139,9 @@ function clickedNode(event) {
 // buttons. `title` replaces the usual title. `onNodeClick(name)`, if given,
 // is called when a node is clicked (the admin page). `descriptions`
 // ({node: what it does}) are shown in a small box while the mouse is over a
-// node, with the node's state and result for the selected case.
+// node, with the node's state and result for the selected case. `locked` (the
+// page before signing in) leaves out the "Enlarge" button and plays a show of
+// one event request in the compact drawing (demoFlow.js).
 export default function GraphDiagram({
   layout,
   source,
@@ -148,6 +151,7 @@ export default function GraphDiagram({
   onSize,
   onNodeClick,
   title,
+  locked = false,
   t,
 }) {
   const box = useRef(null); // the page element the drawing is put into
@@ -163,7 +167,8 @@ export default function GraphDiagram({
 
   // The state of every node for the selected case, for the compact drawing.
   const states = useMemo(() => (caseData ? nodeStates(caseData, source) : null), [caseData, source]);
-  const stateFor = (name) => (states ? stateOf(name, states) : "pending");
+  const demo = useDemoFlow(locked); // null unless the locked page plays its show
+  const stateFor = demo?.stateOf ?? ((name) => (states ? stateOf(name, states) : "pending"));
 
   // Show the explanation of the node under the mouse, at once (the browser's
   // own tooltips only appear after a second). The box sits just below the
@@ -208,9 +213,11 @@ export default function GraphDiagram({
           <i className="dot dot-done" /> {t("legendDone")}
           <i className="dot dot-waiting" /> {t("legendWaiting")}
           <i className="dot dot-skipped" /> {t("legendSkipped")}
-          <button className="link diagram-toggle" onClick={() => setLarge(!large)}>
-            {t(large ? "diagramSmaller" : "diagramLarger")}
-          </button>
+          {!locked && (
+            <button className="link diagram-toggle" onClick={() => setLarge(!large)}>
+              {t(large ? "diagramSmaller" : "diagramLarger")}
+            </button>
+          )}
           {!large && onSize && (
             <span className="diagram-sizes">
               {DIAGRAM_SIZES.map((option) => (
@@ -245,6 +252,7 @@ export default function GraphDiagram({
           <CompactDrawing
             layout={layout}
             stateOf={stateFor}
+            litArrows={demo?.litArrows}
             // A green "Sent" under the first short reply, once it has gone out.
             marks={caseData?.acknowledgement_sent ? { auto_response: `✓ ${t("sentMark")}` } : {}}
           />

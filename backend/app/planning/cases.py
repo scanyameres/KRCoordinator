@@ -17,18 +17,20 @@ graph working, step by step.
 
 import json
 import threading
+from datetime import date, datetime
 from functools import lru_cache
 
 from langchain_core.messages import HumanMessage
 from langgraph.types import Command
 
-from app import usage
+from app import calendar_store, usage
 from app.calendar_store import events_of_case, forget_case_events
 from app.config import EMAIL_LINKS
 from app.emails import forget_sent_emails, load_emails, mark_read, was_sent
 from app.planning.graph import CHECKS, DRAFTERS, build_graph
 from app.planning.knowledge import calendar_change_preview
 from app.planning.nodes import (
+    accepted,
     all_conflicts,
     is_series,
     on_event_path,
@@ -36,7 +38,14 @@ from app.planning.nodes import (
     rejected_details,
     staff_reasons,
 )
-from app.planning.state import DETAIL_NAMES, MANDATORY_DETAILS, all_sessions, detail_status
+from app.planning.state import (
+    past_dates_in,
+    DETAIL_NAMES,
+    MANDATORY_DETAILS,
+    EventDetails,
+    all_sessions,
+    detail_status,
+)
 from app.settings import get
 
 
@@ -49,6 +58,128 @@ PLANNING = ("running", "error", "waiting_for_review", "reply_sent")
 
 class CaseError(Exception):
     """An action that does not fit the current status of the case."""
+
+
+# The details that hold yes/no; every other detail is a short text.
+YES_NO_DETAILS = [name for name in DETAIL_NAMES if EventDetails.model_fields[name].annotation is bool]
+
+
+def detail_problem(name: str, value) -> str | None:
+    """Why a value cannot be used for a detail, or None if it is fine.
+
+    The date and the times must have the form the calendar needs (YYYY-MM-DD
+    and HH:MM), so a typo cannot stop the event from being entered later.
+    The date must not be in the past: an event is always still to come.
+    """
+    if name in YES_NO_DETAILS:
+        return None if isinstance(value, bool) else "must be yes or no"
+    if not isinstance(value, str) or len(value) > 200:
+        return "must be a short text"
+    try:
+        if name == "date":
+            date.fromisoformat(value)
+            if len(value) != 10:
+                raise ValueError
+        elif name in ("start_time", "end_time"):
+            datetime.strptime(value, "%H:%M")
+    except ValueError:
+        return "must look like 2027-01-30" if name == "date" else "must look like 14:00"
+    if name == "date" and date.fromisoformat(value) < date.today():
+        return "is in the past"
+    return None
+
+
+def calendar_missing(case_id: str, state: dict) -> list[str]:
+    """What is missing in the calendar for a confirmed event, in words:
+    dates that could not be added, and entries made at the confirmation
+    that are no longer there (read back from the calendar itself, by id).
+
+    Empty for an event not confirmed yet. The interface shows a confirmation
+    sign only when this is empty: every date arrived (in Google Calendar).
+    Entries moved later keep their id, so a moved date is not "missing".
+    """
+    if not state.get("calendar_event"):
+        return []
+    there = {e["id"] for e in events_of_case(case_id)}
+    gone = [
+        f"{e['date']} {e['start']}-{e['end']} (no longer in the calendar)"
+        for e in state.get("calendar_events") or [state["calendar_event"]]
+        if e["id"] not in there
+    ]
+    return [f"{failed} (could not be added)" for failed in state.get("calendar_failed") or []] + gone
+
+
+def acceptable(state: dict) -> list[str]:
+    """The doubts a volunteer can "Accept" right now, as keys (see
+    `accepted` in nodes.py): every point under "Staff to decide", every
+    check that is not plainly ok, and every detail in discussion or ruled out.
+    """
+    if not on_event_path(state) or state.get("calendar_event") or not state.get("event"):
+        return []
+    keys = [item["key"] for item in staff_reasons(state)]
+    for name in ("values_check", "calendar_check", "infrastructure_check", "past_emails_check"):
+        check = state.get(name) or {}
+        unsure = check.get("status", "ok") != "ok" or check.get("confidence", 1) < get("confidence_threshold")
+        if check and not check.get("skipped") and unsure and not accepted(state, f"check:{name}"):
+            keys.append(f"check:{name}")
+    rejected = rejected_details(state)
+    for name in DETAIL_NAMES:
+        if detail_status(state["event"], name, rejected) in ("in_discussion", "rejected"):
+            keys.append(f"detail:{name}")
+    return list(dict.fromkeys(keys))
+
+
+def taken_dates(state: dict) -> list[str]:
+    """The dates of the event the calendar check found taken (and staff
+    have not accepted yet), e.g. ["2027-01-20"]. Empty if none."""
+    if not on_event_path(state) or state.get("calendar_event"):
+        return []
+    taken = set(rejected_dates(state))
+    sessions = all_sessions(state.get("event"))
+    if sessions and set(rejected_details(state)) & {"date", "start_time", "end_time"}:
+        taken.add(sessions[0]["date"])  # the first date, or its time, is taken
+    return sorted(d for d in taken if d)
+
+
+def risky_accepts(state: dict) -> list[str]:
+    """The keys whose acceptance would let a taken date through: the date or
+    a time the calendar check ruled out, and the calendar check itself while
+    it reports a clash. They can double-book the room, so the interface
+    shows them in red and asks again, and `check_review_answer` refuses
+    them without that second yes (`confirm_risk`)."""
+    if not taken_dates(state):
+        return []
+    keys = [f"detail:{name}" for name in ("date", "start_time", "end_time")]
+    return [*keys, "check:calendar_check"]
+
+
+def check_review_answer(state: dict, answer: dict) -> dict:
+    """Check a "details" answer ("Save details") before the graph sees it.
+
+    Returns the answer, with the detail values cleaned (trimmed) and only
+    the fields the graph needs. Raises CaseError with a message for the
+    volunteer. Other answers are passed on as they are.
+    """
+    if answer["action"] != "details":
+        return answer
+    if not on_event_path(state) or state.get("calendar_event"):
+        raise CaseError("This works only for an event request that is not in the calendar yet.")
+    accept = list(dict.fromkeys(answer.get("accept") or []))
+    if any(key not in acceptable(state) for key in accept):
+        raise CaseError("A point cannot be accepted (any more). Please reload the case.")
+    if set(accept) & set(risky_accepts(state)) and not answer.get("confirm_risk"):
+        raise CaseError("This date is taken in the calendar. Please confirm the warning first.")
+    details = {}
+    for name, value in (answer.get("details") or {}).items():
+        if name not in DETAIL_NAMES:
+            raise CaseError(f"There is no event detail called '{name}'.")
+        value = value.strip() if isinstance(value, str) else value
+        if value not in (None, "") and (problem := detail_problem(name, value)):
+            raise CaseError(f"{name} {problem}.")
+        details[name] = value
+    if not details and not accept:
+        raise CaseError("Nothing was changed or accepted.")
+    return {"action": "details", "details": details, "accept": accept}
 
 
 @lru_cache  # build the graph (and open the case database) once
@@ -341,6 +472,7 @@ def case_view(case_id: str) -> dict:
     # A detail a check ruled out (e.g. a date that is taken) is "rejected": red.
     asks_back = state.get("decision") == "ask_back" and bool(state.get("draft"))
     rejected = rejected_details(state) if triaged else []
+    staff_set = state.get("staff_details") or {}
     details = []
     for name in DETAIL_NAMES:
         # Not called `status`: that name holds the case's status (returned below).
@@ -349,8 +481,11 @@ def case_view(case_id: str) -> dict:
             "name": name,
             "value": event.get(name),
             "mandatory": name in MANDATORY_DETAILS,
+            "yes_no": name in YES_NO_DETAILS,  # the edit form shows a yes/no choice
             "status": detail_state,
             "asked": asks_back and detail_state == "missing",
+            "by_staff": name in staff_set,  # set by a volunteer ("Edit details")
+            "accepted": f"detail:{name}" in (state.get("accepted") or []),  # "Accept"
         })
 
     return {
@@ -372,6 +507,11 @@ def case_view(case_id: str) -> dict:
         "general_check": state.get("general_check"),
         # The case's entry in the calendar, once its event is confirmed.
         "calendar_event": state.get("calendar_event"),
+        # Dates of the confirmed event missing in the calendar (read back from
+        # it); empty = all arrived: the interface shows the confirmation sign.
+        "calendar_missing": calendar_missing(case_id, state),
+        # Where the calendar is ("google" or "local"), for that sign.
+        "calendar_source": "google" if calendar_store.USE_GOOGLE else "local",
         # All its entries: an event with several dates has one entry per date.
         "calendar_events": state.get("calendar_events")
         or [e for e in [state.get("calendar_event")] if e],
@@ -384,7 +524,15 @@ def case_view(case_id: str) -> dict:
         "sessions": sessions,
         "series": is_series(state.get("event")),
         # Why staff must decide before the event is confirmed (empty if nothing).
+        # Each is {key, text}; `acceptable` lists the keys "Accept" may send
+        # now, `accepted` what staff accepted since the last email.
         "staff_reasons": staff_reasons(state) if planning and triaged else [],
+        "acceptable": acceptable(state) if status == "waiting_for_review" and triaged else [],
+        # Taken dates: ticking them in "Edit details" is red and asks
+        # again, because it can double-book the room (`risky_accepts`).
+        "taken_dates": taken_dates(state) if triaged else [],
+        "risky_accepts": risky_accepts(state) if triaged else [],
+        "accepted": state.get("accepted") or [],
         "checks": {
             "values": state.get("values_check"),
             "calendar": state.get("calendar_check"),
@@ -395,6 +543,9 @@ def case_view(case_id: str) -> dict:
         "decision": state.get("decision"),
         "uncertain": state.get("uncertain", False),
         "draft": state.get("draft"),
+        # Dates in the draft that are over ("13 January 2026"): a warning next
+        # to it, because a model may still write a wrong year (`past_dates_in`).
+        "draft_past_dates": past_dates_in(state.get("draft"), date.today()),
         "review_type": review_type(case_id),
         "knowledge_notes": state.get("knowledge_notes") or [],
         # Calendar changes waiting for approval, and how many of them can be
@@ -466,6 +617,8 @@ def answer_review(case_id: str, answer: dict, kind: str = "draft") -> None:
         raise CaseError("The case is waiting for a different kind of review.")
     if kind == "calendar" and len(answer["decisions"]) != len(calendar_requests(case_id)):
         raise CaseError("Please decide about every proposed calendar change.")
+    if kind == "draft":  # "Save details" is checked here
+        answer = check_review_answer(get_graph().get_state(config_for(case_id)).values, answer)
     launch(case_id, Command(resume=answer), new_email=False)
 
 

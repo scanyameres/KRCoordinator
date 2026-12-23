@@ -20,6 +20,9 @@
 // (ResizableSide). Neither can be hidden; at their narrowest they still
 // show their content.
 //
+// Before signing in, the LockedPage is shown instead: the same layout with
+// everything blurred except the diagram, and the sign-in form in the middle.
+//
 // "Report a problem" and "Share a suggestion" in the header (both
 // components/ReportProblem.jsx, with kind="suggestion" for the second) save a
 // snapshot of the selected case and of the app for the developers.
@@ -41,7 +44,7 @@ import CasePanel from "./components/CasePanel.jsx";
 import CaseInfo from "./components/CaseInfo.jsx";
 import TemporaryInfo from "./components/TemporaryInfo.jsx";
 import { ResizableSide, SplitColumn } from "./components/Layout.jsx";
-import Login from "./components/Login.jsx";
+import LockedPage from "./components/LockedPage.jsx";
 import AdminPage from "./components/AdminPage.jsx";
 import ReportProblem from "./components/ReportProblem.jsx";
 // The Kulturraum logo. Importing a picture gives its address (a text), which
@@ -50,16 +53,13 @@ import ReportProblem from "./components/ReportProblem.jsx";
 import logo from "./assets/kr_logo_bckg.png";
 
 const REFRESH_MS = 600; // how often the page asks the API for fresh data
-const USER_KEY = "krc_user"; // where the browser remembers who signed in
-// The demo sign-in is hidden for now: set to true to show the sign-in page
-// and the "Signed in as" part of the header again.
-const LOGIN_ENABLED = false;
+const SESSION_RETRY_MS = 2000; // how often to ask again while the API is starting
 
 export default function App() {
   const [language, setLanguage] = useState("en");
-  // Who is signed in (a name), or null. Demo only: see components/Login.jsx.
-  // localStorage keeps it across page reloads, like a very small cookie.
-  const [user, setUser] = useState(() => localStorage.getItem(USER_KEY));
+  // Who is signed in: a name, null (nobody), or undefined (not known yet: the
+  // API has not answered). Without a name only the LockedPage is shown.
+  const [user, setUser] = useState(undefined);
   const [emails, setEmails] = useState([]);
   const [selectedId, setSelectedId] = useState(null);
   const [caseData, setCaseData] = useState(null); // the selected case, from the API
@@ -75,6 +75,24 @@ export default function App() {
   // t("key") returns a text in the chosen language.
   const t = (key) => STRINGS[language][key] ?? key;
 
+  // When the page opens: ask the API who is signed in (the browser may still
+  // have a valid session cookie). Asked again until the API answers.
+  useEffect(() => {
+    if (user !== undefined) return;
+    async function check() {
+      try {
+        const { name } = await api.session();
+        setApiReachable(true);
+        setUser(name);
+      } catch {
+        setApiReachable(false);
+      }
+    }
+    check();
+    const timer = setInterval(check, SESSION_RETRY_MS);
+    return () => clearInterval(timer);
+  }, [user]);
+
   // Fetch the diagram once the API answers, and again in the other language
   // when the language is switched (its labels are in the chosen language).
   useEffect(() => {
@@ -86,7 +104,7 @@ export default function App() {
   // Now and every REFRESH_MS: fetch the email list and the selected case.
   // This runs again from the start whenever another email is selected.
   useEffect(() => {
-    if (LOGIN_ENABLED && !user) return; // nothing to show before signing in
+    if (!user) return; // nothing to show before signing in
     let cancelled = false; // set when this effect is replaced; late answers are then ignored
 
     async function refresh() {
@@ -99,8 +117,10 @@ export default function App() {
         setTemporary(facts);
         setCaseData(current);
         setApiReachable(true);
-      } catch {
-        if (!cancelled) setApiReachable(false);
+      } catch (error) {
+        if (cancelled) return;
+        if (error.status === 401) lock(); // the session has ended
+        else setApiReachable(false);
       }
     }
 
@@ -173,21 +193,47 @@ export default function App() {
     setTemporary(await api.temporary());
   }
 
-  function signIn(name) {
-    localStorage.setItem(USER_KEY, name);
-    setUser(name);
+  // Send name and password to the API. A refusal is thrown on, and shown by
+  // the LockedPage.
+  async function signIn(name, password) {
+    const answer = await api.login(name, password);
+    setApiReachable(true);
+    setUser(answer.name);
   }
 
-  function signOut() {
-    localStorage.removeItem(USER_KEY);
+  // Back to the locked page, and forget everything that was loaded.
+  function lock() {
     setUser(null);
+    setEmails([]);
+    setTemporary([]);
     setSelectedId(null);
     setCaseData(null);
+    setActionError("");
+    setView("cases");
+  }
+
+  // Lock only once the API has really ended the session: otherwise a reload
+  // would open the app again.
+  async function signOut() {
+    try {
+      await api.logout();
+      lock();
+    } catch {
+      setApiReachable(false);
+    }
   }
 
   const selectedEmail = emails.find((email) => email.id === selectedId);
 
-  // The EN / DE buttons, used in the header and on the sign-in page.
+  // Nobody signed in: the locked page instead of the app. None of the parts
+  // below exist in the page then, so there is nothing to find behind the blur.
+  if (!user) {
+    return (
+      <LockedPage diagram={diagram} checking={user === undefined} apiReachable={apiReachable} onSignIn={signIn} t={t} />
+    );
+  }
+
+  // The EN / DE buttons in the header.
   const languageSwitch = (
     <div className="language">
       {["en", "de"].map((code) => (
@@ -202,10 +248,6 @@ export default function App() {
       ))}
     </div>
   );
-
-  if (LOGIN_ENABLED && !user) {
-    return <Login onSignIn={signIn} languageSwitch={languageSwitch} logo={logo} t={t} />;
-  }
 
   return (
     <div className="page">
@@ -233,16 +275,12 @@ export default function App() {
           <button className="link" onClick={() => setView(view === "admin" ? "cases" : "admin")}>
             {t(view === "admin" ? "backToCases" : "admin")}
           </button>
-          {LOGIN_ENABLED && (
-            <>
-              <span className="muted">
-                {t("signedInAs")} <strong>{user}</strong>
-              </span>
-              <button className="link" onClick={signOut}>
-                {t("signOut")}
-              </button>
-            </>
-          )}
+          <span className="muted">
+            {t("signedInAs")} <strong>{user}</strong>
+          </span>
+          <button className="link" onClick={signOut}>
+            {t("signOut")}
+          </button>
           {languageSwitch}
         </div>
       </header>
@@ -298,7 +336,7 @@ export default function App() {
         {/* The case information: a quarter of the page at first, the bar at
             its left edge changes that, the same way as for the emails. */}
         <ResizableSide className="right" side="right" initialShare={0.25} t={t}>
-          <CaseInfo caseData={caseData} t={t} />
+          <CaseInfo caseData={caseData} onAnswer={actions.review} busy={busy} t={t} />
         </ResizableSide>
       </main>
     </div>
