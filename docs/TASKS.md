@@ -10,7 +10,8 @@ Legend: ✅ done · 🟡 partly done · ⬜ not started
   close: screenshots and a short summary of the technical decisions.
 - Bonus points (at least 2 medium and 1 hard): reached. Medium done: token
   usage and costs, memory (short- and long-term), a tool calling an external
-  API (Google Calendar), multi-model support, security guard. Hard done:
+  API (Google Calendar), user authentication, multi-model support, security
+  guard. Hard done:
   agentic RAG, external data sources (IMAP mailbox, Google Calendar).
 - Easy done: choice of LLMs, model settings, interactive help.
 - Closest next steps: sending email through SMTP (core, product work), an
@@ -91,9 +92,9 @@ Legend: ✅ done · 🟡 partly done · ⬜ not started
    - Done: with `CALENDAR_SOURCE=google`, the tools `get_calendar` and `change_calendar` (`planning/knowledge.py`) call the Google Calendar API (`backend/app/google_calendar.py`, through `calendar_store.py`); used by the agents in `check_calendar`, `answer_general_request` and `revise_draft`, with human approval before every change.
    - Done: four tools in all: the two calendar tools, `read_document` over the Kulturraum documents (local), and `search_past_emails` (`planning/past_emails.py`), which calls the embedding model through OpenRouter.
    - Missing (improvement): WordPress or Drive as further services.
-4. 🟡 **User authentication and personalisation**
+4. ✅ **User authentication and personalisation**
    - Done, authentication: users with hashed passwords and sessions, checked by the API on every request (`backend/app/auth.py`, `require_user`, `sign_in`, `set_password`; `api.py`, `login`, `logout`, `session`). Until sign-in, a blurred page shows only the diagram and the sign-in form (`frontend/src/components/LockedPage.jsx`; `App.jsx`, `signIn`, `signOut`, `lock`).
-   - Missing: roles (drafter, sender, admin), personal settings.
+   - Missing (improvements): roles (drafter, sender, admin), personal settings.
 5. ⬜ **Feedback loop with response ratings**
    - Done (a first step): "Report a problem" (comment optional) and "Share a suggestion" (comment required) save a snapshot of the case and the app as a JSON file, to `backend/data/reports` and `backend/data/reports/suggestions` (`app/reports.py`, `save_report`; `ReportProblem.jsx`, `kind`). The admin page counts both (`count_reports`, `count_suggestions`).
    - Missing: ratings of single replies, a view of the reports and suggestions in the app, a notification when one arrives.
