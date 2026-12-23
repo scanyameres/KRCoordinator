@@ -1,9 +1,8 @@
 // Top of the middle column: the assistant's graph, with the nodes coloured
-// by what they are doing for the selected case. The drawing fills the panel
-// as far as it can (the bar below the panel changes its height); "Enlarge"
-// shows it across the whole page. Three buttons in the title set its height:
-// full (the default), small (a low strip, still readable at a glance) and
-// closed (only the title).
+// by what they are doing for the selected case. Three buttons in the title:
+// "Hide" (only the title), "Small" (a low strip, still readable at a glance;
+// the default) and "Enlarge" (across the whole page, with a "✕ Close" button).
+// On the admin page the drawing fills the panel instead.
 //
 // Two kinds of drawing:
 // - main page: the API sends the compact diagram as data (boxes, nodes and
@@ -50,11 +49,14 @@ let drawings = 0; // Mermaid wants a new id for every drawing
 //   done     green  fill --ok-strong,  border --green-dark (clearly darker
 //                   than the stage boxes behind the nodes)
 //   waiting  red    fill --error-bg,   border --error: a volunteer has to act
+//   flagged  orange fill --action-soft, border --action: a check that is done
+//                   but found a problem or missing information
 //   skipped  grey   fill --skipped-bg, border --skipped: not needed for this email
 const STYLES = `
 	classDef running fill:#fbf2d3,stroke:#d39a1c,stroke-width:2px;
 	classDef done fill:#b9dca9,stroke:#4a7a48,stroke-width:1.5px;
 	classDef waiting fill:#f3cdc5,stroke:#c2503f,stroke-width:2.5px;
+	classDef flagged fill:#fde6cf,stroke:#e8892b,stroke-width:2px;
 	classDef skipped fill:#f2f4f2,stroke:#c9d0ca,color:#98a29b;
 `;
 
@@ -69,10 +71,22 @@ const TOOL_NODES = {
   search_past_emails: ["check_past_emails", "answer_general_request"],
 };
 
-// The three heights of the diagram panel, chosen with the buttons in its title.
-export const DIAGRAM_SIZES = ["full", "small", "closed"];
+// The two heights of the diagram panel in the column, chosen with the buttons
+// in its title ("Enlarge" is a third button, see below). A "full" size, the
+// drawing filling the panel, is only used on the admin page.
+export const DIAGRAM_SIZES = ["closed", "small"];
 
-// Work out the state of the nodes for the selected case: four sets of node
+// The checks whose node turns orange ("flagged") when their result is not
+// "ok" (a problem, or missing information), or leaves a point to staff (its
+// notes then start with "Staff to decide", e.g. too many people). The past-emails check stays green:
+// what it finds informs the draft but does not decide the request.
+const FLAGGED_CHECKS = {
+  check_values: "values",
+  check_calendar: "calendar",
+  check_infrastructure: "infrastructure",
+};
+
+// Work out the state of the nodes for the selected case: five sets of node
 // names. A node in none of them has not been reached yet.
 // `source` is the diagram's Mermaid text, to see which nodes it draws
 // (empty for the compact drawing, which draws no tools).
@@ -92,7 +106,7 @@ function nodeStates(caseData, source = "") {
     waiting.add(pausedIn[caseData.review_type] ?? "human_review");
   }
   if (running.size || done.size) done.add("__start__");
-  if (done.size && ["reply_sent", "event_confirmed", "handled_manually", "ignored"].includes(caseData.status)) {
+  if (done.size && ["reply_sent", "event_confirmed", "event_cancelled", "handled_manually", "ignored"].includes(caseData.status)) {
     done.add("__end__");
   }
   // A used tool is shown as running while an agent next to it is running,
@@ -105,8 +119,17 @@ function nodeStates(caseData, source = "") {
   }
   // A node that runs again (or waits) is no longer shown as done.
   for (const name of [...running, ...waiting]) done.delete(name);
-  for (const name of [...running, ...waiting, ...done]) skipped.delete(name);
-  return { running, done, waiting, skipped };
+  // A finished check that did not end with "ok": orange instead of green.
+  const flagged = new Set();
+  for (const [node, check] of Object.entries(FLAGGED_CHECKS)) {
+    const result = caseData.checks?.[check];
+    if (done.has(node) && result && !result.skipped && (result.status !== "ok" || /^\s*staff to decide/i.test(result.notes))) {
+      done.delete(node);
+      flagged.add(node);
+    }
+  }
+  for (const name of [...running, ...waiting, ...done, ...flagged]) skipped.delete(name);
+  return { running, done, waiting, flagged, skipped };
 }
 
 // The state of one node as a word: the name of its set, or "pending".
@@ -186,7 +209,7 @@ export default function GraphDiagram({
   // What the box says about the selected case: the node's state, and what
   // the node found ("results" in the API's answer) once it is done.
   const tipState = tip && caseData ? stateOf(tip.name, nodeStates(caseData, source)) : null;
-  const tipResult = tipState === "done" ? caseData.results?.[tip.name] : null;
+  const tipResult = ["done", "flagged"].includes(tipState) ? caseData.results?.[tip.name] : null;
 
   // Draw again whenever the text has changed.
   useEffect(() => {
@@ -212,15 +235,14 @@ export default function GraphDiagram({
           <i className="dot dot-running" /> {t("legendRunning")}
           <i className="dot dot-done" /> {t("legendDone")}
           <i className="dot dot-waiting" /> {t("legendWaiting")}
+          <i className="dot dot-flagged" /> {t("legendFlagged")}
           <i className="dot dot-skipped" /> {t("legendSkipped")}
-          {!locked && (
-            <button className="link diagram-toggle" onClick={() => setLarge(!large)}>
-              {t(large ? "diagramSmaller" : "diagramLarger")}
-            </button>
-          )}
-          {!large && onSize && (
-            <span className="diagram-sizes">
-              {DIAGRAM_SIZES.map((option) => (
+          {/* "Hide" and "Small", then "Enlarge", all in the same look. When
+              enlarged, only "✕ Close" is left. */}
+          <span className="diagram-sizes">
+            {!large &&
+              onSize &&
+              DIAGRAM_SIZES.map((option) => (
                 <button
                   key={option}
                   className={option === size ? "chip chip-active" : "chip"}
@@ -229,8 +251,12 @@ export default function GraphDiagram({
                   {t(`diagramSize_${option}`)}
                 </button>
               ))}
-            </span>
-          )}
+            {!locked && (
+              <button className={large ? "chip chip-close" : "chip"} onClick={() => setLarge(!large)}>
+                {t(large ? "diagramSmaller" : "diagramLarger")}
+              </button>
+            )}
+          </span>
         </span>
       </div>
       {/* Kept in the page when closed (only hidden), so the drawing is not

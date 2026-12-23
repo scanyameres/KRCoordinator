@@ -58,7 +58,11 @@ whole conversation.
 
 A confirmed event is put into the calendar, and the planning is done. Later
 emails in the same conversation skip the checks: `classify_email` finds the
-calendar entry and sends them to `answer_general_request`.
+calendar entry and sends them to `answer_general_request`. Only an email that
+asks to change the event (another date, more people) goes through the details
+and the checks again; `add_to_calendar` then moves the entry (a change round,
+see `change_round` in nodes.py). If the organiser cancels, the general path
+writes the confirmation, and `add_to_calendar` deletes the entries.
 """
 
 import sqlite3

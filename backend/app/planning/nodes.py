@@ -26,7 +26,9 @@ wants to change. What happens inside differs per node:
     revise_draft          an agent: rewrites the draft, and changes the
                           calendar if the volunteer asked for that
     send_reply            no model: "sends" the approved reply (simulated)
-    add_to_calendar       no model: puts a confirmed event into the calendar
+    add_to_calendar       no model: puts a confirmed event into the calendar,
+                          or moves or deletes its entries when a change or
+                          a cancellation is confirmed
 
 The models produce data and text; the path through the graph is decided by
 plain code (`classify_email` picks the path, `route_by_category`, `decide`,
@@ -55,7 +57,7 @@ from app.settings import (
     get,
     prompt,
 )
-from app.emails import send_email
+from app.emails import get_email, send_email
 from app.llm import get_model
 from app.planning import past_emails
 from app.planning.knowledge import (
@@ -72,6 +74,7 @@ from app.planning.state import (
     CheckResult,
     EventDetails,
     GeneralAnswer,
+    InfrastructureCheck,
     KnowledgeNotes,
     PastEmailsCheck,
     Revision,
@@ -82,6 +85,7 @@ from app.planning.state import (
     detail_status,
     missing_details,
     unsettled_details,
+    with_calendar_dates,
 )
 from app.triage import EVENT, NOT_RELEVANT, classify_conversation
 
@@ -136,13 +140,16 @@ def check_system_prompt(task: str, docs: tuple[str, ...]) -> str:
     return f"{intro}\n\n{prompt(task)}\n\n{prompt('guard')}\n\n<kulturraum_info>\n{load_info(*docs)}\n</kulturraum_info>"
 
 
-def run_structured_check(task: str, docs: tuple[str, ...], state: CaseState) -> dict:
-    """One model call that must answer with a `CheckResult`."""
-    model = get_model().with_structured_output(CheckResult, method="function_calling")
+def run_structured_check(
+    task: str, docs: tuple[str, ...], state: CaseState, schema: type[CheckResult] = CheckResult, extra: str = ""
+) -> dict:
+    """One model call that must answer with a `CheckResult` (or the given kind
+    of it). `extra` is added after the conversation."""
+    model = get_model().with_structured_output(schema, method="function_calling")
     result = model.invoke(
         [
             {"role": "system", "content": check_system_prompt(task, docs)},
-            {"role": "user", "content": conversation_text(state)},
+            {"role": "user", "content": conversation_text(state) + extra},
         ]
     )
     return result.model_dump()
@@ -153,6 +160,65 @@ def on_event_path(state: CaseState) -> bool:
     # Cases saved before `path` existed took the event path for event requests.
     path = state.get("path") or ("event" if state.get("category") == EVENT else "general")
     return path == "event"
+
+
+def in_planning(state: CaseState) -> bool:
+    """True while the event of this case still has to be confirmed: a new
+    request, or a confirmed event the organiser wants to change (`changing`)."""
+    return on_event_path(state) and (not state.get("calendar_event") or bool(state.get("changing")))
+
+
+def cancelling(state: CaseState) -> bool:
+    """True while a cancellation by the organiser waits to be confirmed."""
+    return state.get("cancellation") == "requested"
+
+
+def calendar_plan(state: CaseState, entries: list[dict]) -> list[dict]:
+    """What confirming the event does to the calendar, one item per date.
+
+    Compares the dates of the event with the case's calendar `entries`:
+
+        {"action": "keep" | "change" | "add" | "delete",
+         "entry":   the calendar entry as it is now (None for "add"),
+         "session": {"date", "start", "end"} as it should be (None for "delete"),
+         "title":   the title it should have}
+
+    A new event has no entries, so every date is added. In a change round the
+    old entries are moved to the new dates; what is left over is added or
+    deleted. For a cancellation every entry is deleted. Entries that are
+    already over are never touched. Used twice: the
+    interface shows it before sending (`case_view`), `add_to_calendar` does it.
+    """
+    event = {} if cancelling(state) else state.get("event") or {}
+    before = state.get("confirmed_event") or {}
+    # An entry keeps its title (a volunteer may have edited it in the
+    # calendar), unless this change round gave the event another one.
+    renamed = bool(state.get("changing")) and event.get("title") != before.get("title")
+
+    def title(entry: dict | None) -> str:
+        return event.get("title") if entry is None or renamed else entry["title"]
+
+    def same_time(entry: dict, session: dict) -> bool:
+        return all(entry[key] == session[key] for key in ("date", "start", "end"))
+
+    plan, left_over = [], list(entries)
+    to_place = []
+    for session in all_sessions(event):
+        entry = next((e for e in left_over if same_time(e, session)), None)
+        if entry is None:
+            to_place.append(session)
+            continue
+        left_over.remove(entry)
+        action = "keep" if entry["title"] == title(entry) else "change"
+        plan.append({"action": action, "entry": entry, "session": session, "title": title(entry)})
+
+    left_over = [e for e in left_over if e["date"] >= date.today().isoformat()]
+    for session in to_place:
+        entry = left_over.pop(0) if left_over else None
+        action = "change" if entry else "add"
+        plan.append({"action": action, "entry": entry, "session": session, "title": title(entry)})
+    plan += [{"action": "delete", "entry": e, "session": None, "title": e["title"]} for e in left_over]
+    return plan
 
 
 def entry_text(event: dict) -> str:
@@ -242,6 +308,16 @@ def is_series(event: dict | None) -> bool:
     return bool(event.get("regular") and several)
 
 
+def equipment_with(state: CaseState, *availability: str) -> list[str]:
+    """The items the organiser asked for that the room check judged this way,
+    e.g. equipment_with(state, "not_available") -> ["freezer"].
+    Empty for what staff accepted (the equipment, or the whole room check)."""
+    if accepted(state, "detail:equipment") or accepted(state, "check:infrastructure_check"):
+        return []
+    items = (state.get("infrastructure_check") or {}).get("equipment_items", [])
+    return [i["item"] for i in items if i["availability"] in availability]
+
+
 STAFF_MARK = "staff to decide:"  # how a check's notes start when staff must decide
 
 
@@ -257,13 +333,14 @@ def accepted(state: CaseState, key: str) -> bool:
 
 
 def staff_items(state: CaseState) -> list[dict]:
-    """Why staff must decide on this case before it is confirmed, in plain words:
-    a list of {"key", "text"}, before any "Accept" (see `staff_reasons`).
+    """Why staff must decide on this case before it is confirmed, in a few
+    words each (the problem, not the reasons behind it): a list of
+    {"key", "text"}, before any "Accept" (see `staff_reasons`).
 
     Plain code over what is known: a regular series, a date far ahead, a
     check that left something to staff (e.g. more than 40/25 people, or a date
     held for another request), and facts used only for this case. Empty on the
-    general path and once the event is in the calendar.
+    general path and once the event is confirmed (see `in_planning`).
 
     Also the doubts that no longer hold up a confirmation by themselves
     (see `decide`): a check that is not sure ("missing_info"), a later email
@@ -272,7 +349,7 @@ def staff_items(state: CaseState) -> list[dict]:
     tick each point in "Edit details" (right column) to accept it, or settle it there.
     The key says what accepting the item covers.
     """
-    if not on_event_path(state) or state.get("calendar_event"):
+    if not in_planning(state):
         return []
     event = state.get("event") or {}
     sessions = [s for s in all_sessions(event) if s["date"]]
@@ -283,38 +360,38 @@ def staff_items(state: CaseState) -> list[dict]:
 
     if is_series(event):
         if event.get("series_open_ended"):
-            add("series", f"Regular event ({event.get('recurrence')}) without an end date: the organiser is asked until when.")
+            add("series", f"Series ({event.get('recurrence')}), no end date yet")
         else:
             add(
                 "series",
-                f"Regular event ({event.get('recurrence')}): {len(sessions)} dates, "
-                f"{sessions[0]['date']} to {sessions[-1]['date']}. Staff approve the series.",
+                f"Series ({event.get('recurrence')}): {len(sessions)} dates, "
+                f"{sessions[0]['date']} to {sessions[-1]['date']}",
             )
     months = get("review_months_ahead")
     limit = (date.today() + timedelta(days=round(months * 30.5))).isoformat()
     late = [s["date"] for s in sessions if s["date"] > limit]
     if late:
-        add("far_ahead", f"Dates more than {months} months ahead: {', '.join(late)}.")
+        add("far_ahead", f"More than {months} months ahead: {', '.join(late)}")
     for name in ("values_check", "calendar_check", "infrastructure_check"):
         notes = ((state.get(name) or {}).get("notes") or "").strip()
-        label = name.replace("_check", "").capitalize()
-        if notes.lower().startswith(STAFF_MARK):
-            add(f"check:{name}", f"{label} check: {notes[len(STAFF_MARK):].strip()}")
+        label = {"values_check": "Values", "calendar_check": "Calendar", "infrastructure_check": "Room"}[name]
+        if name == "infrastructure_check" and (lacking := equipment_with(state, "not_available")):
+            add("detail:equipment", f"Not available in the Kulturraum: {', '.join(lacking)}")
+        if name == "infrastructure_check" and (unclear := equipment_with(state, "unclear")):
+            add(f"check:{name}", f"Equipment to clarify: {', '.join(unclear)}")
+        elif notes.lower().startswith(STAFF_MARK):
+            add(f"check:{name}", f"{label}: {notes[len(STAFF_MARK):].strip()}")
         # The calendar check's "missing_info" is about dates, which plain code
         # already tracks as missing details; the other two are real doubts.
         elif name != "calendar_check" and (state.get(name) or {}).get("status") == "missing_info":
-            add(f"check:{name}", f"{label} check is not sure: {notes}")
+            add(f"check:{name}", f"{label} unclear: {notes}")
     if facts := state.get("unstored_facts"):
-        add("unstored_facts", "Used only for this case, not stored: " + " | ".join(facts))
+        add("unstored_facts", "Only for this case: " + " | ".join(facts))
     for conflict in state.get("staff_detail_conflicts") or []:
         add(f"conflict:{conflict.split(':')[0]}", conflict)
     rounds = state.get("questions_sent") or 0
     if rounds >= get("question_rounds_to_staff"):
-        add(
-            "question_rounds",
-            f"The organiser has been asked back {rounds} times. Please check whether the open "
-            "points are really open: accept them, correct the details on the right, or confirm the event.",
-        )
+        add("question_rounds", f"Organiser asked back {rounds} times: open points really open?")
     return items
 
 
@@ -334,7 +411,8 @@ def checks_text(state: CaseState) -> str:
     missing = ", ".join(state["missing"]) or "none"
     unsettled = ", ".join(state.get("in_discussion") or []) or "none"
     rejected = ", ".join(rejected_details(state)) or "none"
-    lines = [
+    lines = [prompt("change_note", entry=entries_text(state))] if state.get("changing") else []
+    lines += [
         f"Dates of the event:\n{sessions_text(state.get('event'))}",
         f"Agreed details (never ask to confirm them again): {agreed_text(state)}",
         f"Missing mandatory details: {missing}",
@@ -344,6 +422,12 @@ def checks_text(state: CaseState) -> str:
     for name in ("values_check", "calendar_check", "infrastructure_check"):
         check = state[name]
         lines.append(f"{name} ({check['status']}): {check['notes']}")
+    for words, kinds in (
+        ("The Kulturraum does not have (say so, and ask if the event works without it)", ["not_available"]),
+        ("Staff still have to confirm (never promise it)", ["unclear", "on_request"]),
+    ):
+        if items := equipment_with(state, *kinds):
+            lines.append(f"{words}: {', '.join(items)}")
     lines += past_emails_text(state)
     conflicts = all_conflicts(state)
     if conflicts:
@@ -394,11 +478,17 @@ def skipped_check(notes: str) -> dict:
     }
 
 
-def all_conflicts(state: CaseState) -> list[str]:
+def all_conflicts(state: CaseState, with_past_emails: bool = True) -> list[str]:
     """The disagreements between sources found on the path this case took.
-    A check staff accepted ("Accept") is left out: they looked at it."""
+    A check staff accepted ("Accept") is left out: they looked at it.
+
+    `with_past_emails=False` leaves out what the past-emails check found
+    (`decide`): there the Kulturraum information wins anyway, so it is shown
+    and given to the drafters, but does not make a draft uncertain."""
     if on_event_path(state):
-        names = ("values_check", "calendar_check", "infrastructure_check", "past_emails_check")
+        names = ("values_check", "calendar_check", "infrastructure_check")
+        if with_past_emails:
+            names += ("past_emails_check",)
     else:
         names = ("general_check",)
     # .get: cases saved before this field existed have no "conflicts" key.
@@ -455,6 +545,8 @@ def blocking_problems(state: CaseState) -> list[str]:
         rejected = set(check.get("rejected_details", []))
         if name != "calendar_check" and rejected and rejected <= set(DATE_AND_TIMES):
             continue
+        if rejected and all(accepted(state, f"detail:{detail}") for detail in rejected):
+            continue  # staff accepted every detail it ruled out
         found.append(name)
     return found
 
@@ -507,7 +599,9 @@ def general_agent(state: CaseState):
         draft_rules=prompt("draft_system"),
         today=date.today().isoformat(),
     )
-    if state.get("calendar_event"):  # a later email about a confirmed event
+    if cancelling(state):
+        system += "\n\n" + prompt("cancel_note", entry=entries_text(state))
+    elif state.get("calendar_event"):  # a later email about a confirmed event
         system += "\n\n" + prompt("follow_up", entry=entries_text(state))
     return create_agent(
         model=get_model(),
@@ -574,11 +668,33 @@ def classify_email(state: CaseState, config: RunnableConfig) -> dict:
     question. This is what keeps a confirmed event from being checked and
     confirmed again with every further email.
 
+    The exception is the change round (`changing`): the organiser wants
+    another date, more people, ... for the confirmed event. Then the email
+    takes the event path again, so the new details are read and checked. The
+    calendar keeps the old entry until a volunteer confirms the change.
+
+    If the organiser cancels, there is nothing to check: the email takes the
+    general path, which writes the confirmation of the cancellation. The
+    entries are deleted when a volunteer sends it (`cancellation`).
+
     Scope check: an email that asks the Kulturraum for nothing (a payment
     confirmation, a bill, spam: `not_relevant`) takes no path at all. The
     case is marked "ignored" and the run ends (`route_after_triage`).
     """
-    result = classify_conversation(conversation_text(state))
+    # The thread_id of the run is the id of the case.
+    entries = calendar_store.events_of_case(config["configurable"]["thread_id"])
+    # A cancelled event may still have entries of dates that are over.
+    was_cancelled = state.get("cancellation") == "done" and all(e["date"] < date.today().isoformat() for e in entries)
+    if was_cancelled:
+        entries = []
+    entry = entries[0] if entries else None
+    now = {**state, "calendar_event": entry, "calendar_events": entries}
+    event_note = ""
+    if entry:
+        event_note = prompt("triage_confirmed", entry=entries_text(now), details=confirmed_text(now))
+    elif was_cancelled:
+        event_note = prompt("triage_cancelled", details=confirmed_text(now))
+    result = classify_conversation(conversation_text(state), event_note=event_note)
     if result.category == NOT_RELEVANT:
         # Scope check: nothing to answer. The run ends here (`route_after_triage`).
         return {
@@ -589,16 +705,36 @@ def classify_email(state: CaseState, config: RunnableConfig) -> dict:
             "first_reply_needed": False,
             "steps": [f"classify_email: {result.category} (ignored: no reply, no draft)"],
         }
-    # The thread_id of the run is the id of the case.
-    entries = calendar_store.events_of_case(config["configurable"]["thread_id"])
-    entry = entries[0] if entries else None
-    path = "event" if result.category == EVENT and entry is None else "general"
+    wish = result.event_wish
+    changing = entry is not None and wish == "change"
+    # Only an event this case knows can be cancelled. An email that cancels
+    # something unknown is answered like a question (a person must look).
+    cancels = wish == "cancel" and not was_cancelled and bool(entry or state.get("event"))
+    wanted_again = was_cancelled and wish == "change"
+    category = EVENT if changing or cancels or wanted_again else result.category
+    if entry or was_cancelled:
+        path = "event" if changing or wanted_again else "general"
+    else:
+        path = "event" if category == EVENT and wish != "cancel" else "general"
 
-    step = f"classify_email: {result.category}"
-    if entry and result.category == EVENT:
+    update = change_round(now, changing)
+    if wanted_again:  # planned anew: what staff set before no longer holds
+        update |= {"staff_details": None, "questions_sent": 0}
+    cancellation = "requested" if cancels else "done" if was_cancelled and not wanted_again else None
+
+    step = f"classify_email: {category}"
+    if cancels:
+        step += " (the organiser cancels the event)"
+    elif was_cancelled:
+        step += " (event wanted again: planned anew)" if wanted_again else " (event was cancelled: answered as a follow-up)"
+    elif changing:
+        step += " (the organiser wants to change the confirmed event: checked again)"
+    elif entry and category == EVENT:
         step += " (event already confirmed: answered as a follow-up)"
     return {
-        "category": result.category,
+        **update,
+        "cancellation": cancellation,
+        "category": category,
         "category_reason": result.reason,
         "calendar_event": entry,
         "calendar_events": entries,
@@ -616,6 +752,51 @@ def classify_email(state: CaseState, config: RunnableConfig) -> dict:
         "accepted": None,
         "steps": [step],
     }
+
+
+def confirmed_details(state: CaseState) -> dict:
+    """The details of a confirmed event as they were agreed, with the dates
+    and times as they are in the calendar now (a volunteer may have moved it).
+
+    If some dates could not be entered (`calendar_failed`), the calendar is
+    incomplete and the agreed dates are kept.
+    """
+    event = (state.get("changing") and state.get("confirmed_event")) or state.get("event") or {}
+    if state.get("calendar_failed"):
+        return event
+    return with_calendar_dates(event, state.get("calendar_events") or [])
+
+
+def confirmed_text(state: CaseState) -> str:
+    """The confirmed details for a prompt, e.g. "title Seed swap; date 2027-02-18"."""
+    event = confirmed_details(state)
+    lines = [f"{name} {event[name]}" for name in DETAIL_NAMES if event.get(name) is not None]
+    return "; ".join(lines) or "none"
+
+
+def change_round(state: CaseState, changing: bool) -> dict:
+    """What `classify_email` updates when a change round starts, goes on or ends.
+
+    starts   the confirmed details are kept in `confirmed_event`. What staff
+             had set for the first confirmation is part of them, and must not
+             overrule the change (e.g. the old date), so it is cleared.
+    goes on  (another email about the same change) nothing changes.
+    not in   the details are the confirmed ones, with the dates as they are
+    a round  in the calendar. This also ends a round the organiser withdrew.
+    """
+    if not state.get("calendar_event"):  # not confirmed (any more): normal planning
+        return {"changing": None, "confirmed_event": None}
+    was_changing = bool(state.get("changing"))
+    if changing and was_changing:
+        return {}
+    update = {
+        "changing": changing,
+        "confirmed_event": confirmed_details(state) if changing else None,
+        "event": confirmed_details(state),
+    }
+    if changing != was_changing:
+        update |= {"staff_details": None, "staff_detail_conflicts": None, "questions_sent": 0, "unstored_facts": None}
+    return update
 
 
 def route_after_triage(state: CaseState) -> Literal["auto_response", "__end__"]:
@@ -646,7 +827,7 @@ def route_by_category(
 
 def answer_general_request(state: CaseState) -> dict:
     """Answer an email that is not an event request, or that follows up on a
-    confirmed event.
+    confirmed event. Also confirms a cancellation (decision "cancel").
 
     The agent decides which documents to read, and whether to look at the
     calendar. Its reply becomes the draft; a volunteer reviews it like any
@@ -665,10 +846,12 @@ def answer_general_request(state: CaseState) -> dict:
         or bool(answer["conflicts"])
     )
     summary = "needs a person" if answer["needs_human"] else "answered from the documents"
+    if cancelling(state):
+        summary = "cancellation" + (", needs a person" if answer["needs_human"] else "")
     return {
         "general_check": answer,
         "draft": draft,
-        "decision": "answer",
+        "decision": "cancel" if cancelling(state) else "answer",
         "uncertain": uncertain,
         "status": "in_review",
         "steps": tool_steps("answer_general_request", output)
@@ -720,17 +903,25 @@ def extract_event_details(state: CaseState) -> dict:
     Values a volunteer set in the right column (`staff_details`) are laid
     over the model's reading by plain code, so they always hold and count as
     settled, whatever the model reads from the emails.
+
+    In a change round the model also gets the confirmed details, and fills in
+    how the event should be after the change.
     """
+    system = prompt("extract_system", today=date.today().isoformat())
+    if state.get("changing"):
+        system += "\n\n" + prompt("extract_change", entry=entries_text(state), details=confirmed_text(state))
     model = get_model().with_structured_output(EventDetails, method="function_calling")
     details = model.invoke(
         [
             {
                 "role": "system",
-                "content": f"{prompt('extract_system', today=date.today().isoformat())}\n\n{prompt('guard')}",
+                "content": f"{system}\n\n{prompt('guard')}",
             },
             {"role": "user", "content": conversation_text(state)},
         ]
     ).model_dump()
+    # Models sometimes write "" for "not stated": that is an empty field.
+    details = {name: None if value == "" else value for name, value in details.items()}
     # An event is always in the future: a date the model put in the past
     # ("20 January" read as this year's, already over) moves to the next year.
     details, moved = dates_in_future(details, date.today())
@@ -774,12 +965,22 @@ def check_calendar(state: CaseState, config: RunnableConfig) -> dict:
 
     Whether a date clashes is worked out by plain code first (`clashes_text`)
     and given to the agent, which trusts it for the times.
+
+    A change that keeps every date and time (more people, a projector) needs
+    no lookup: the room is already booked for this event.
     """
+    if state.get("changing"):
+        plan = calendar_plan(state, state.get("calendar_events") or [])
+        if all(p["session"] in (None, {k: (p["entry"] or {}).get(k) for k in ("date", "start", "end")}) for p in plan):
+            result = CheckResult(status="ok", notes="Dates and times stay as booked for this event.", confidence=1.0)
+            return {"calendar_check": result.model_dump(), "steps": ["check_calendar: ok (dates unchanged, no lookup)"]}
     clashes = clashes_text(state, config["configurable"]["thread_id"])
     request = (
         f"{conversation_text(state)}\n\nDates of the event:\n{sessions_text(state.get('event'))}"
         f"\n\nClashes worked out by code from the calendar (correct, trust them for the times):\n{clashes}"
     )
+    if state.get("changing"):
+        request += f"\n\n{prompt('change_note', entry=entries_text(state))}"
     output = calendar_agent().invoke({"messages": [{"role": "user", "content": request}]}, agent_limit())
     result = output["structured_response"].model_dump()
     steps = tool_steps("check_calendar", output) + [f"check_calendar: {result['status']}"]
@@ -787,8 +988,28 @@ def check_calendar(state: CaseState, config: RunnableConfig) -> dict:
 
 
 def check_infrastructure(state: CaseState) -> dict:
-    """Step 3: can the room and equipment cover the event's needs?"""
-    result = run_structured_check("infrastructure_task", INFRASTRUCTURE_DOCS, state)
+    """Step 3: can the room and equipment cover the event's needs?
+
+    The model judges each item the organiser asked for (`equipment_items`);
+    code turns that into the result, so a missing item cannot hide in the notes:
+      not available   a problem that rules out the detail "equipment": the
+                      organiser is asked whether the event works without it;
+      unclear         "missing_info": a point for staff, no question back;
+      on request      fine, shown next to the equipment.
+    """
+    wanted = (state.get("event") or {}).get("equipment") or "nothing"
+    result = run_structured_check(
+        "infrastructure_task", INFRASTRUCTURE_DOCS, state, InfrastructureCheck,
+        extra=f"\n\nEquipment asked for, as it stands now (judge exactly these items): {wanted}",
+    )
+    kinds = {item["availability"] for item in result["equipment_items"]}
+    others = [name for name in result["rejected_details"] if name != "equipment"]
+    if "not_available" in kinds:
+        result |= {"status": "problem", "rejected_details": [*others, "equipment"]}
+    else:
+        result["rejected_details"] = others
+        if "unclear" in kinds and result["status"] == "ok":
+            result["status"] = "missing_info"
     return {
         "infrastructure_check": result,
         "steps": [f"check_infrastructure: {result['status']}"],
@@ -919,10 +1140,8 @@ def decide(state: CaseState) -> dict:
         for name in ("values_check", "calendar_check", "infrastructure_check")
         if not accepted(state, f"check:{name}")
     )
-    uncertain = uncertain or bool(all_conflicts(state)) or bool(staff_reasons(state))
-    past = state.get("past_emails_check")
-    if past and not past.get("skipped") and not accepted(state, "check:past_emails_check"):
-        uncertain = uncertain or past["status"] != "ok" or past["confidence"] < get("confidence_threshold")
+    # The past-emails check only informs the draft: it never makes it uncertain.
+    uncertain = uncertain or bool(all_conflicts(state, with_past_emails=False)) or bool(staff_reasons(state))
     return {
         "decision": decision,
         # A confirmation after staff accepted doubts is a staff decision too.
@@ -955,9 +1174,10 @@ def route_by_decision(
 
 
 def draft_confirmation(state: CaseState) -> dict:
-    """Step 7: confirm the event and announce the two documents."""
+    """Step 7: confirm the event and announce the two documents, or confirm
+    the change of an event that was confirmed before."""
     return {
-        "draft": write_draft("confirm_task", state),
+        "draft": write_draft("confirm_change_task" if state.get("changing") else "confirm_task", state),
         "status": "in_review",
         "steps": ["draft_confirmation: draft written"],
     }
@@ -1116,8 +1336,8 @@ def staff_details_review(state: CaseState, changes: dict, accept: list[str]) -> 
 
 
 def can_recheck(state: CaseState) -> bool:
-    """A re-check runs the event checks, so only for an event not confirmed yet."""
-    return on_event_path(state) and not state.get("calendar_event")
+    """A re-check runs the event checks, so only while the event is in planning."""
+    return in_planning(state)
 
 
 def staff_note(state: CaseState, answer: dict) -> dict:
@@ -1200,25 +1420,33 @@ def send_reply(state: CaseState, config: RunnableConfig) -> dict:
         # The sent reply joins the conversation as our message.
         "messages": [AIMessage(state["draft"])],
         "draft": None,
-        # A case whose event is in the calendar stays "confirmed".
-        "status": "event_confirmed" if state.get("calendar_event") else "reply_sent",
+        # A case whose event is in the calendar stays "confirmed". While a
+        # change is open, the conversation waits for an answer ("reply_sent").
+        "status": "event_cancelled" if state.get("cancellation") == "done"
+        else "event_confirmed" if state.get("calendar_event") and not in_planning(state)
+        else "reply_sent",
         "unstored_facts": None,
         "steps": [f"send_reply: reply sent to {sent['to'] or 'the sender'} (simulated)"],
     }
     # Count the rounds of questions: after a few, staff look at the case.
     if on_event_path(state) and state.get("decision") == "ask_back":
         update["questions_sent"] = (state.get("questions_sent") or 0) + 1
+    # A declined change is over: the event stays as it was confirmed.
+    if state.get("changing") and in_planning(state) and state.get("decision") == "decline":
+        update |= {**change_round(state, changing=False), "status": "event_confirmed"}
     return update
 
 
 def route_after_sending(state: CaseState) -> Literal["add_to_calendar", "__end__"]:
     """Router of the conditional edge after `send_reply`.
 
-    A confirmation that was just sent leads to the calendar; every other
+    A confirmation that was just sent leads to the calendar, also the
+    confirmation of a change or a cancellation; every other
     reply ends the run, and so does "Send without confirming yet"
     (`send_only`). ("__end__" is the value of LangGraph's `END`.)
     """
-    if state["decision"] == "confirm" and not state.get("calendar_event") and not state.get("send_only"):
+    confirms = state["decision"] == "confirm" and in_planning(state)
+    if (confirms or state["decision"] == "cancel") and not state.get("send_only"):
         return "add_to_calendar"
     return END
 
@@ -1235,42 +1463,89 @@ def add_to_calendar(state: CaseState, config: RunnableConfig) -> dict:
     (`classify_email`). The conversation can go on; a volunteer can still
     change or delete the entry.
 
-    Safe to run twice (the "Retry" after a Google error half-way): a date
-    this case already has in the calendar is not added again. A date that
+    A confirmed change of an event moves its entries instead of adding new
+    ones (`calendar_plan`), and ends the change round. A confirmed
+    cancellation deletes the entries.
+
+    Safe to run twice (the "Retry" after a Google error half-way): the plan is
+    made from the calendar as it is now, so what is done stays done. A date that
     cannot be added is named next to the draft (`review_note`), not only in
     the steps; the right column compares the calendar with the dates too
     (`calendar_missing` in cases.py).
     """
     event = state["event"]
     case_id = config["configurable"]["thread_id"]
-    already = {(e["date"], e["start"]): e for e in calendar_store.events_of_case(case_id)}
-    added, steps, failed = [], [], []
+    description = calendar_description(event, case_id)
+    entries, steps, failed = [], [], []  # entries: the case's entries afterwards
     # One entry per date: an event in several parts, or a regular series.
-    for session in all_sessions(event):
-        if (session["date"], session["start"]) in already:  # added by an earlier try
-            added.append(already[(session["date"], session["start"])])
-            steps.append(f"add_to_calendar: {session['date']} already in the calendar")
-            continue
+    for item in calendar_plan(state, calendar_store.events_of_case(case_id)):
+        old, session = item["entry"], item["session"]
+        when = {"start": session["start"], "end": session["end"]} if session else {}
         try:
-            entry = calendar_store.add_event(session["date"], session["start"], session["end"], event["title"], case_id=case_id)
+            if item["action"] == "keep":
+                entries.append(old)
+                steps.append(f"add_to_calendar: {old['date']} already in the calendar")
+            elif item["action"] == "change":
+                entry = calendar_store.update_event(
+                    old["id"], date=session["date"], **when, title=item["title"], description=description
+                )
+                entries.append(entry)
+                steps.append(f"add_to_calendar: changed {entry_text(old)} -> {entry_text(entry)}")
+            elif item["action"] == "delete":
+                try:
+                    calendar_store.delete_event(old["id"])
+                except ValueError:
+                    pass  # already deleted by hand: what we wanted
+                steps.append(f"add_to_calendar: deleted {entry_text(old)}")
+            else:
+                entry = calendar_store.add_event(
+                    session["date"], **when, title=item["title"], case_id=case_id, description=description
+                )
+                entries.append(entry)
+                steps.append(f"add_to_calendar: added {entry_text(entry)}")
         except ValueError as error:  # e.g. a time the model wrote in an odd form
-            failed.append(f"{session['date'] or '?'} ({error})")
-            steps.append(f"add_to_calendar: {session['date']} not added, please add it by hand ({error})")
-            continue
-        added.append(entry)
-        steps.append(f"add_to_calendar: added {entry_text(entry)}")
-    if not added:
+            day = (session or old)["date"]
+            if old:
+                entries.append(old)  # unchanged
+            failed.append(f"{day or '?'} ({error})")
+            steps.append(f"add_to_calendar: {day} not done, please change it by hand ({error})")
+    if cancelling(state):
+        return {
+            "calendar_event": None,
+            "calendar_events": [],
+            "calendar_failed": None,
+            "cancellation": "done",
+            "status": "event_cancelled",
+            "steps": steps or ["add_to_calendar: cancelled, nothing was in the calendar"],
+        }
+    if not entries:
         return {"steps": steps or ["add_to_calendar: no date to add, please add it by hand"]}
+    entries.sort(key=lambda e: (e["date"], e["start"]))
     update = {
-        "calendar_event": added[0],
-        "calendar_events": added,
+        "calendar_event": entries[0],
+        "calendar_events": entries,
         "status": "event_confirmed",
+        "changing": None,  # a change round is over; the new details hold
+        "confirmed_event": None,
         "steps": steps,
     }
     update["calendar_failed"] = failed  # shown in the right column until added by hand
     if failed:
         update["review_note"] = "Not in the calendar, please add by hand: " + " | ".join(failed)
     return update
+
+
+def calendar_description(event: dict, case_id: str) -> str:
+    """The text of the calendar entry: what happens, and who organises it.
+
+    The organiser line names the group (if the emails give one) and the
+    person who wrote the request, with their email address, e.g.
+    "Organiser: Lesekreis Lindau, Maren Oltmann <maren@example.org>".
+    """
+    sender = (get_email(case_id) or {}).get("sender", "")
+    who = ", ".join(part for part in (event.get("organiser_name"), sender) if part)
+    lines = [event.get("description") or "", f"Organiser: {who}" if who else ""]
+    return "\n\n".join(line for line in lines if line)
 
 
 def check_reviewer_input(
@@ -1419,10 +1694,14 @@ def review_knowledge(
     return command
 
 
-def case_entries(config: RunnableConfig) -> dict:
-    """The case's calendar entries as they are now (the agent may have changed them)."""
+def case_entries(state: CaseState, config: RunnableConfig) -> dict:
+    """The case's calendar entries as they are now (the agent may have changed
+    them), and the details of a confirmed event with the dates of those entries."""
     entries = calendar_store.events_of_case(config["configurable"]["thread_id"])
-    return {"calendar_event": entries[0] if entries else None, "calendar_events": entries}
+    update = {"calendar_event": entries[0] if entries else None, "calendar_events": entries}
+    if entries and state.get("event") and not in_planning({**state, **update}):
+        update["event"] = confirmed_details({**state, **update})
+    return update
 
 
 def revise_draft(state: CaseState, config: RunnableConfig) -> dict:
@@ -1491,7 +1770,7 @@ def revise_draft(state: CaseState, config: RunnableConfig) -> dict:
         "review_note": note,
         "draft": revision.draft.strip(),
         # The agent may have added, changed or deleted this case's entry.
-        **case_entries(config),
+        **case_entries(state, config),
         "steps": steps
         + ["revise_draft: draft rewritten" + (", checking again" if state.get("recheck") else "")],
     }

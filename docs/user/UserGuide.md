@@ -24,9 +24,9 @@ after the app can set a new one.
 | Where | What you see |
 |---|---|
 | Left | **Emails**: new ones in orange, "waiting for review" in red, unread in bold. An orange **Staff to decide** marker means a point needs a staff decision (filter: **Staff to decide**). Above the list: a search field and a filter (e.g. **To do** shows only what needs you; the number before each option says how many emails it shows). "Unread" and "To do" are different: an email the assistant ignored can be unread but already done, and an opened email can still wait for your review. Below: **Temporary information** (facts valid for a while, e.g. "closed in January"). |
-| Centre, top | **What the assistant is doing**: the diagram of its steps. Amber = running, green = done, red = waiting for you, grey = not needed for this email. Hover over a step to see what it does and its result. |
+| Centre, top | **What the assistant is doing**: the diagram of its steps. Amber = running, green = done, red = waiting for you, grey = not needed for this email. Hover over a step to see what it does and its result. "Hide", "Small" and "Enlarge" change its size. |
 | Centre, bottom | **Conversation** and the **Draft reply**. |
-| Right | **About the case**: kind of request, **Staff to decide** (orange box, if any), event details (green confirmed, orange in discussion, red missing or "doesn't work"), for an event with several dates the list of **Dates of this event** (a taken one in red), the four checks, and the steps so far. Can be hidden. |
+| Right | **About the case**: kind of request, **Staff to decide** (orange box, if any), event details (green confirmed, orange in discussion, red missing or "doesn't work"), for an event with several dates the list of **Dates of this event** (a taken one in red), the four checks (with Google Calendar, "Open Google Calendar ↗" next to the calendar check), and the steps so far (click to unfold). Can be hidden. |
 | Header | **EN / DE** language, **Report a problem**, **Share a suggestion**, **Admin**, your name and **Sign out**. |
 
 ## Everyday workflow
@@ -128,19 +128,37 @@ confirmed**.
 
 Then **"Seed swap evening: can we move it?"**: Lena asks for Wednesday
 24 February. She wrote it with "Reply", so the assistant knows for sure that
-it belongs to her case. Add it to her case. Because the event is already confirmed, the
-assistant does not run the event checks again; it never moves an event just
-because an email asks. The draft says the team will check and come back to
-her, and is marked **uncertain** ("a person should decide").
+it belongs to her case. Add it to her case. The assistant reads the new date
+and checks it like a new request. On the right, the details show the date she
+wants, and a note says that the booking on 18 February stays for now. The
+StrickTreff is in the calendar on 24 February, so the date is red and the draft
+offers other free dates. **Send** it.
 
-You decide. The StrickTreff is in the calendar on 24 February, so type in the
-rewrite field, for example *"Move the seed swap evening in the calendar to
-Thursday 25 February, 19:00–21:00, and tell Lena the new date"*, and press
-Enter. The assistant first shows the change it wants to make; **Approve** it
-(see example 9). It then moves the calendar entry to 25 February (the same
-entry, not a second one) and rewrites the draft to match. The same field can add,
-move, rename or delete events, at most a few per request (a limit on the
-admin page).
+Lena answers *"Then on the 25th at the same time?"*. That day is free, so the
+draft **confirms the change**. Above the buttons you see what will happen in
+the calendar: *Change: 2027-02-18 → 2027-02-25*. Press **Move event and
+send**: the reply goes out, the calendar entry moves (the same entry, not a
+second one), and the event details show the new date. To answer without moving
+the event yet, press **Send without confirming yet**.
+
+The same happens when the organiser wants more people or other equipment: the
+right column shows the new value and the one confirmed before, and the button
+is **Confirm change and send**. A thank-you or a question is simply answered.
+
+If they ask for something the Kulturraum does not have (*"and a freezer?"*),
+**Equipment** turns red with "Not available: freezer", it is listed under
+**Staff to decide**, the room check in the diagram turns orange, and the draft
+asks whether the event works without it. If staff can get one, accept it with
+**Edit details**; accepting covers everything listed under Equipment.
+
+If the organiser **cancels**, the draft confirms the cancellation. **Cancel
+event and send** sends it and deletes the event from the calendar; the case
+then shows **event cancelled**. If they write again because they want the
+event after all, it is planned like a new request.
+
+You can also start a calendar change yourself, in the rewrite field (see
+example 9): the assistant shows each change first, and you **Approve** it. At
+most a few per request (a limit on the admin page).
 
 ### 5. A request that does not fit
 

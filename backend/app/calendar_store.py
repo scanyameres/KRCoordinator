@@ -14,10 +14,11 @@ list all events, insert one, replace one, remove one.
 One event is a dict:
 
     {"id": "a1b2c3", "date": "2027-01-13", "start": "19:00", "end": "21:30",
-     "title": "Filmabend", "case_id": "fake-001"}
+     "title": "Filmabend", "case_id": "fake-001", "description": "..."}
 
-`case_id` is only set for an event the assistant added when it confirmed a
-case; it links the calendar entry to that conversation.
+`case_id` and `description` are only set for an event the assistant added
+when it confirmed a case: the id links the calendar entry to that
+conversation, the description says what happens and who organises it.
 """
 
 import json
@@ -40,6 +41,11 @@ _lock = threading.Lock()  # the assistant and a volunteer may write at the same 
 # directly in Google Calendar show up after at most CACHE_SECONDS.
 CACHE_SECONDS = 30
 _cache: dict = {"events": None, "time": 0.0}
+
+
+def calendar_link() -> str | None:
+    """A link to open the calendar (Google only; None for the local file)."""
+    return google_calendar.calendar_link() if USE_GOOGLE else None
 
 
 def describe_source() -> str:
@@ -119,6 +125,8 @@ def _clean(event: dict) -> dict:
     }
     if event.get("case_id"):
         cleaned["case_id"] = event["case_id"]
+    if event.get("description"):
+        cleaned["description"] = str(event["description"]).strip()
     return cleaned
 
 
@@ -159,9 +167,13 @@ def save_events(events: list[dict]) -> list[dict]:
         return _list()
 
 
-def add_event(day: str, start: str, end: str, title: str, case_id: str | None = None) -> dict:
+def add_event(
+    day: str, start: str, end: str, title: str, case_id: str | None = None, description: str = ""
+) -> dict:
     """Add one event and return it as stored."""
-    event = _clean({"date": day, "start": start, "end": end, "title": title, "case_id": case_id})
+    event = _clean(
+        {"date": day, "start": start, "end": end, "title": title, "case_id": case_id, "description": description}
+    )
     with _lock:
         return _insert(event)
 

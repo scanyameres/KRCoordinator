@@ -11,12 +11,17 @@
 //                       rewriting (CalendarApproval; the old draft stays locked)
 //   reply_sent,
 //   event_confirmed,
+//   event_cancelled,
 //   handled_manually    a box to type in the organiser's answer
 //   error               the error and a retry button
 //   ignored             a note that the email asks for nothing (a bill,
 //                       spam...) and the reason; nothing else to do here
+//
+// When something new appears in the same case (a draft, new buttons, a
+// message), the panel scrolls down a little to it, leaving the end of the
+// previous email visible (`useScrollToNew`).
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import CalendarApproval from "./CalendarApproval.jsx";
 import DraftReview from "./DraftReview.jsx";
 import KnowledgeReview from "./KnowledgeReview.jsx";
@@ -25,7 +30,38 @@ import StatusLabel from "./StatusLabel.jsx";
 // The Kulturraum logo, shown small in the corner of the Kulturraum's replies.
 import logo from "../assets/kr_logo_bckg.png";
 
+// How much of the content above stays visible when the panel scrolls to
+// something new, in pixels.
+const KEEP_VISIBLE = 110;
+
+// Scroll the panel down to `target` when `content` changes, but only while
+// the same case (`caseId`) stays selected, and never upwards: the volunteer
+// may have scrolled further down on their own. `content` is a short text
+// that changes whenever something new is shown (see CasePanel).
+function useScrollToNew(panel, target, caseId, content) {
+  const last = useRef({ caseId, content });
+  useEffect(() => {
+    const before = last.current;
+    last.current = { caseId, content };
+    if (before.caseId !== caseId || before.content === content) return;
+    if (!panel.current || !target.current) return;
+    // Where the target is inside the panel's content, minus the part to keep.
+    const box = panel.current;
+    const top = target.current.getBoundingClientRect().top - box.getBoundingClientRect().top + box.scrollTop - KEEP_VISIBLE;
+    if (top > box.scrollTop) box.scrollTo({ top, behavior: "smooth" });
+  }, [panel, target, caseId, content]);
+}
+
 export default function CasePanel({ email, caseData, actions, busy, actionError, t }) {
+  const panel = useRef(null); // the scrolling panel
+  const below = useRef(null); // everything below the conversation
+  // What is shown below the conversation, in short: it changes when a
+  // draft, a review or a new message comes in.
+  const content = caseData
+    ? [caseData.messages.length, caseData.status, caseData.review_type, caseData.draft].join("|")
+    : "";
+  useScrollToNew(panel, below, caseData?.id, content);
+
   if (!email || !caseData) {
     return (
       <section className="panel">
@@ -49,7 +85,7 @@ export default function CasePanel({ email, caseData, actions, busy, actionError,
   const showAcknowledgement = caseData.acknowledgement && caseData.messages.length === 1;
 
   return (
-    <section className="panel">
+    <section className="panel" ref={panel}>
       <div className="case-head">
         <h2>{email.subject}</h2>
         <StatusLabel status={status} eventStatus={caseData.event_status} t={t} />
@@ -79,6 +115,9 @@ export default function CasePanel({ email, caseData, actions, busy, actionError,
           <pre>{caseData.acknowledgement}</pre>
         </article>
       )}
+
+      {/* The scroll target for something new (see useScrollToNew). */}
+      <div ref={below} />
 
       {actionError && <div className="banner banner-error">{actionError}</div>}
 
@@ -125,7 +164,7 @@ export default function CasePanel({ email, caseData, actions, busy, actionError,
         <CalendarApproval caseData={caseData} onAnswer={actions.calendar} busy={busy} t={t} />
       )}
 
-      {["reply_sent", "event_confirmed", "handled_manually"].includes(status) && (
+      {["reply_sent", "event_confirmed", "event_cancelled", "handled_manually"].includes(status) && (
         <ReplyBox onSend={actions.reply} busy={busy} t={t} />
       )}
     </section>

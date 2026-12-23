@@ -59,7 +59,7 @@ _CHECK = [*_MODEL, "check_intro", "guard"]
 NODES = {
     "classify_email": {
         "kind": "model",
-        "settings": ["triage_model", "retry_attempts", "triage_system"],
+        "settings": ["triage_model", "retry_attempts", "triage_system", "triage_confirmed", "triage_cancelled"],
     },
     "auto_response": {"kind": "model", "settings": [*_DRAFT, "auto_response_task"]},
     "answer_general_request": {
@@ -67,16 +67,16 @@ NODES = {
         "settings": [
             *_MODEL, "agent_step_limit", "calendar_max_days", "confidence_threshold",
             "embedding_model", "past_email_threads",
-            "general_system", "follow_up", "draft_system", "guard",
+            "general_system", "follow_up", "cancel_note", "draft_system", "guard",
         ],
         "documents": list(GENERAL_DOCS),
         "tools": ["read_document", "get_calendar", "search_past_emails"],
     },
-    "extract_event_details": {"kind": "model", "settings": [*_MODEL, "extract_system", "guard"]},
+    "extract_event_details": {"kind": "model", "settings": [*_MODEL, "extract_system", "extract_change", "guard"]},
     "check_values": {"kind": "model", "settings": [*_CHECK, "values_task"], "documents": list(VALUES_DOCS)},
     "check_calendar": {
         "kind": "agent",
-        "settings": [*_CHECK, "agent_step_limit", "calendar_max_days", "calendar_task"],
+        "settings": [*_CHECK, "agent_step_limit", "calendar_max_days", "calendar_task", "change_note"],
         "documents": list(CALENDAR_DOCS),
         "tools": ["get_calendar"],
     },
@@ -95,9 +95,9 @@ NODES = {
         "tools": ["search_past_emails"],
     },
     "decide": {"kind": "code", "settings": ["confidence_threshold"]},
-    "draft_confirmation": {"kind": "model", "settings": [*_DRAFT, "confirm_task", "conflicts_note", "earlier_reply_note"]},
-    "draft_questions": {"kind": "model", "settings": [*_DRAFT, "ask_back_task", "conflicts_note", "earlier_reply_note"]},
-    "draft_decline": {"kind": "model", "settings": [*_DRAFT, "decline_task", "conflicts_note", "earlier_reply_note"]},
+    "draft_confirmation": {"kind": "model", "settings": [*_DRAFT, "confirm_task", "confirm_change_task", "change_note", "conflicts_note", "earlier_reply_note"]},
+    "draft_questions": {"kind": "model", "settings": [*_DRAFT, "ask_back_task", "change_note", "conflicts_note", "earlier_reply_note"]},
+    "draft_decline": {"kind": "model", "settings": [*_DRAFT, "decline_task", "change_note", "conflicts_note", "earlier_reply_note"]},
     "human_review": {"kind": "pause", "settings": []},
     "check_reviewer_input": {
         "kind": "model",
@@ -109,7 +109,7 @@ NODES = {
         "kind": "agent",
         "settings": [
             "agent_model", "agent_step_limit", "calendar_max_days", "revise_system", "draft_system",
-            "guard", "conflicts_note", "earlier_reply_note",
+            "guard", "change_note", "conflicts_note", "earlier_reply_note",
         ],
         "tools": ["get_calendar", "change_calendar"],
     },

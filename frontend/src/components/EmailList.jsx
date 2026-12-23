@@ -17,7 +17,7 @@ import StatusLabel from "./StatusLabel.jsx";
 // Statuses that need a volunteer, and statuses where nothing is left to do.
 // "running" is in neither: the assistant is still working on it.
 const TODO = ["new", "error", "waiting_for_review"];
-const DONE = ["reply_sent", "event_confirmed", "handled_manually", "ignored"];
+const DONE = ["reply_sent", "event_confirmed", "event_cancelled", "handled_manually", "ignored"];
 
 // The status filter: each option keeps the emails for which its test is true.
 // The statuses come from the backend (planning/cases.py, case_status).

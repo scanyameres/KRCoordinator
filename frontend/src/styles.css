@@ -506,10 +506,6 @@ input[type="number"] {
   text-align: right;
 }
 
-button.link.diagram-toggle {
-  margin-left: 8px;
-}
-
 /* The drawing fills the space below the title as far as it can without
    being distorted: it grows and shrinks with the panel (drag the bar below
    it). Mermaid limits the width to the drawing's natural size: lifted here. */
@@ -524,9 +520,9 @@ button.link.diagram-toggle {
   height: 100%;
 }
 
-/* The three sizes chosen in the title: "full" uses the rules above; "small"
-   is a low strip (the drawing shrinks to fit); "closed" hides the drawing
-   (the `hidden` attribute), leaving the title. */
+/* The sizes chosen in the title: "small" is a low strip (the drawing shrinks
+   to fit); "closed" hides the drawing (the `hidden` attribute), leaving the
+   title. "full" (the rules above) is the admin page's panel. */
 .diagram-small .diagram-box {
   flex: none;
   height: 120px;
@@ -534,6 +530,15 @@ button.link.diagram-toggle {
 
 .diagram-sizes {
   margin-left: 10px;
+  white-space: nowrap;
+}
+
+/* "✕ Close" of the enlarged diagram: stands out, so it is easy to find. */
+.chip-close,
+.chip-close:hover:not(:disabled) {
+  background: var(--green-dark);
+  color: white;
+  font-weight: 600;
 }
 
 /* "Enlarge": the same panel, laid over the page below the header. */
@@ -670,6 +675,14 @@ button.link.diagram-toggle {
   fill: var(--error-bg);
   stroke: var(--error);
   stroke-width: 2.5px;
+}
+
+/* A check that is done but found a problem or missing information. */
+.compact-drawing .flagged rect,
+.compact-drawing .flagged circle {
+  fill: var(--action-soft);
+  stroke: var(--action);
+  stroke-width: 2px;
 }
 
 .compact-drawing .skipped rect,
@@ -841,6 +854,10 @@ button.link.diagram-toggle {
   background: var(--error);
 }
 
+.dot-flagged {
+  background: var(--action);
+}
+
 .dot-skipped {
   background: var(--skipped);
 }
@@ -891,6 +908,10 @@ button.link.diagram-toggle {
 .tip-waiting {
   background: var(--error-bg);
   color: var(--error-text);
+}
+
+.tip-flagged {
+  background: var(--action-soft);
 }
 
 .tip-skipped {
@@ -1043,6 +1064,22 @@ button.link.diagram-toggle {
   background: var(--action);
   color: var(--text);
   font-weight: 600;
+}
+
+/* Under the equipment: items that are missing or need staff. */
+.equipment-not_available,
+.equipment-unclear {
+  font-weight: 600;
+}
+
+.equipment-on_request {
+  font-size: 0.9em;
+}
+
+/* An event the organiser cancelled: over, nothing to do. */
+.status-event_cancelled {
+  background: #e6e6e6;
+  color: #555;
 }
 
 .status-reply_sent,
@@ -1327,9 +1364,30 @@ button.link.diagram-toggle {
 }
 
 .steps {
-  margin: 0;
+  margin: 4px 0 0;
   padding-left: 20px;
   color: var(--text-soft);
+}
+
+/* "Steps so far": folded away; the title looks like the other headings. */
+.steps-box {
+  margin-top: 16px;
+}
+
+.steps-box summary {
+  cursor: pointer;
+  font-size: 14px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--green-deep);
+}
+
+/* "Open Google Calendar": a small link next to the calendar's title. */
+.calendar-link {
+  margin-left: 8px;
+  font-size: 12.5px;
+  white-space: nowrap;
 }
 
 /* ---------- warnings: sources disagree, facts to review ---------- */
@@ -1898,8 +1956,8 @@ button.help-open:hover:not(:disabled) {
   margin-bottom: 8px;
 }
 
-/* "Report a problem" button in the header: small tools icon before the text */
-button.link.report-button {
+/* A button in the header with a small icon before the text (Icons.jsx) */
+button.link.icon-button {
   display: inline-flex;
   align-items: center;
   gap: 5px;

@@ -5,7 +5,10 @@
 // Buttons: Send (as it is, or the volunteer's version), Reject (handle it
 // by hand) and Ask for a rewrite. When the draft confirms an event, "Send"
 // is "Confirm event and send" (the event goes into the calendar after
-// sending), and "Send without confirming yet" sends the text only.
+// sending), and "Send without confirming yet" sends the text only. When the
+// organiser wants to change or cancel their event, the button is "Move event
+// and send", "Confirm change and send" or "Cancel event and send", and the box
+// above it says what changes in the calendar.
 // Each button has a (?) next to it that explains it. To override the
 // assistant's doubts, staff use "Edit details" in the right column.
 
@@ -27,9 +30,11 @@ export default function DraftReview({ caseData, onAnswer, busy, locked = false, 
 
   const edited = text.trim() !== caseData.draft.trim();
 
-  // The draft confirms an event that is not in the calendar yet: sending it
-  // puts the event into the calendar, unless "Send without confirming yet".
-  const confirms = caseData.path === "event" && caseData.decision === "confirm" && !caseData.calendar_event;
+  // The draft confirms a new event, a change of a confirmed one, or a
+  // cancellation: sending it updates the calendar, unless "Send without
+  // confirming yet".
+  const confirms = caseData.cancelling || (caseData.in_planning && caseData.decision === "confirm");
+  const button = confirmButton(caseData); // the text of that button; its help is the same key + "Help"
 
   // An unchanged draft is approved as it is; a changed one is sent as an edit.
   // `confirm` false: the event stays out of the calendar.
@@ -99,15 +104,15 @@ export default function DraftReview({ caseData, onAnswer, busy, locked = false, 
           <>
             <span className="with-help">
               <button className="confirm" disabled={disabled || !text.trim()} onClick={() => approve(true)}>
-                {t("confirmAndSend")}
+                {t(button)}
               </button>
-              <HelpIcon text={t("confirmAndSendHelp")} label={t("help")} />
+              <HelpIcon text={t(`${button}Help`)} label={t("help")} />
             </span>
             <span className="with-help">
               <button disabled={disabled || !text.trim()} onClick={() => approve(false)}>
-                {t("sendOnly")}
+                {t(caseData.cancelling ? "sendOnlyCancel" : "sendOnly")}
               </button>
-              <HelpIcon text={t("sendOnlyHelp")} label={t("help")} />
+              <HelpIcon text={t(caseData.cancelling ? "sendOnlyCancelHelp" : "sendOnlyHelp")} label={t("help")} />
             </span>
           </>
         ) : (
@@ -146,19 +151,48 @@ export default function DraftReview({ caseData, onAnswer, busy, locked = false, 
   );
 }
 
-// What sending does to the calendar, for an event not confirmed yet: with the
-// decision "confirm" the event goes in; otherwise it does not, whatever the
-// text says (e.g. the volunteer wrote a confirmation but a check disagrees).
+// Which text the button has that sends the draft and updates the calendar.
+function confirmButton(caseData) {
+  if (caseData.cancelling) return "cancelAndSend";
+  if (!caseData.changing) return "confirmAndSend";
+  const moves = caseData.calendar_plan.some(
+    ({ entry, session }) =>
+      entry && session &&
+      (entry.date !== session.date || entry.start !== session.start || entry.end !== session.end),
+  );
+  return moves ? "moveAndSend" : "confirmChangeAndSend";
+}
+
+// What sending does to the calendar, for an event still to be confirmed: with
+// the decision "confirm" the event goes in (or its entries are changed);
+// otherwise nothing happens, whatever the text says (e.g. the volunteer wrote
+// a confirmation but a check disagrees). The backend works out the changes,
+// one per date (`calendar_plan` in nodes.py).
 function CalendarOnSend({ caseData, t }) {
-  if (caseData.path !== "event" || caseData.calendar_event) return null;
-  if (caseData.decision === "confirm") {
-    // One calendar entry per date of the event.
-    return (
-      <p className="banner banner-info">
-        {t("calendarOnSend")}{" "}
-        {caseData.sessions.map((s) => `${s.date} · ${s.start}–${s.end}`).join(" | ")}
-      </p>
-    );
+  if (!caseData.in_planning && !caseData.cancelling) return null;
+  if (!caseData.cancelling && caseData.decision !== "confirm") {
+    return <p className="muted">{t(caseData.changing ? "noChangeOnSend" : "noCalendarOnSend")}</p>;
   }
-  return <p className="muted">{t("noCalendarOnSend")}</p>;
+  const changes = caseData.calendar_plan.filter((item) => item.action !== "keep");
+  if (changes.length === 0) {
+    return <p className="banner banner-info">{t(caseData.cancelling ? "calendarNothing" : "calendarStays")}</p>;
+  }
+  return (
+    <div className="banner banner-info">
+      {t(caseData.changing || caseData.cancelling ? "calendarChangeOnSend" : "calendarOnSend")}
+      {changes.map((item, index) => (
+        <div key={index}>
+          {(caseData.changing || caseData.cancelling) && <strong>{t(`plan_${item.action}`)}: </strong>}
+          {item.entry && whenText(item.entry, item.entry.title)}
+          {item.entry && item.session && " → "}
+          {item.session && whenText(item.session, item.title)}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+// One date as text, e.g. "2027-02-18 · 19:00–21:00 · Seed swap evening".
+function whenText(time, title) {
+  return `${time.date} · ${time.start}–${time.end} · ${title}`;
 }

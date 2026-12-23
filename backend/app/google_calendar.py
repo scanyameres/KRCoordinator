@@ -8,9 +8,13 @@ This module only translates between Google's event format and ours. The rest
 of the application never calls it directly: it goes through
 `calendar_store.py`, which keeps the same functions for both sources.
 
-Our event:    {"id", "date", "start", "end", "title", "case_id"?}
-Google event: {"id", "summary", "start": {"dateTime"}, "end": {"dateTime"},
-               "extendedProperties": {"private": {"case_id"}}}
+Our event:    {"id", "date", "start", "end", "title", "description"?, "case_id"?}
+Google event: {"id", "summary", "description", "start": {"dateTime"},
+               "end": {"dateTime"}, "extendedProperties": {"private": {"case_id"}}}
+
+The description (what happens, and who organises it) is only written, never
+read back: the app does not need it, and a change of date or title (PATCH)
+leaves it as it is in Google.
 
 The case id is stored as a "private extended property": invisible in the
 Google Calendar interface, but kept with the event and returned to the app.
@@ -54,6 +58,12 @@ def _session():
 def _url(event_id: str = "") -> str:
     base = f"https://www.googleapis.com/calendar/v3/calendars/{quote(GOOGLE_CALENDAR_ID)}/events"
     return f"{base}/{quote(event_id)}" if event_id else base
+
+
+def calendar_link() -> str:
+    """A link that opens the calendar in Google Calendar (for the interface).
+    It shows the events to anyone signed in with an account it is shared with."""
+    return f"https://calendar.google.com/calendar/r?cid={quote(GOOGLE_CALENDAR_ID)}"
 
 
 def _call(method: str, url: str, **kwargs) -> dict:
@@ -105,6 +115,8 @@ def _to_google(event: dict) -> dict:
         "start": {"dateTime": f"{day}T{start:%H:%M}:00", "timeZone": TIMEZONE},
         "end": {"dateTime": f"{end_day}T{end:%H:%M}:00", "timeZone": TIMEZONE},
     }
+    if event.get("description"):
+        body["description"] = event["description"]
     if event.get("case_id"):
         body["extendedProperties"] = {"private": {"case_id": event["case_id"]}}
     return body

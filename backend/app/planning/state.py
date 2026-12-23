@@ -34,8 +34,9 @@ class CheckResult(BaseModel):
     )
     notes: str = Field(
         description=(
-            "Two to four sentences in English for the volunteer: what you "
-            "found, answers to the organiser's questions, and what is missing."
+            "Notes in English for the volunteer: what you found, answers to the "
+            "organiser's questions, and what is missing. Two to four sentences, "
+            "or keywords if your task asks for them."
         )
     )
     confidence: float = Field(
@@ -64,11 +65,38 @@ class CheckResult(BaseModel):
     )
 
 
+class EquipmentItem(BaseModel):
+    """One thing the organiser asked for, and whether the Kulturraum has it."""
+
+    item: str = Field(description="The item in English, with the number if one was named, e.g. 'two projectors'.")
+    availability: Literal["available", "on_request", "unclear", "not_available"] = Field(
+        description=(
+            "'available': listed as always available, in the number asked for, or "
+            "staff said in a staff note that it is fine. 'on_request': listed as "
+            "on request. 'unclear': listed, but more or something other than "
+            "listed is asked for (e.g. two projectors when one is listed). "
+            "'not_available': the Kulturraum information does not list it."
+        )
+    )
+
+
+class InfrastructureCheck(CheckResult):
+    """What the room check found: a CheckResult, plus a verdict per item."""
+
+    equipment_items: list[EquipmentItem] = Field(
+        default_factory=list,
+        description=(
+            "Every piece of furniture or technology the organiser wants from the "
+            "Kulturraum, one entry each. Not what they bring themselves."
+        ),
+    )
+
+
 class PastCase(BaseModel):
     """One earlier conversation that resembles the current request."""
 
     thread_id: str = Field(description="The id of the past conversation, as given by the search.")
-    why: str = Field(description="One short sentence in English: how it is similar, and how it went.")
+    why: str = Field(description="A few keywords in English: how it is similar, and how it went.")
 
 
 class PastReply(BaseModel):
@@ -215,6 +243,26 @@ def all_sessions(event: dict | None) -> list[dict]:
         for s in event.get("further_sessions") or []
     ]
     return [first, *further] if any(first.values()) or further else []
+
+
+def with_calendar_dates(event: dict, entries: list[dict]) -> dict:
+    """The event details with the dates and times of its calendar entries.
+
+    For a confirmed event the calendar says when it takes place, also after a
+    volunteer moved an entry (by hand or with a change request).
+    """
+    if not entries:
+        return event
+    first, *further = entries
+    return {
+        **event,
+        "date": first["date"],
+        "start_time": first["start"],
+        "end_time": first["end"],
+        "further_sessions": [
+            {"date": e["date"], "start_time": e["start"], "end_time": e["end"]} for e in further
+        ],
+    }
 
 
 def missing_details(event: dict | None) -> list[str]:
@@ -486,8 +534,9 @@ class Revision(BaseModel):
     )
 
 
-# "answer" is the decision on the general path; the other three come from `decide`.
-Decision = Literal["confirm", "ask_back", "decline", "answer"]
+# "answer" and "cancel" are the decisions on the general path; the other three
+# come from `decide`.
+Decision = Literal["confirm", "ask_back", "decline", "answer", "cancel"]
 
 
 class CaseState(TypedDict):
@@ -507,12 +556,24 @@ class CaseState(TypedDict):
     # - the path this run takes: "event" (details, checks, decision) or
     #   "general" (answered from the documents). A request to host an event
     #   takes the event path until it is confirmed; later emails about the
-    #   confirmed event are answered on the general path.
+    #   confirmed event are answered on the general path, unless they ask to
+    #   change it (`changing`).
     calendar_event: dict | None
     # All calendar entries of this case, earliest first: an event with several
     # dates has one entry per date. `calendar_event` is the first of them.
     calendar_events: list[dict] | None
     path: Literal["event", "general"] | None
+    # The change round of a confirmed event: True from the email that asks to
+    # change it (another date, more people, ...) until the change is confirmed,
+    # declined or withdrawn. `event` then holds the details as requested,
+    # `confirmed_event` those that were confirmed before, and the calendar
+    # keeps the old entries until the change is confirmed (`add_to_calendar`).
+    changing: bool | None
+    confirmed_event: dict | None
+    # The organiser cancels the event, or withdraws the request: "requested"
+    # from that email on, "done" once a volunteer sent the confirmation of it
+    # and the calendar entries are deleted. None otherwise.
+    cancellation: Literal["requested", "done"] | None
 
     # Set by `classify_email`: True if a first short reply has to be sent in
     # this run. That is when the answer will take the team some days and no
@@ -546,7 +607,7 @@ class CaseState(TypedDict):
     in_discussion: list[str]
 
     # Set by `decide` from the missing details and the three checks, or
-    # "answer" on the general path.
+    # "answer" or "cancel" on the general path.
     decision: Decision | None
     # Who made the decision in `decide`: "checks" (the rules over the check
     # results) or "staff" (a volunteer said "confirm it" or "decline it").
@@ -620,7 +681,8 @@ class CaseState(TypedDict):
     send_only: bool | None
 
     # Where the case stands: "in_review", "reply_sent", "event_confirmed"
-    # (confirmation sent and event in the calendar) or "handled_manually".
+    # (confirmation sent and event in the calendar), "event_cancelled" or
+    # "handled_manually".
     status: str | None
 
     # Trail of what happened, for the volunteer. `operator.add` is the reducer:

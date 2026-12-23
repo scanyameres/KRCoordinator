@@ -115,8 +115,8 @@ DIAGRAM_DESCRIPTIONS = {
         "Sendet die freigegebene Antwort (in dieser Demo simuliert).",
     ),
     "add_to_calendar": (
-        "Puts the confirmed event into the calendar.",
-        "Trägt die zugesagte Veranstaltung in den Kalender ein.",
+        "Puts the confirmed event into the calendar, moves its entry when a change is confirmed, or deletes it after a cancellation.",
+        "Trägt die zugesagte Veranstaltung in den Kalender ein , verschiebt ihren Eintrag bei einer Änderung oder löscht ihn nach einer Absage.",
     ),
 }
 

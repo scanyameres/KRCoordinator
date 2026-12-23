@@ -8,9 +8,17 @@
 //   - for any other request, and for a later email about a confirmed event:
 //     the assistant's notes on its answer
 //   - the notes of a check are cut to two lines; "Expand" shows all of them
+//     (for the past emails also the list of similar conversations)
+//   - with Google Calendar: links that open it (the calendar check, and the
+//     sign that all dates are in the calendar)
 //   - a warning if sources disagree, and the trail of steps taken so far
+//     (folded away until clicked)
 //   - "Staff to decide": the points staff should decide before the event is
 //     confirmed (worked out by the backend, `staff_reasons` in nodes.py)
+//   - "Rules and values": a row under the details with the result of the
+//     values check (fits / unclear / doesn't fit), coloured like a detail.
+//     Not a detail of the event, so it cannot be edited; staff accept a
+//     doubt about it with its tick box in "Edit details"
 //   - for an event with several dates: every date, a taken one in red
 //   - "Edit details": the one place where staff override the assistant,
 //     while a draft waits for review. The form has
@@ -70,12 +78,17 @@ export default function CaseInfo({ caseData, onAnswer, busy, t }) {
         </div>
       )}
 
-      <h2>{t("steps")}</h2>
-      <ol className="steps">
-        {caseData.steps.map((step, index) => (
-          <li key={index}>{step}</li>
-        ))}
-      </ol>
+      {/* Folded away until clicked: most volunteers do not need it. */}
+      <details className="steps-box">
+        <summary>
+          {t("steps")} ({caseData.steps.length})
+        </summary>
+        <ol className="steps">
+          {caseData.steps.map((step, index) => (
+            <li key={index}>{step}</li>
+          ))}
+        </ol>
+      </details>
     </section>
   );
 }
@@ -87,13 +100,12 @@ function EventInfo({ caseData, started, onAnswer, busy, t }) {
   const [values, setValues] = useState({}); // the form's values, by detail name
   const requestedDates = caseData.sessions.map((session) => session.date).filter(Boolean);
   const entries = caseData.calendar_events; // set once the event is confirmed
-  // Details can be edited while a draft of an event request waits for
-  // review, and the event is not in the calendar yet.
+  // Details can be edited while a draft waits for review and the event, or a
+  // change of a confirmed event, is not confirmed yet.
   const canEdit =
     caseData.status === "waiting_for_review" &&
     caseData.review_type === "draft" &&
-    caseData.path === "event" &&
-    !caseData.calendar_event;
+    caseData.in_planning;
 
   // Another case selected, or the review is over: leave the form.
   useEffect(() => {
@@ -155,6 +167,7 @@ function EventInfo({ caseData, started, onAnswer, busy, t }) {
               ? t("inCalendar")
               : t(`calendarAllIn_${caseData.calendar_source}`).replace("{n}", entries.length)}
           </strong>
+          {caseData.calendar_url && <CalendarLink url={caseData.calendar_url} t={t} />}
           {entries.map((entry) => (
             <div key={entry.id}>
               {entry.date} · {entry.start}–{entry.end} · {entry.title}
@@ -172,6 +185,11 @@ function EventInfo({ caseData, started, onAnswer, busy, t }) {
           )}
         </div>
       )}
+      {/* The organiser wants to change the confirmed event: the details below
+          are the wished ones, the calendar entry above still holds. */}
+      {caseData.changing && <p className="banner banner-info">{t("changingNote")}</p>}
+      {caseData.cancelling && <p className="banner banner-warning">{t("cancellingNote")}</p>}
+      {caseData.event_status === "cancelled" && <p className="banner banner-info">{t("cancelledNote")}</p>}
       {caseData.staff_reasons.length > 0 && (
         <div className="banner banner-staff">
           <span className="with-help">
@@ -213,11 +231,24 @@ function EventInfo({ caseData, started, onAnswer, busy, t }) {
                 ) : (
                   <DetailValue detail={detail} started={started} t={t} />
                 )}
+                {/* Equipment that is missing, unclear or only on request. */}
+                {!editing && Object.entries(detail.items).map(([kind, items]) =>
+                  items.length > 0 && (
+                    <div key={kind} className={`equipment-${kind}`}>
+                      {t(`equipment_${kind}`)} {items.join(", ")}
+                    </div>
+                  ),
+                )}
+                {/* A change of a confirmed event: the value confirmed before. */}
+                {detail.before !== null && !editing && (
+                  <span className="muted"> ({t("detailBefore")} {detail.before === true ? t("yes") : detail.before === false ? t("no") : detail.before})</span>
+                )}
                 {detail.by_staff && !editing && <span className="by-staff">{t("byStaff")}</span>}
                 {detail.accepted && !editing && <span className="by-staff">{t("acceptedByStaff")}</span>}
               </td>
             </tr>
           ))}
+          <ValuesRow caseData={caseData} started={started} t={t} />
         </tbody>
       </table>
       {canEdit && !editing && (
@@ -279,6 +310,7 @@ function EventInfo({ caseData, started, onAnswer, busy, t }) {
             label={check && t(check.skipped ? "check_skipped" : `check_${check.status}`)}
             labelClass={check && (check.skipped ? "check-skipped" : `check-${check.status}`)}
             check={check}
+            more={name === "past_emails" && check && <PastEmails check={check} t={t} />}
             t={t}
             action={
               <>
@@ -287,6 +319,7 @@ function EventInfo({ caseData, started, onAnswer, busy, t }) {
                     {t(showCalendar ? "calendarHide" : "calendarShow")}
                   </button>
                 )}
+                {name === "calendar" && caseData.calendar_url && <CalendarLink url={caseData.calendar_url} t={t} />}
                 {caseData.accepted.includes(key) && <span className="by-staff">{t("acceptedByStaff")}</span>}
               </>
             }
@@ -294,7 +327,6 @@ function EventInfo({ caseData, started, onAnswer, busy, t }) {
             {name === "calendar" && showCalendar && (
               <CalendarPreview requestedDates={requestedDates} caseId={caseData.id} t={t} />
             )}
-            {name === "past_emails" && check && <PastEmails check={check} t={t} />}
           </Check>
         );
       })}
@@ -302,12 +334,22 @@ function EventInfo({ caseData, started, onAnswer, busy, t }) {
   );
 }
 
+// A link that opens the Google calendar in a new browser tab.
+function CalendarLink({ url, t }) {
+  return (
+    <a className="calendar-link" href={url} target="_blank" rel="noreferrer">
+      {t("openGoogleCalendar")}
+    </a>
+  );
+}
+
 // One check: a head line (name, result, confidence) and the notes. The notes
 // are cut to two lines until "Expand" is clicked.
 //   check     the result from the API ({ notes, confidence, ... }), or null
 //   action    an extra link in the head line (e.g. "Show calendar")
+//   more      shown below the notes only after "Expand" (e.g. the past emails)
 //   children  shown below the notes (e.g. the calendar)
-function Check({ title, label, labelClass, check, action, children, t }) {
+function Check({ title, label, labelClass, check, action, more, children, t }) {
   const [expanded, setExpanded] = useState(false);
   return (
     <div className="check">
@@ -327,6 +369,7 @@ function Check({ title, label, labelClass, check, action, children, t }) {
         {action}
       </div>
       <p className={check ? (expanded ? "" : "clamp") : "muted"}>{check ? check.notes : "–"}</p>
+      {expanded && more}
       {children}
     </div>
   );
@@ -392,6 +435,31 @@ function Sessions({ caseData, t }) {
         ))}
       </ul>
     </div>
+  );
+}
+
+// The row "Rules and values" in the details table: does the event fit the
+// Kulturraum's rules and values? The result of the values check, coloured
+// like a detail: green fits, amber unclear, red doesn't fit. Accepted by
+// staff counts as fitting.
+function ValuesRow({ caseData, started, t }) {
+  const check = caseData.checks.values;
+  const accepted = caseData.accepted.includes("check:values_check");
+  let status = null;
+  if (check && !check.skipped) {
+    if (accepted || check.status === "ok") status = "confirmed";
+    else if (check.status === "problem") status = "rejected";
+    else status = "in_discussion";
+  }
+  const words = { confirmed: "valuesFit", rejected: "valuesProblem", in_discussion: "valuesUnclear" };
+  return (
+    <tr className={started && status ? `detail-${status}` : ""}>
+      <th>{t("detail_values")}</th>
+      <td>
+        {status ? t(words[status]) : <span className="muted">–</span>}
+        {accepted && <span className="by-staff">{t("acceptedByStaff")}</span>}
+      </td>
+    </tr>
   );
 }
 

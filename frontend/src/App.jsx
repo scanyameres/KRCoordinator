@@ -47,6 +47,7 @@ import { ResizableSide, SplitColumn } from "./components/Layout.jsx";
 import LockedPage from "./components/LockedPage.jsx";
 import AdminPage from "./components/AdminPage.jsx";
 import ReportProblem from "./components/ReportProblem.jsx";
+import { EnvelopeIcon, GearIcon } from "./components/Icons.jsx";
 // The Kulturraum logo. Importing a picture gives its address (a text), which
 // goes into <img src=...>; Vite puts the file into the built site.
 // The source file is frontend/design/kr_logo_bckg.png; this is a copy.
@@ -69,7 +70,7 @@ export default function App() {
   const [apiReachable, setApiReachable] = useState(true);
   const [actionError, setActionError] = useState("");
   const [busy, setBusy] = useState(false); // true while a button's request is on its way
-  const [diagramSize, setDiagramSize] = useState("full"); // "full", "small" or "closed"
+  const [diagramSize, setDiagramSize] = useState("small"); // "small" or "closed"
   const [view, setView] = useState("cases"); // "cases" (the main page) or "admin"
 
   // t("key") returns a text in the chosen language.
@@ -272,7 +273,8 @@ export default function App() {
             context={{ language, action_error: actionError, api_reachable: apiReachable, case_status: caseData?.status }}
             t={t}
           />
-          <button className="link" onClick={() => setView(view === "admin" ? "cases" : "admin")}>
+          <button className="link icon-button" onClick={() => setView(view === "admin" ? "cases" : "admin")}>
+            {view === "admin" ? <EnvelopeIcon /> : <GearIcon />}
             {t(view === "admin" ? "backToCases" : "admin")}
           </button>
           <span className="muted">
@@ -313,8 +315,8 @@ export default function App() {
           </div>
         </ResizableSide>
         <div className="centre">
-          {/* A small or closed diagram sets its own height; the case gets the rest. */}
-          <SplitColumn initialShare={0.35} fixedTop={diagramSize !== "full"} t={t}>
+          {/* The diagram (small or closed) sets its own height; the case gets the rest. */}
+          <SplitColumn initialShare={0.35} fixedTop t={t}>
             <GraphDiagram
               layout={diagram.layout}
               descriptions={diagram.descriptions}

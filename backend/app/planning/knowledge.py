@@ -222,12 +222,12 @@ def change_calendar(
     # thread_id is the id of the case, which links a new event to the case.
     report_tool_use("change_calendar", f"{action} {event_id or title or ''}")
     try:
-        if action == "add":
-            if not (date and start and end and title):
-                return "Error: 'add' needs date, start, end and title."
         # Events are always in the future (also when moving one).
         if date and action in ("add", "update") and date < _today_text():
             return f"Error: {date} is in the past (today is {_today_text()}). Use a future date."
+        if action == "add":
+            if not (date and start and end and title):
+                return "Error: 'add' needs date, start, end and title."
             case_id = config["configurable"]["thread_id"] if this_conversation else None
             event = calendar_store.add_event(date, start, end, title, case_id)
             return f"Added: {_describe(event)}"

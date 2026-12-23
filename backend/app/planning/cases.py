@@ -32,6 +32,10 @@ from app.planning.knowledge import calendar_change_preview
 from app.planning.nodes import (
     accepted,
     all_conflicts,
+    equipment_with,
+    calendar_plan,
+    cancelling,
+    in_planning,
     is_series,
     on_event_path,
     rejected_dates,
@@ -50,7 +54,7 @@ from app.settings import get
 
 
 # The statuses in which a run has ended and the next email can come in.
-ANSWERED = ("reply_sent", "event_confirmed", "handled_manually")
+ANSWERED = ("reply_sent", "event_confirmed", "event_cancelled", "handled_manually")
 # Statuses of a case whose event is still being planned: its dates are held
 # as tentative (orange), and staff may still have to decide something.
 PLANNING = ("running", "error", "waiting_for_review", "reply_sent")
@@ -113,11 +117,13 @@ def acceptable(state: dict) -> list[str]:
     """The doubts a volunteer can "Accept" right now, as keys (see
     `accepted` in nodes.py): every point under "Staff to decide", every
     check that is not plainly ok, and every detail in discussion or ruled out.
+    Not the past-emails check: it informs the draft but decides nothing, so
+    there is nothing to accept.
     """
-    if not on_event_path(state) or state.get("calendar_event") or not state.get("event"):
+    if not in_planning(state) or not state.get("event"):
         return []
     keys = [item["key"] for item in staff_reasons(state)]
-    for name in ("values_check", "calendar_check", "infrastructure_check", "past_emails_check"):
+    for name in ("values_check", "calendar_check", "infrastructure_check"):
         check = state.get(name) or {}
         unsure = check.get("status", "ok") != "ok" or check.get("confidence", 1) < get("confidence_threshold")
         if check and not check.get("skipped") and unsure and not accepted(state, f"check:{name}"):
@@ -132,7 +138,7 @@ def acceptable(state: dict) -> list[str]:
 def taken_dates(state: dict) -> list[str]:
     """The dates of the event the calendar check found taken (and staff
     have not accepted yet), e.g. ["2027-01-20"]. Empty if none."""
-    if not on_event_path(state) or state.get("calendar_event"):
+    if not in_planning(state):
         return []
     taken = set(rejected_dates(state))
     sessions = all_sessions(state.get("event"))
@@ -162,8 +168,8 @@ def check_review_answer(state: dict, answer: dict) -> dict:
     """
     if answer["action"] != "details":
         return answer
-    if not on_event_path(state) or state.get("calendar_event"):
-        raise CaseError("This works only for an event request that is not in the calendar yet.")
+    if not in_planning(state):
+        raise CaseError("This works only for an event request, or a change of an event, that is not confirmed yet.")
     accept = list(dict.fromkeys(answer.get("accept") or []))
     if any(key not in acceptable(state) for key in accept):
         raise CaseError("A point cannot be accepted (any more). Please reload the case.")
@@ -318,6 +324,8 @@ def case_status(case_id: str) -> str:
     reply_sent          a reply was sent; waiting for the sender's answer
     event_confirmed     the confirmation was sent and the event is in the
                         calendar; the conversation may still go on
+    event_cancelled     the organiser cancelled, we confirmed it, and the
+                        event is no longer in the calendar
     handled_manually    a volunteer rejected the draft and took over
     ignored             the email asks the Kulturraum for nothing (a bill, a
                         payment confirmation, spam): no reply, no draft
@@ -347,6 +355,7 @@ def event_status(case_id: str, state: dict | None = None) -> str | None:
     confirmed_by_staff  the event is in the calendar because a volunteer said
                         "confirm it" (`decided_by` is "staff"), even though a
                         check still had doubts
+    cancelled           the organiser cancelled it and we confirmed that
     None                not in the calendar (still in planning, declined, or
                         not an event)
 
@@ -354,10 +363,12 @@ def event_status(case_id: str, state: dict | None = None) -> str | None:
     longer confirmed. `case_status` says where the conversation stands; after
     the confirmation it can go on (e.g. "waiting for review" for a follow-up).
     """
-    if not events_of_case(case_id):
-        return None
     if state is None:
         state = get_graph().get_state(config_for(case_id)).values
+    if state.get("cancellation") == "done":
+        return "cancelled"
+    if not events_of_case(case_id):
+        return None
     return "confirmed_by_staff" if state.get("decided_by") == "staff" else "confirmed"
 
 
@@ -418,7 +429,9 @@ def not_applicable(state: dict) -> list[str]:
     if state.get("path") == "ignored":  # the run ends right after triage
         return [name for name in get_graph().nodes if name not in ("__start__", "classify_email")]
     if state.get("path") == "general":
-        return skipped + ["extract_event_details", *CHECKS, "decide", *DRAFTERS, "add_to_calendar"]
+        # A cancellation deletes the calendar entries in `add_to_calendar`.
+        calendar = [] if state.get("decision") == "cancel" else ["add_to_calendar"]
+        return skipped + ["extract_event_details", *CHECKS, "decide", *DRAFTERS, *calendar]
     if state.get("path") != "event":
         return []
     skipped.append("answer_general_request")
@@ -473,17 +486,28 @@ def case_view(case_id: str) -> dict:
     asks_back = state.get("decision") == "ask_back" and bool(state.get("draft"))
     rejected = rejected_details(state) if triaged else []
     staff_set = state.get("staff_details") or {}
+    # In a change round: the confirmed values, to show what would change.
+    confirmed = (state.get("confirmed_event") or {}) if state.get("changing") else {}
     details = []
     for name in DETAIL_NAMES:
         # Not called `status`: that name holds the case's status (returned below).
         detail_state = detail_status(event, name, rejected)
+        # Equipment that is not simply there: which items, and an unclear one
+        # makes the row orange (a missing one is "rejected": red).
+        items = {}
+        if name == "equipment" and triaged:
+            items = {kind: equipment_with(state, kind) for kind in ("not_available", "unclear", "on_request")}
+            if items["unclear"] and detail_state == "confirmed":
+                detail_state = "in_discussion"
         details.append({
+            "items": items,
             "name": name,
             "value": event.get(name),
             "mandatory": name in MANDATORY_DETAILS,
             "yes_no": name in YES_NO_DETAILS,  # the edit form shows a yes/no choice
             "status": detail_state,
             "asked": asks_back and detail_state == "missing",
+            "before": confirmed[name] if name in confirmed and confirmed[name] != event.get(name) else None,
             "by_staff": name in staff_set,  # set by a volunteer ("Edit details")
             "accepted": f"detail:{name}" in (state.get("accepted") or []),  # "Accept"
         })
@@ -512,10 +536,22 @@ def case_view(case_id: str) -> dict:
         "calendar_missing": calendar_missing(case_id, state),
         # Where the calendar is ("google" or "local"), for that sign.
         "calendar_source": "google" if calendar_store.USE_GOOGLE else "local",
+        # A link that opens the Google calendar (None for the local file).
+        "calendar_url": calendar_store.calendar_link(),
         # All its entries: an event with several dates has one entry per date.
         "calendar_events": state.get("calendar_events")
         or [e for e in [state.get("calendar_event")] if e],
         "path": state.get("path"),
+        # True while the event still has to be confirmed: a new request, or a
+        # confirmed event the organiser wants to change (`changing`).
+        "in_planning": in_planning(state),
+        "changing": bool(state.get("changing")) and in_planning(state),
+        # True while a cancellation by the organiser waits to be confirmed.
+        "cancelling": cancelling(state),
+        # What sending a confirmation will do to the calendar, per date.
+        "calendar_plan": calendar_plan(state, events_of_case(case_id))
+        if in_planning(state) or cancelling(state)
+        else [],
         "acknowledgement": state.get("acknowledgement"),
         # False for a case from before first replies were sent automatically.
         "acknowledgement_sent": was_sent(case_id, state.get("acknowledgement") or ""),
@@ -634,7 +670,8 @@ def tentative_holds(except_case: str | None = None) -> list[dict]:
 
     Worked out from the open cases, nothing is stored: every date the
     organiser asked for (all dates of the event) holds while the case is in
-    planning, unless the calendar check found it taken. A declined request,
+    planning, unless the calendar check found it taken. The new date of a
+    confirmed event the organiser wants to move holds too. A declined request,
     a confirmed event (it is in the calendar) and a case handled by hand hold
     nothing. Dates we only offered are not in the event, so they hold nothing.
 
@@ -649,15 +686,18 @@ def tentative_holds(except_case: str | None = None) -> list[dict]:
         state = get_graph().get_state(config_for(case_id)).values
         if (
             not state
-            or not on_event_path(state)
-            or state.get("calendar_event")
+            or not in_planning(state)
             or state.get("decision") == "decline"
             or case_status(case_id) not in PLANNING
         ):
             continue
         taken = rejected_dates(state)
         title = (state.get("event") or {}).get("title") or email["subject"]
+        # Dates already booked for this event need no hold (a change round).
+        booked = {(e["date"], e["start"], e["end"]) for e in state.get("calendar_events") or []}
         for session in all_sessions(state.get("event")):
+            if (session["date"], session["start"], session["end"]) in booked:
+                continue
             if session["date"] and session["date"] not in taken:
                 holds.append({**session, "title": title, "case_id": case_id})
     return holds

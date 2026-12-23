@@ -83,5 +83,19 @@
     "received_at": "2026-12-09T18:44:00+01:00",
     "references": ["<fake-009@example.org>"],
     "body": "Hello again,\n\nunfortunately two of us cannot make it on 18 February after all. Could we move the seed swap evening one week later, to Wednesday 24 February, same time (19:00 to 21:00)? Everything else stays the same.\n\nSorry for the extra work, and thanks!\nLena Vogt"
+  },
+  {
+    "message_id": "<fake-013@example.org>",
+    "sender": "Jonas Weber <jonas.weber@example.org>",
+    "subject": "How to get there",
+    "received_at": "2026-12-20T10:05:00+01:00",
+    "body": "Hi,\n\nI'd like to visit one of your events in January but I don't have a car. How do I get to you by public transport? And when is the room usually open?\n\nThanks,\nJonas Weber"
+  },
+  {
+    "message_id": "<fake-014@example.org>",
+    "sender": "Ingrid Schmitt <ingrid.schmitt@example.org>",
+    "subject": "Strickgruppe",
+    "received_at": "2026-12-21T16:40:00+01:00",
+    "body": "Hallo,\n\nich habe gesehen, dass es bei euch einen Strick-Treff gibt. Muss ich mich dafür anmelden, oder kann ich einfach vorbeikommen?\n\nViele Grüße\nIngrid Schmitt"
   }
 ]

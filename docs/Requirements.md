@@ -38,7 +38,7 @@ Our focus is event planning. When a human opens the app, they will most likely s
 Eventually, answers will come back from the organiser and will be shown as any other email in the GUI. When the user decides that the agent should work on it,
 
 6. Again, the agent reviews if the event is suitable and if all necessary information is given, and repeats steps 2,3,4 if necessary.
-7. If all the information is ready and correct and calendar is agreed, confirm and send the participation documents "Terms and conditions" (the usage agreement, *Nutzungsvereinbarung*) and "Organizer form" (the event request form, *Datenblatt für Veranstaltungsanmeldungen*). Together they hold the mandatory information about the event; the organiser fills them in, signs, and returns them. The confirmed event is added to the calendar, and the planning ends there. The conversation may continue: later emails are answered without checking or confirming the event again.
+7. If all the information is ready and correct and calendar is agreed, confirm and send the participation documents "Terms and conditions" (the usage agreement, *Nutzungsvereinbarung*) and "Organizer form" (the event request form, *Datenblatt für Veranstaltungsanmeldungen*). Together they hold the mandatory information about the event; the organiser fills them in, signs, and returns them. The confirmed event is added to the calendar, and the planning ends there. The conversation may continue: later emails are answered without checking or confirming the event again, unless they ask to change the event (point 9).
 8. Create flyer on if necessary; add event in iCal and Wordpress if necessary
 
 An organiser may also write a new email instead of answering. Before a new
@@ -58,6 +58,8 @@ lists it, and the volunteer chooses Keep, Edit or Cancel for each item:
   end date if one is known ("this week only 10 chairs", "closed in January"),
   and is ignored after that day. A fact without an end date stays until the
   staff remove it from the list;
+- whether the room is free on a certain day is never such a fact: the calendar
+  says it;
 - nothing typed in the interface changes the Kulturraum documents. A fact
   meant to last is written into the documents by hand, then removed from the
   list, so that wrong facts cannot hide in the documents;
@@ -79,8 +81,10 @@ does not rely on either, marks the draft as uncertain and shows a warning.
 
 Alternatively, for an existing event there can also be modifications:
 
-9. Request to modify text, flyer, date, etc.
-10. Request to cancel a scheduled event.
+9. Request to modify text, flyer, date, etc. (Built for the event details: date, time, further dates, number of people, equipment, title.) The new details are read and checked like a new request. The old booking stays valid, and the case says so, until a volunteer presses "Move event and send" (or "Confirm change and send" if the date stays); before that, the draft shows what will change in the calendar. The same entry is then moved, and the event details show the new values. If the new date is taken, the draft offers others. If the organiser withdraws the wish, the confirmed details come back.
+10. Request to cancel a scheduled event, or to withdraw a request still in planning. (Built.) The assistant drafts the confirmation of the cancellation; "Cancel event and send" sends it and deletes the event from the calendar. The case then shows "event cancelled".
+
+The button always says what happens: "Confirm event and send", "Move event and send", "Confirm change and send" (e.g. more people), "Cancel event and send". Each has a second button that sends the text only.
 
 
 ## Interface
@@ -169,12 +173,29 @@ Alternatively, for an existing event there can also be modifications:
   judged afresh. Accepting a taken date is red and asks again.
 - The calendar entry and the confirmation email go together: under a
   confirming draft, "Confirm event and send" sends it and then enters every
-  date. "Send without confirming yet" sends the text only.
+  date. "Send without confirming yet" sends the text only. Each entry has
+  the title, and as its description what happens and "Organiser:" with the
+  group (if named) and the name and email address of the person who wrote.
+  With Google Calendar, a link opens it from the calendar check and from the
+  sign "All dates are in Google Calendar".
+- The middle column scrolls down a little when something new comes in (a
+  draft, review buttons, a message), leaving the end of the previous email
+  visible.
+- The right column is short and easy to scan: "Staff to decide" names only
+  the problems, in a few words; the notes of the values, room and past-email
+  checks are keywords; the past emails list similar conversations only after
+  "Expand"; "Steps so far" is folded away until clicked.
 - Every review button has a (?) that explains what it does.
 - Dates of requests still in planning are held as tentative (orange in the
   calendar preview) as soon as the organiser names them, unless they were
   found taken. Other requests on the same slot are flagged "staff to decide";
   the other request is never named to the organiser.
+  Equipment the organiser asks for is judged item by item, also when it is
+  added later: an item the Kulturraum does not have (a freezer) is red in the
+  event details, listed under "Staff to decide" and turns the room check
+  orange, and the draft asks whether the event works without it; staff can
+  accept it. An unclear item (two projectors when one is listed) is orange
+  and for staff to clarify.
   Equipment on request, house rules (insurance, cleaning, keys) and
   practical questions the documents cannot answer never hold up a
   confirmation: the reply says that staff confirm or clarify them.
@@ -193,8 +214,9 @@ Alternatively, for an existing event there can also be modifications:
   loop (rewrite draft, confirm new facts) is on its left, "add to calendar"
   on its right, with the end below it (bottom right of the drawing). Ignored emails end at their own end dot next to
   "Sort email", not with an arrow across the drawing. It shows every
-  real route of the graph, with short, straight arrows. Its height can be
-  set to full (default), small (a low strip) or hidden (only the title).
+  real route of the graph, with short, straight arrows. Three buttons in
+  its title, in the same look: "Hide" (only the title), "Small" (a low strip,
+  the default) and "Enlarge" (across the page, closed with "✕ Close").
 - The diagram shows the state of every step for the selected email:
   running (amber), done (a clear green, darker than the boxes), waiting for
   the volunteer (red, so a pending review is obvious), and not needed for
@@ -219,7 +241,8 @@ Alternatively, for an existing event there can also be modifications:
 - In the change request field of a draft, the Enter key asks for the rewrite.
 - "Start over" next to the "Emails" title forgets the work on all emails at
   once (after a confirmation), as "Start over" does for a single case.
-- An "Admin" button in the header opens an admin page with the whole graph
+- An "Admin" button (gear icon) in the header, which becomes "Back to the
+  emails" (envelope icon) on the admin page, opens an admin page with the whole graph
   (every step and every connection, coloured for the selected case) and the
   settings: the models, limits (attempts per step, step limit of an agent,
   days per calendar lookup, length of the messages used for matching), the

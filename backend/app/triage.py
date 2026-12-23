@@ -85,6 +85,26 @@ class TriageResult(BaseModel):
             "anything unusual or personal."
         )
     )
+    event_wish: Literal["none", "change", "cancel"] = Field(
+        default="none",
+        description=(
+            "What the organiser wants for their event now, after the latest email "
+            "(wishes they gave up do not count).\n"
+            "'cancel': they call off the whole event, or withdraw their request to "
+            "host it. Not if they only drop one of several dates, or only ask "
+            "whether they could cancel.\n"
+            "'change': only if you are told below that the event is confirmed or "
+            "was cancelled, with its details. They want anything about it to be "
+            "different from those details: another date or time, a further or "
+            "one fewer date, another number of people, other furniture, "
+            "technology or access needs, entry fee, contact person, title or "
+            "content; or they want a cancelled event after all. Also if they ask "
+            "whether such a change is possible, or agree to a new date discussed "
+            "in the emails that is not in the calendar yet.\n"
+            "'none': everything else: a new request, a thank-you, a question "
+            "that changes nothing, or they keep the event as it is confirmed."
+        ),
+    )
 
 
 def build_triage_model():
@@ -109,15 +129,20 @@ def _triage_model(name: str):
     return llm.with_structured_output(TriageResult, method="function_calling")
 
 
-def classify_conversation(conversation: str, source: str | None = None) -> TriageResult:
+def classify_conversation(
+    conversation: str, source: str | None = None, event_note: str = ""
+) -> TriageResult:
     """Label a conversation. `conversation` holds the emails in <email> tags.
 
     `source` names the caller for the cost table (`app/usage.py`) when the
     call is not made by a node of the graph; a node needs no name.
+    `event_note` says where the event of the conversation stands, if it is
+    confirmed or was cancelled (needed for `event_wish`).
     """
+    system = "\n\n".join(part for part in (prompt("triage_system"), event_note) if part)
     return build_triage_model().invoke(
         [
-            {"role": "system", "content": prompt("triage_system")},
+            {"role": "system", "content": system},
             {"role": "user", "content": conversation},
         ],
         named(source) if source else None,
