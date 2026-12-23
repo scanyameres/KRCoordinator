@@ -118,9 +118,17 @@ CHAT_MODELS = [
 ]
 # Embedding models. Vectors of different models cannot be compared: after a
 # change the index must be built again (see the help text of the setting).
+#
+# Since 2026-12-23 OpenAI refuses its embedding models for this key too
+# ("403 ... violation of provider Terms Of Service", as gpt-6-luna above),
+# so the default is Google's. Other providers (e.g. mongodb/voyage-4-lite,
+# cohere/embed-5-fast) are blocked by the guardrail of the OpenRouter
+# workspace (openrouter.ai, Workspaces, Guardrails). Test the OpenAI ones
+# again later; they stay in the list.
 EMBEDDING_MODELS = [
-    "openai/text-embedding-3-small",  # the default
-    "openai/text-embedding-3-large",  # more precise, about 6 times the price
+    "google/gemini-embedding-2",  # 0.20 per million tokens, the default
+    "openai/text-embedding-3-small",  # 0.02, blocked for this key since 2026-12-23
+    "openai/text-embedding-3-large",  # 0.13, blocked for this key since 2026-12-23
 ]
 
 SETTINGS = {
@@ -151,7 +159,7 @@ SETTINGS = {
         ),
         "type": "choice",
         "options": EMBEDDING_MODELS,
-        "default": "openai/text-embedding-3-small",
+        "default": "google/gemini-embedding-2",
     },
     # --- Limits -------------------------------------------------------------
     "retry_attempts": {
@@ -292,7 +300,10 @@ SETTINGS = {
             "Depends on the embedding model."
         ),
         "type": "number",
-        "default": 0.55,
+        # For google/gemini-embedding-2: the test emails score 0.77-0.84
+        # against related past emails, an unrelated shipping notice 0.70.
+        # (With openai/text-embedding-3-small it was 0.55.)
+        "default": 0.75,
         "min": 0.0,
         "max": 1.0,
     },

@@ -1585,8 +1585,22 @@ button.link.diagram-toggle {
   flex: 0 0 8px;
 }
 
+/* The sign-in form sits a little above the middle of its panel: the free
+   space is shared 2 : 3 above and below it (the two empty boxes below), so
+   it is nearer the diagram but keeps a distance from the divider. */
 .login-panel {
   display: flex;
+  flex-direction: column;
+}
+
+.login-panel::before {
+  content: "";
+  flex: 2;
+}
+
+.login-panel::after {
+  content: "";
+  flex: 3;
 }
 
 .login-box {
@@ -1595,7 +1609,7 @@ button.link.diagram-toggle {
   gap: 12px;
   width: 320px;
   max-width: 100%;
-  margin: auto; /* in the middle of the panel */
+  margin: 0 auto; /* centred across */
 }
 
 .login-box label {
