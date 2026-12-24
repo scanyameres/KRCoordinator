@@ -144,6 +144,10 @@ The button always says what happens: "Confirm event and send", "Move event and s
   for or writes therefore goes into the calendar after sending, even if a
   check still has doubts. Wording-only requests ("shorter") do not re-run
   the checks.
+  The note stays for the rest of the case, also when the fact was marked
+  "Only for this case": a number of people staff allowed is not flagged
+  "Staff to decide" again in later rounds, unless the organiser now expects
+  more people than staff allowed.
 - Every case shows the overall status of its event, also while the
   conversation goes on: "event confirmed", or "confirmed by staff" when a
   volunteer's decision confirmed it although a check still had doubts.
