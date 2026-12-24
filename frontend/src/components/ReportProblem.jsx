@@ -19,10 +19,12 @@ import { useState } from "react";
 import { api } from "../api.js";
 import { LightbulbIcon, ToolsIcon } from "./Icons.jsx";
 
-// The texts (keys in strings.js) and the icon of each kind.
+// The texts (keys in strings.js) and the icon of each kind. `button` is the
+// short word in the header, `title` the heading of the window.
 const KINDS = {
   problem: {
     icon: ToolsIcon,
+    button: "reportButton",
     title: "reportProblem",
     intro: "reportIntro",
     placeholder: "reportPlaceholder",
@@ -30,6 +32,7 @@ const KINDS = {
   },
   suggestion: {
     icon: LightbulbIcon,
+    button: "suggestionButton",
     title: "shareSuggestion",
     intro: "suggestionIntro",
     placeholder: "suggestionPlaceholder",
@@ -69,7 +72,7 @@ export default function ReportProblem({ kind = "problem", page, emailId, context
     <>
       <button className="link icon-button" onClick={() => setOpen(true)}>
         <Icon />
-        {t(texts.title)}
+        {t(texts.button)}
       </button>
 
       {open && (

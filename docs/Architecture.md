@@ -142,6 +142,7 @@ volunteers kept ("this week only 10 chairs"), shared by all cases.
 | `backend/sample_data/` | Invented emails and a sample calendar |
 | `backend/data/` | Everything the app writes. Not in git: it holds personal data |
 | `backend/demos/` | Course exercises, not part of the app |
+| `docs/user/` | The help for users: `index.html` (start page), `guide/` (the user guide as a web page, with screenshots), `onepagers/` (four one-page overviews, each as HTML, PNG and PDF), `video/` (two intro films, each an HTML animation and its MP4). Plain files; the API serves them at `/api/help/` and the header's "Help" button opens them |
 | `frontend/src/` | `App.jsx` (the page), `api.js` (calls to the API), `strings.js` (texts in English and German), `components/` |
 
 ## Guards against misuse
@@ -179,6 +180,8 @@ check in code. All users have the same rights.
 | SQLite and JSON files, no Postgres or Docker for now | Enough for one server and a few volunteers; a backup is a copy of `backend/data/` |
 | Google Calendar and the mailbox are reached from our own code, not through MCP | The app needs them outside the agents too. MCP remains the plan for Canva, WordPress and Drive |
 | Own FastAPI server and a small React page that asks for news twice a second | Simple to follow, and a run survives a page reload |
+| The help is plain HTML files in `docs/user/`, served by the API without sign-in | One source for GitHub, the browser and the app; no build step. It shows invented emails only, and new users can read it before they have an account |
+| The intro films are HTML animations rendered frame by frame to MP4 | No paid video service; a text or scene is changed in the HTML and the film rendered again |
 | Notes for staff and, for now, all replies are in English | Simpler to develop and test; replies in the organiser's language come later |
 
 ## Planned (agreed, not built)

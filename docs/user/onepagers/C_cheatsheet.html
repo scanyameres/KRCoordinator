@@ -1,0 +1,586 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>KRCoordinator cheat sheet</title>
+<!--
+  One-pager C: the "cheat sheet".
+  A quick-reference card for Kulturraum volunteers, made to be printed on one
+  A4 page (portrait) and pinned next to the computer.
+  Everything is in this one file: no scripts, no fonts from the internet.
+  Print it from the browser (Ctrl+P, A4, margins "Default", background graphics
+  on). The page sets its own margin of 8 mm, so the sheet is 194 x 281 mm.
+-->
+<style>
+  /* The Kulturraum greens and the app's status colours
+     (same values as frontend/src/styles.css). */
+  :root {
+    --green-dark: #4a7a48;
+    --green-deep: #365c34;
+    --green-button: #6c9c2e;
+    --green-border: #c8dec8;
+    --green-line: #9dbb9c;
+    --green-bg: #d7e6d6;
+    --green-logo: #dff0dc;
+    --green-page: #f4faf3;
+    --green-page-soft: #eff7ed;
+    --text: #16240f;
+    --text-soft: #3d4f41;
+    --muted: #55665a;
+    --ok-bg: #c3e4b6;
+    --ok: #6c9c2e;
+    --warn-bg: #f4e3a6;
+    --warn: #d39a1c;
+    --error-soft: #fae4df;
+    --error-bg: #f3cdc5;
+    --error: #c2503f;
+    --error-text: #9c3526;
+    --action: #e8892b;
+    --action-soft: #fde6cf;
+    --skipped-bg: #f2f4f2;
+    --skipped: #c9d0ca;
+  }
+
+  @page { size: A4 portrait; margin: 8mm; }
+
+  * { box-sizing: border-box; }
+
+  html, body {
+    margin: 0;
+    padding: 0;
+    background: #e9ece9; /* the desk around the sheet, on screen only */
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  body {
+    font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+    font-size: 9pt;
+    line-height: 1.36;
+    color: var(--text);
+  }
+
+  /* The sheet: exactly one A4 page. */
+  .sheet {
+    width: 194mm;
+    height: 281mm;
+    margin: 8mm auto;
+    background: white;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    box-shadow: 0 2px 14px rgba(22, 36, 15, 0.18);
+  }
+
+  @media print {
+    html, body { background: white; }
+    .sheet { margin: 0; box-shadow: none; }
+  }
+
+  /* ---------- Header ---------- */
+  .head {
+    background: var(--green-logo);
+    padding: 4.5mm 8mm 4.2mm;
+    display: flex;
+    align-items: center;
+    gap: 5mm;
+  }
+  .head img {
+    height: 19mm;
+    width: auto;
+    flex: none;
+    border-radius: 1.2mm;
+  }
+  .kicker {
+    font-size: 7.6pt;
+    font-weight: 700;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+    color: var(--green-dark);
+  }
+  h1 {
+    margin: 0.6mm 0 1.2mm;
+    font-size: 20pt;
+    white-space: nowrap;
+    line-height: 1.05;
+    font-weight: 800;
+    letter-spacing: -0.015em;
+  }
+  h1 em { font-style: normal; color: var(--green-dark); }
+  .tagline { font-size: 9.8pt; white-space: nowrap; color: var(--text-soft); }
+  .tagline b { color: var(--text); }
+
+  .body {
+    flex: 1;
+    padding: 4.6mm 8mm 4.6mm;
+    display: flex;
+    flex-direction: column;
+    gap: 4.6mm;
+  }
+
+  h2 {
+    margin: 0 0 2.4mm;
+    font-size: 8pt;
+    font-weight: 800;
+    letter-spacing: 0.13em;
+    text-transform: uppercase;
+    color: var(--green-deep);
+    display: flex;
+    align-items: center;
+    gap: 2.5mm;
+  }
+  h2::after {
+    content: "";
+    flex: 1;
+    height: 0.3mm;
+    background: var(--green-border);
+  }
+  h2 small {
+    font-size: 7.6pt;
+    font-weight: 500;
+    letter-spacing: 0;
+    text-transform: none;
+    color: var(--muted);
+  }
+
+  /* ---------- Small replicas of the app's buttons and labels ---------- */
+  .btn {
+    display: inline-block;
+    padding: 0.9mm 2.4mm;
+    border: 0.25mm solid var(--green-line);
+    border-radius: 1.5mm;
+    background: white;
+    font-size: 8pt;
+    line-height: 1.3;
+    white-space: nowrap;
+  }
+  .btn.primary { background: var(--green-button); border-color: var(--green-button); font-weight: 600; }
+  .btn.confirm { background: var(--green-dark); border-color: var(--green-dark); color: white; font-weight: 600; }
+  .btn.link { border: none; padding: 0; background: none; color: var(--green-deep); font-weight: 700; }
+  .pill {
+    display: inline-block;
+    padding: 0.2mm 2.3mm;
+    border-radius: 99mm;
+    font-size: 7.6pt;
+    font-weight: 500;
+    white-space: nowrap;
+    background: var(--green-bg);
+  }
+  .pill.ok { background: var(--ok-bg); }
+  .pill.new { background: var(--action); font-weight: 700; }
+  .pill.wait { background: var(--error-bg); color: var(--error-text); font-weight: 600; }
+  .pill.staff { background: var(--action-soft); border: 0.25mm solid var(--action); }
+  .pill.warn { background: var(--warn-bg); }
+  .pill.grey { background: var(--skipped-bg); color: var(--muted); border: 0.25mm solid var(--skipped); }
+
+  /* ---------- The five steps ---------- */
+  .steps {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 3mm;
+  }
+  .step {
+    position: relative;
+    background: var(--green-page);
+    border: 0.25mm solid var(--green-border);
+    border-radius: 2.2mm;
+    padding: 3mm 2.6mm 2.8mm;
+    display: flex;
+    flex-direction: column;
+  }
+  /* the arrow to the next step */
+  .step:not(:last-child)::after {
+    content: "";
+    position: absolute;
+    right: -2.55mm;
+    top: 5.6mm;
+    border-left: 2mm solid var(--green-dark);
+    border-top: 1.5mm solid transparent;
+    border-bottom: 1.5mm solid transparent;
+    z-index: 2;
+  }
+  .step.you { background: var(--green-logo); border-color: var(--green-dark); }
+  .num {
+    width: 6.8mm;
+    height: 6.8mm;
+    border-radius: 50%;
+    background: var(--green-dark);
+    color: white;
+    font-size: 11pt;
+    font-weight: 800;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin-bottom: 1.8mm;
+  }
+  .step h3 { margin: 0 0 1mm; font-size: 10.2pt; line-height: 1.15; font-weight: 750; }
+  .step p { margin: 0; font-size: 8.2pt; line-height: 1.34; color: var(--text-soft); }
+  .step .show {
+    margin-top: auto;
+    padding-top: 2.2mm;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 1mm;
+  }
+  .or { font-size: 7.2pt; color: var(--muted); line-height: 1; }
+  /* in the narrow step cards a long button label may take two lines */
+  .step .btn { font-size: 8pt; padding: 0.8mm 1.8mm; white-space: normal; line-height: 1.2; }
+
+  /* a tiny copy of the diagram: four boxes, one of them running */
+  .mini {
+    display: flex;
+    align-items: center;
+    gap: 0.9mm;
+  }
+  .mini i {
+    display: block;
+    width: 4.6mm;
+    height: 3.4mm;
+    border-radius: 0.8mm;
+    border: 0.25mm solid var(--green-line);
+    background: #b9dca9;
+  }
+  .mini i.run { background: var(--warn-bg); border-color: var(--warn); }
+  .mini i.todo { background: white; }
+  .mini b { width: 1.3mm; height: 0.3mm; background: var(--green-line); }
+
+  /* a tiny copy of the event details */
+  .rows { width: 100%; font-size: 8pt; line-height: 1.25; }
+  .rows div {
+    display: flex;
+    justify-content: space-between;
+    padding: 0.35mm 1.4mm 0.35mm 1.6mm;
+    margin-bottom: 0.5mm;
+    background: white;
+    border-left: 0.9mm solid var(--ok);
+  }
+  .rows div.o { border-left-color: var(--warn); }
+  .rows div.r { border-left-color: var(--error); }
+  .rows span { color: var(--muted); }
+
+  /* ---------- Two columns ---------- */
+  .cols {
+    flex: 1;
+    display: grid;
+    grid-template-columns: 1fr 1.08fr;
+    gap: 6mm;
+  }
+  /* Both columns are as high as the space allows and spread their content,
+     so they end on the same line. */
+  .stack { display: flex; flex-direction: column; justify-content: space-between; gap: 4mm; }
+  .buttons { display: flex; flex-direction: column; }
+  .buttons .list { flex: 1; display: flex; flex-direction: column; justify-content: space-between; }
+
+  /* What the colours mean */
+  .colour {
+    display: grid;
+    grid-template-columns: 5.2mm 1fr;
+    gap: 2.6mm;
+    align-items: start;
+    padding: 1.5mm 0;
+    border-bottom: 0.25mm solid var(--green-border);
+  }
+  .colour:last-child { border-bottom: none; padding-bottom: 0; }
+  .dot { width: 5.2mm; height: 5.2mm; border-radius: 50%; margin-top: 0.3mm; }
+  .dot.g { background: var(--ok); }
+  .dot.o { background: var(--action); }
+  .dot.r { background: var(--error); }
+  .dot.x { background: var(--skipped); }
+  .colour b { font-size: 9.6pt; }
+  .colour p { margin: 0.2mm 0 0.9mm; font-size: 8.3pt; color: var(--text-soft); line-height: 1.32; }
+  .colour .pill { margin-right: 0.8mm; }
+
+  /* Things you can simply type */
+  .typebox {
+    border: 0.25mm solid var(--green-line);
+    border-radius: 2mm;
+    overflow: hidden;
+  }
+  .typebox .field {
+    padding: 1.3mm 2.4mm;
+    background: var(--green-page-soft);
+    border-bottom: 0.25mm solid var(--green-border);
+    font-size: 7.8pt;
+    color: var(--muted);
+  }
+  .typebox .field b { color: var(--text); }
+  .say {
+    display: grid;
+    grid-template-columns: 1.12fr 1fr;
+    gap: 2mm;
+    align-items: baseline;
+    padding: 1.3mm 2.4mm;
+    border-bottom: 0.25mm solid var(--green-page-soft);
+  }
+  .say:last-child { border-bottom: none; }
+  .say q { quotes: "\201C" "\201D"; font-weight: 650; font-size: 8.3pt; }
+  .say span { font-size: 7.9pt; color: var(--text-soft); line-height: 1.28; }
+
+  /* Which button does what */
+  .what {
+    display: grid;
+    grid-template-columns: 41mm 1fr;
+    gap: 3mm;
+    align-items: start;
+    padding: 1.9mm 0;
+    border-bottom: 0.25mm solid var(--green-border);
+  }
+  .what:last-child { border-bottom: none; }
+  .what p { margin: 0; font-size: 8.4pt; line-height: 1.33; color: var(--text-soft); }
+  .what p b { color: var(--text); }
+  .hint {
+    margin-top: 2mm;
+    padding: 1.8mm 2.4mm;
+    background: var(--green-page-soft);
+    border-radius: 1.5mm;
+    font-size: 8.1pt;
+    color: var(--text-soft);
+  }
+  .q {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 3.7mm;
+    height: 3.7mm;
+    border: 0.25mm solid var(--green-line);
+    border-radius: 50%;
+    font-size: 7pt;
+    background: white;
+    color: var(--text-soft);
+    vertical-align: 0.2mm;
+  }
+
+  /* ---------- A small drawing of the screen (header, right) ---------- */
+  .screen { margin-left: auto; flex: none; width: 46mm; }
+  .screen .cap { font-size: 7pt; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase;
+                 color: var(--green-dark); margin-bottom: 1mm; }
+  .screen .frame {
+    display: grid;
+    grid-template-columns: 10mm 1fr 12mm;
+    gap: 0.8mm;
+    height: 17mm;
+    padding: 0.8mm;
+    background: var(--green-bg);
+    border: 0.25mm solid var(--green-line);
+    border-radius: 1.4mm;
+  }
+  .screen .part {
+    background: white;
+    border-radius: 0.8mm;
+    font-size: 6.6pt;
+    line-height: 1.15;
+    color: var(--text-soft);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    padding: 0.4mm;
+  }
+  .screen .mid { display: grid; grid-template-rows: 4.4mm 1fr 4.8mm; gap: 0.8mm; }
+  .screen .part.draft { background: var(--ok-bg); color: var(--text); font-weight: 600; }
+
+  /* ---------- Good to know (footer) ---------- */
+  .know {
+    background: var(--green-dark);
+    color: white;
+    padding: 3.8mm 8mm 4.2mm;
+  }
+  .know h2 { color: var(--green-logo); margin-bottom: 2.2mm; }
+  .know h2::after { background: rgba(255, 255, 255, 0.3); }
+  .know .three { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6mm; }
+  .know b { display: block; font-size: 10.2pt; margin-bottom: 0.6mm; }
+  .know p { margin: 0; font-size: 8.3pt; line-height: 1.36; color: #e6f2e4; }
+  .know .btn { font-size: 7.6pt; padding: 0.3mm 1.8mm; color: var(--text); border: none; }
+</style>
+</head>
+<body>
+<div class="sheet">
+
+  <header class="head">
+    <img src="../assets/kr_logo.png" alt="Kulturraum, Neugasse 2, Lindau">
+    <div>
+      <div class="kicker">Kulturraum · quick reference</div>
+      <h1>KRCoordinator in <em>5 steps</em></h1>
+      <div class="tagline">The assistant prepares the answer to each email. <b>You decide.</b></div>
+    </div>
+    <!-- The three parts of the screen, drawn small -->
+    <div class="screen" aria-label="The screen: emails on the left, the conversation in the centre, the case on the right">
+      <div class="cap">The screen</div>
+      <div class="frame">
+        <div class="part">Emails</div>
+        <div class="mid">
+          <div class="part">Diagram</div>
+          <div class="part">Conversation</div>
+          <div class="part draft">Draft reply</div>
+        </div>
+        <div class="part">About the case</div>
+      </div>
+    </div>
+  </header>
+
+  <div class="body">
+
+    <!-- The everyday workflow -->
+    <section>
+      <h2>For every email</h2>
+      <div class="steps">
+        <div class="step">
+          <div class="num">1</div>
+          <h3>Click an email</h3>
+          <p>In the list on the left. Orange is new, red waits for you.</p>
+          <div class="show"><span class="pill new">new</span><span class="pill wait">waiting for review</span></div>
+        </div>
+        <div class="step">
+          <div class="num">2</div>
+          <h3>Start the assistant</h3>
+          <p>Or add it to the conversation it continues.</p>
+          <div class="show">
+            <span class="btn primary">Let the assistant work on it</span>
+            <span class="or">or</span>
+            <span class="btn primary">Add to this case</span>
+          </div>
+        </div>
+        <div class="step">
+          <div class="num">3</div>
+          <h3>Watch the diagram</h3>
+          <p>About half a minute. Amber is running, green is done.</p>
+          <div class="show">
+            <div class="mini"><i></i><b></b><i></i><b></b><i class="run"></i><b></b><i class="todo"></i></div>
+          </div>
+        </div>
+        <div class="step">
+          <div class="num">4</div>
+          <h3>Read the right column</h3>
+          <p>Event details and checks: rules, calendar, room.</p>
+          <div class="show">
+            <div class="rows">
+              <div><span>Title</span>Repair café</div>
+              <div class="o"><span>Date</span>a Saturday?</div>
+              <div class="r"><span>Start</span>missing</div>
+            </div>
+          </div>
+        </div>
+        <div class="step you">
+          <div class="num">5</div>
+          <h3>Decide</h3>
+          <p>Read the draft, change it if you like, then choose.</p>
+          <div class="show">
+            <span class="btn primary">Send</span>
+            <span class="btn">Ask for a rewrite</span>
+            <span class="btn">Reject, I handle it myself</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <div class="cols">
+
+      <div class="stack">
+        <section>
+          <h2>What the colours mean</h2>
+          <div class="colour">
+            <span class="dot g"></span>
+            <div>
+              <b>Green: settled</b>
+              <p>A detail is confirmed, a check is fine, a step is done.</p>
+              <span class="pill ok">event confirmed</span><span class="pill ok">ok</span>
+            </div>
+          </div>
+          <div class="colour">
+            <span class="dot o"></span>
+            <div>
+              <b>Orange: still open</b>
+              <p>A new email, a detail in discussion, or a point for staff.</p>
+              <span class="pill new">new</span><span class="pill staff">Staff to decide</span><span class="pill warn">in discussion</span>
+            </div>
+          </div>
+          <div class="colour">
+            <span class="dot r"></span>
+            <div>
+              <b>Red: needs attention</b>
+              <p>Missing, doesn't work, or the draft waits for you.</p>
+              <span class="pill wait">waiting for review</span><span class="pill wait">doesn't work</span>
+            </div>
+          </div>
+          <div class="colour">
+            <span class="dot x"></span>
+            <div>
+              <b>Grey: not needed</b>
+              <p>A step this email does not need. Nothing to do.</p>
+              <span class="pill grey">not needed</span><span class="pill grey">ignored</span>
+            </div>
+          </div>
+        </section>
+
+        <section>
+          <h2>Things you can simply type</h2>
+          <div class="typebox">
+            <div class="field">Under the draft: <b>Ask for a rewrite</b>, type, press Enter.</div>
+            <div class="say"><q>shorter</q><span>Same content, fewer words.</span></div>
+            <div class="say"><q>offer Thursday instead</q><span>A new draft with your proposal.</span></div>
+            <div class="say"><q>35 people is fine</q><span>Your decision. The checks run again.</span></div>
+            <div class="say"><q>this week we only have 10 chairs</q><span>It asks: keep this, until when?</span></div>
+            <div class="say"><q>delete the Sprachcafé on the 21st</q><span>It shows the change. You approve it first.</span></div>
+          </div>
+        </section>
+      </div>
+
+      <section class="buttons">
+        <h2>Which button does what</h2>
+        <div class="list">
+        <div class="what">
+          <div><span class="btn confirm">Confirm event and send</span></div>
+          <p>Sends the reply, then <b>puts every date into the calendar</b>. The case shows "event confirmed".</p>
+        </div>
+        <div class="what">
+          <div><span class="btn">Send without confirming yet</span></div>
+          <p>Sends the text only. <b>Nothing goes into the calendar</b>, e.g. for a last question.</p>
+        </div>
+        <div class="what">
+          <div><span class="btn confirm">Move event and send</span></div>
+          <p>The organiser asked for another date and it is free: the reply goes out and <b>the calendar entry moves</b>.</p>
+        </div>
+        <div class="what">
+          <div><span class="btn confirm">Cancel event and send</span></div>
+          <p>Confirms the cancellation and <b>deletes the event</b> from the calendar.</p>
+        </div>
+        <div class="what">
+          <div><span class="btn link">Edit details</span></div>
+          <p>In the right column. <b>Type in</b> what was agreed on the phone and <b>tick</b> the open points that are fine. You get a new draft; nothing is sent.</p>
+        </div>
+        <div class="what">
+          <div><span class="btn link">Start over</span></div>
+          <p>Forgets the work on this email, so you can begin again. Next to "Emails": for <b>all</b> of them, after asking.</p>
+        </div>
+        </div>
+        <div class="hint">
+          Under the draft you always read what sending will do. Not sure about a button? Point at the small <span class="q">?</span> next to it.
+        </div>
+      </section>
+
+    </div>
+  </div>
+
+  <footer class="know">
+    <h2>Good to know</h2>
+    <div class="three">
+      <div>
+        <b>Nothing goes out without you</b>
+        <p>Every reply waits for your <span class="btn primary">Send</span>. The only exception is the first short "thank you, we will get back to you".</p>
+      </div>
+      <div>
+        <b>Your word counts</b>
+        <p>What you tell the assistant about a case prevails over the Kulturraum documents, and the decision follows.</p>
+      </div>
+      <div>
+        <b>Stuck?</b>
+        <p>Press <span class="btn">Report a problem</span> at the top and write a sentence. A snapshot is saved for whoever looks after the app.</p>
+      </div>
+    </div>
+  </footer>
+
+</div>
+</body>
+</html>

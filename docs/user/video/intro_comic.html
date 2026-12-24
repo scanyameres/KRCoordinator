@@ -1,0 +1,746 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>The journey of an email (intro video, comic style)</title>
+<!--
+  Intro video, comic version: "The journey of an email" (about 50 seconds).
+  One file: the drawings are SVG, the movement is the JavaScript at the end.
+
+  How it works: everything on screen is computed from one number, the time
+  `t` in seconds, by the function render(t). Opened normally, the page plays
+  by itself (click to start again). Opened with #manual at the end of the
+  address it stands still, and a recording script calls window.seek(t) for
+  every frame; that gives a perfectly smooth MP4 (intro_comic.mp4).
+
+  The drawings come from the one-page comic (the envelope, the checkers, the
+  volunteer). Colours: the Kulturraum palette (frontend/design/palette.txt).
+-->
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #16240f; }
+  #stage { display: block; width: 100vw; height: 100vh; background: #f4faf3; }
+  .hand { font-family: "Segoe Print", "Bradley Hand", "Comic Sans MS", "Chalkboard SE", cursive; fill: #16240f; }
+  .lbl { font-family: "Trebuchet MS", "Segoe UI", Verdana, sans-serif; font-weight: 800; fill: #16240f; }
+</style>
+</head>
+<body>
+<svg id="stage" viewBox="0 0 1280 720" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <!-- Makes lines slightly wobbly, like drawn with a pen. render() changes
+         the seed a few times per second, so the lines "breathe". -->
+    <filter id="wob" x="-10%" y="-10%" width="120%" height="120%">
+      <feTurbulence id="wobNoise" type="fractalNoise" baseFrequency="0.035" numOctaves="2" seed="4" result="n"/>
+      <feDisplacementMap in="SourceGraphic" in2="n" scale="2.6"/>
+    </filter>
+
+    <!-- The envelope, centred on (0,0), 90 wide and 60 high -->
+    <g id="env-body" stroke="#16240f" stroke-width="3" stroke-linejoin="round" stroke-linecap="round">
+      <rect x="-45" y="-30" width="90" height="60" rx="7" fill="#fffdf4"/>
+      <path d="M-43 -26 L0 -3 L43 -26" fill="none"/>
+      <circle cx="-22" cy="16" r="5" fill="#f5b9a6" stroke="none" opacity="0.85"/>
+      <circle cx="22" cy="16" r="5" fill="#f5b9a6" stroke="none" opacity="0.85"/>
+    </g>
+    <g id="env-legs" stroke="#16240f" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" fill="none">
+      <path d="M-14 30 L-17 49 L-26 51"/><path d="M14 30 L18 49 L27 50"/>
+    </g>
+    <g id="env-legs-run" stroke="#16240f" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" fill="none">
+      <path d="M-14 30 L-26 44 L-36 40"/><path d="M14 30 L24 47 L34 46"/>
+    </g>
+    <g id="arms-down" stroke="#16240f" stroke-width="3" stroke-linecap="round" fill="none">
+      <path d="M-45 4 L-57 14"/><path d="M45 4 L57 14"/>
+    </g>
+    <g id="arms-up" stroke="#16240f" stroke-width="3" stroke-linecap="round" fill="none">
+      <path d="M-45 -6 L-59 -24"/><path d="M45 -6 L59 -24"/>
+    </g>
+    <g id="arms-wave" stroke="#16240f" stroke-width="3" stroke-linecap="round" fill="none">
+      <path d="M-45 4 L-57 14"/><path d="M45 -6 L60 -22"/>
+    </g>
+    <g id="face-happy">
+      <circle cx="-12" cy="8" r="3.8" fill="#16240f"/><circle cx="12" cy="8" r="3.8" fill="#16240f"/>
+      <path d="M-9 16 Q0 25 9 16" stroke="#16240f" stroke-width="3" fill="none" stroke-linecap="round"/>
+    </g>
+    <g id="face-blink">
+      <path d="M-16 8 H-8 M8 8 H16" stroke="#16240f" stroke-width="3" stroke-linecap="round"/>
+      <path d="M-9 16 Q0 25 9 16" stroke="#16240f" stroke-width="3" fill="none" stroke-linecap="round"/>
+    </g>
+    <g id="face-wow">
+      <path d="M-16 9 Q-12 3 -8 9" stroke="#16240f" stroke-width="3" fill="none" stroke-linecap="round"/>
+      <path d="M8 9 Q12 3 16 9" stroke="#16240f" stroke-width="3" fill="none" stroke-linecap="round"/>
+      <path d="M-8 15 Q0 29 8 15 Z" fill="#c2503f" stroke="#16240f" stroke-width="2.5" stroke-linejoin="round"/>
+    </g>
+    <g id="face-nervous">
+      <circle cx="-12" cy="8" r="3.8" fill="#16240f"/><circle cx="12" cy="8" r="3.8" fill="#16240f"/>
+      <path d="M-9 19 q3 -4 6 0 t6 0 t6 0" stroke="#16240f" stroke-width="2.6" fill="none" stroke-linecap="round"/>
+    </g>
+    <g id="face-plain">
+      <circle cx="-12" cy="8" r="3.8" fill="#16240f"/><circle cx="12" cy="8" r="3.8" fill="#16240f"/>
+      <path d="M-6 19 L6 19" stroke="#16240f" stroke-width="3" stroke-linecap="round"/>
+    </g>
+    <g id="face-sleep">
+      <path d="M-16 8 Q-12 12 -8 8" stroke="#16240f" stroke-width="3" fill="none" stroke-linecap="round"/>
+      <path d="M8 8 Q12 12 16 8" stroke="#16240f" stroke-width="3" fill="none" stroke-linecap="round"/>
+      <circle cx="0" cy="19" r="3" fill="none" stroke="#16240f" stroke-width="2.5"/>
+    </g>
+    <!-- A magnifying glass, handle pointing down-left -->
+    <g id="glass" stroke="#16240f" stroke-linecap="round">
+      <path d="M-8 8 L-20 20" stroke-width="5"/>
+      <circle cx="0" cy="0" r="11" fill="#eaf6fb" stroke-width="3"/>
+      <path d="M-5 -3 Q-2 -7 3 -6" stroke="#fff" stroke-width="2.5" fill="none"/>
+    </g>
+    <!-- Two dots and a small smile, for the four checkers -->
+    <g id="mini-face">
+      <circle cx="-7" cy="0" r="2.8" fill="#16240f"/><circle cx="7" cy="0" r="2.8" fill="#16240f"/>
+      <path d="M-5 6 Q0 11 5 6" stroke="#16240f" stroke-width="2.4" fill="none" stroke-linecap="round"/>
+    </g>
+    <!-- The green "done" badge of a check -->
+    <g id="tick">
+      <circle r="12" fill="#6c9c2e" stroke="#16240f" stroke-width="2.5"/>
+      <path d="M-6 0 L-1.5 5 L6.5 -5" stroke="#fff" stroke-width="3.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+    </g>
+  </defs>
+
+  <!-- Soft blobs in the background, as on the Kulturraum website -->
+  <circle cx="60" cy="80" r="170" fill="#dff0dc"/>
+  <circle cx="1240" cy="640" r="210" fill="#dff0dc"/>
+
+  <!-- The scenes are put here by the script below -->
+  <g id="scenes"></g>
+
+  <!-- The caption under the picture -->
+  <g id="caption">
+    <rect id="capMark" x="0" y="0" width="0" height="0" rx="6" fill="#f4e3a6"/>
+    <text id="cap1" x="640" y="664" text-anchor="middle" class="hand" font-size="34" font-weight="700"></text>
+    <text id="cap2" x="640" y="703" text-anchor="middle" class="hand" font-size="26"></text>
+  </g>
+</svg>
+
+<script>
+// ---------------------------------------------------------------------------
+// 1. Small helpers
+// ---------------------------------------------------------------------------
+const $ = (id) => document.getElementById(id);
+const clamp = (x) => Math.max(0, Math.min(1, x));
+const lerp = (a, b, p) => a + (b - a) * p;
+// prog(L, start, length): 0 before `start`, 1 after `start + length`
+const prog = (L, start, length) => clamp((L - start) / length);
+const ease = (p) => (p < 0.5 ? 2 * p * p : 1 - Math.pow(-2 * p + 2, 2) / 2); // slow-fast-slow
+const backOut = (p) => 1 + 2.70158 * Math.pow(p - 1, 3) + 1.70158 * Math.pow(p - 1, 2); // overshoots a little
+
+// Let something "pop" in: it grows from nothing around the point (cx, cy).
+function pop(id, p, cx, cy, extra = "") {
+  const el = $(id);
+  if (p <= 0) { el.style.display = "none"; return; }
+  el.style.display = "";
+  const s = backOut(clamp(p));
+  el.setAttribute("opacity", clamp(p * 3));
+  el.setAttribute("transform", `translate(${cx} ${cy}) scale(${s}) translate(${-cx} ${-cy}) ${extra}`);
+}
+const fade = (id, a) => { const el = $(id); el.style.display = a <= 0 ? "none" : ""; el.setAttribute("opacity", clamp(a)); };
+// Draw a line as if with a pen (the path needs pathLength="1" stroke-dasharray="1").
+const draw = (id, p) => { const el = $(id); el.style.display = p <= 0 ? "none" : ""; el.setAttribute("stroke-dashoffset", 1 - clamp(p)); };
+
+// ---------------------------------------------------------------------------
+// 2. The envelope character
+// ---------------------------------------------------------------------------
+// Every envelope holds all its faces, arms and legs; setEnv shows one of each.
+function envelope(id) {
+  const part = (kind, name, ref) => `<g data-kind="${kind}" data-name="${name}"><use href="#${ref}"/></g>`;
+  return `<g id="${id}" filter="url(#wob)"><g class="squash">
+    ${part("legs", "stand", "env-legs")}${part("legs", "run", "env-legs-run")}
+    ${part("arms", "down", "arms-down")}${part("arms", "up", "arms-up")}${part("arms", "wave", "arms-wave")}
+    <use href="#env-body"/>
+    ${["happy", "blink", "wow", "nervous", "plain", "sleep"].map((f) => part("face", f, "face-" + f)).join("")}
+  </g></g>`;
+}
+// x, y: position; rot: tilt in degrees; s: size; sx, sy: squash and stretch
+// (around the feet); face / arms / legs: which drawing to show ("none" hides).
+function setEnv(id, o) {
+  const el = $(id);
+  const { x, y, rot = 0, s = 1, sx = 1, sy = 1, face = "happy", arms = "down", legs = "stand", opacity = 1 } = o;
+  el.style.display = opacity <= 0 ? "none" : "";
+  el.setAttribute("opacity", opacity);
+  el.setAttribute("transform", `translate(${x} ${y}) rotate(${rot}) scale(${s})`);
+  el.firstElementChild.setAttribute("transform", `translate(0 50) scale(${sx} ${sy}) translate(0 -50)`);
+  const want = { face, arms, legs };
+  for (const g of el.querySelectorAll("[data-kind]")) {
+    g.style.display = want[g.dataset.kind] === g.dataset.name ? "" : "none";
+  }
+}
+// A happy face that blinks now and then.
+const blink = (t, face = "happy") => (face === "happy" && (t % 2.3) < 0.12 ? "blink" : face);
+// Hopping: p from 0 to 1 over the whole way, n hops, h high. Returns how far
+// above the ground the envelope is, and how it is squashed.
+function hop(p, n, h) {
+  const air = Math.abs(Math.sin(Math.PI * p * n));
+  return { up: air * h, sx: 1.14 - 0.2 * air, sy: 0.84 + 0.24 * air, inAir: air > 0.25 };
+}
+
+// ---------------------------------------------------------------------------
+// 3. The drawings of each scene
+// ---------------------------------------------------------------------------
+// A comic panel: white box with a thick line, a numbered title at its corner.
+// The drawing inside uses a small 420 x 250 grid, as in the printed comic.
+function panel(number, title, drawing) {
+  const width = 66 + title.length * 13.2;
+  return `
+    <rect x="170" y="54" width="960" height="560" rx="8" fill="#4a7a48"/>
+    <rect x="160" y="44" width="960" height="560" rx="8" fill="#fff" stroke="#16240f" stroke-width="5"/>
+    <svg x="178" y="49" width="924" height="550" viewBox="0 0 420 250">${drawing}</svg>
+    <g transform="translate(138 20) rotate(-1.5)">
+      <rect width="${width}" height="48" rx="5" fill="#dff0dc" stroke="#16240f" stroke-width="4"/>
+      <circle cx="26" cy="24" r="15" fill="#16240f"/>
+      <text x="26" y="30.5" text-anchor="middle" class="lbl" font-size="19" style="fill:#fff">${number}</text>
+      <text x="52" y="32.5" class="lbl" font-size="24">${title}</text>
+    </g>`;
+}
+
+// The Kulturraum's front door (used when the email arrives and when the reply leaves).
+const house = `
+  <g filter="url(#wob)">
+    <path d="M0 229 Q110 223 215 229 T420 227" stroke="#16240f" stroke-width="3" fill="none"/>
+    <rect x="286" y="50" width="124" height="178" fill="#dff0dc" stroke="#16240f" stroke-width="3"/>
+    <path d="M278 52 L418 52" stroke="#16240f" stroke-width="5" stroke-linecap="round"/>
+    <rect x="318" y="112" width="60" height="116" rx="4" fill="#6c9c2e" stroke="#16240f" stroke-width="3"/>
+    <rect x="328" y="122" width="40" height="34" rx="3" fill="#dff0dc" stroke="#16240f" stroke-width="2.5"/>
+    <rect x="334" y="170" width="28" height="7" rx="2" fill="#16240f"/>
+    <circle cx="370" cy="196" r="3.4" fill="#16240f"/>
+    <path d="M296 228 L299 208 L313 208 L316 228 Z" fill="#e8892b" stroke="#16240f" stroke-width="2.5" stroke-linejoin="round"/>
+    <path d="M306 208 Q296 190 300 176 M306 208 Q308 188 316 180 M306 208 Q304 192 306 184" stroke="#4a7a48" stroke-width="4" fill="none" stroke-linecap="round"/>
+  </g>
+  <rect x="302" y="66" width="94" height="28" fill="#fff" stroke="#16240f" stroke-width="2.5" transform="rotate(-3 349 80)"/>
+  <text x="349" y="85" text-anchor="middle" class="lbl" font-size="15" transform="rotate(-3 349 80)">Kulturraum</text>`;
+
+// A speech bubble with two lines of text; its tail points down at x = 158.
+const bubble = (id, line1, line2) => `
+  <g id="${id}">
+    <path filter="url(#wob)" d="M22 14 H250 Q262 14 262 26 V72 Q262 84 250 84 H170 L158 108 L148 84 H22 Q10 84 10 72 V26 Q10 14 22 14 Z" fill="#fff" stroke="#16240f" stroke-width="3" stroke-linejoin="round"/>
+    <text x="24" y="43" class="hand" font-size="15">${line1}</text>
+    <text x="24" y="68" class="hand" font-size="15">${line2}</text>
+  </g>`;
+
+// The wall calendar: 4 weeks, some days already booked (blue-green).
+function calendarDays() {
+  const booked = ["1-0", "5-0", "2-1", "2-2", "6-2", "4-3"];
+  let out = "";
+  for (let row = 0; row < 4; row++) for (let col = 0; col < 7; col++) {
+    const fill = booked.includes(`${col}-${row}`) ? "#c9e4e1" : "#f2f4f2";
+    out += `<rect x="${38 + col * 30}" y="${88 + row * 32}" width="24" height="24" rx="3" fill="${fill}"/>`;
+  }
+  return out;
+}
+
+const SCENES = {
+  // 0 · Title
+  s0: `
+    <image href="../assets/kr_logo.png" x="110" y="96" width="290" height="221" transform="rotate(-3 255 206)"/>
+    <rect x="110" y="96" width="290" height="221" fill="none" stroke="#16240f" stroke-width="5" rx="6" transform="rotate(-3 255 206)"/>
+    <g transform="rotate(-1.5 760 220)">
+      <rect x="448" y="236" width="500" height="44" fill="#b9dca9"/>
+      <text x="456" y="180" class="lbl" font-size="88" style="font-weight:900">The journey</text>
+      <text x="456" y="274" class="lbl" font-size="88" style="font-weight:900">of an email</text>
+    </g>
+    <text id="s0sub" x="640" y="392" text-anchor="middle" class="hand" font-size="31">What happens when someone writes to the Kulturraum?</text>
+    <ellipse id="s0shadow" cx="640" cy="640" rx="80" ry="10" fill="#c8dec8"/>
+    ${envelope("s0env")}`,
+
+  // 1 · An email arrives
+  s1: panel(1, "An email arrives", `
+    ${house}
+    <path id="s1speed" filter="url(#wob)" d="M-64 -22 L-96 -22 M-58 -4 L-102 -4 M-64 14 L-94 14" stroke="#4a7a48" stroke-width="3" stroke-linecap="round"/>
+    ${bubble("s1bub", "Hello! We'd like to run", "a repair café at your place…")}
+    ${envelope("s1env")}`),
+
+  // 2 · It is sorted
+  s2: panel(2, "It is sorted", `
+    <text id="s2q" x="218" y="42" text-anchor="middle" class="hand" font-size="17">What is it about?</text>
+    <g id="s2arrows" filter="url(#wob)" fill="none" stroke="#4a7a48" stroke-width="3" stroke-linecap="round">
+      <path d="M150 52 Q110 60 92 80 M92 80 l1 -11 M92 80 l11 -2"/>
+      <path d="M215 56 L215 76 M215 76 l-6 -8 M215 76 l6 -8"/>
+      <path d="M285 52 Q325 60 340 80 M340 80 l-10 -3 M340 80 l-1 -11"/>
+    </g>
+    <text id="s2think" x="250" y="92" class="lbl" font-size="24" style="fill:#4a7a48">?</text>
+    ${envelope("s2env")}${envelope("s2envB")}${envelope("s2envC")}
+    <text id="s2qm" x="236" y="94" class="lbl" font-size="26" style="fill:#2f7f7c">?</text>
+    <text id="s2zz" x="368" y="94" class="hand" font-size="15" style="fill:#55665a">z z z</text>
+    <g filter="url(#wob)" stroke="#16240f" stroke-width="3" stroke-linejoin="round">
+      <g id="s2crate"><rect x="18" y="158" width="114" height="74" rx="4" fill="#c3e4b6"/><path d="M18 176 H132" stroke-width="2" opacity="0.55"/></g>
+      <rect x="153" y="158" width="114" height="74" rx="4" fill="#c9e4e1"/>
+      <rect x="288" y="158" width="114" height="74" rx="4" fill="#e9ece9"/>
+      <path d="M153 176 H267 M288 176 H402" stroke-width="2" opacity="0.55"/>
+    </g>
+    <text x="75" y="202" text-anchor="middle" class="lbl" font-size="15">Event</text>
+    <text x="75" y="220" text-anchor="middle" class="lbl" font-size="15">request</text>
+    <text x="210" y="202" text-anchor="middle" class="lbl" font-size="15">A</text>
+    <text x="210" y="220" text-anchor="middle" class="lbl" font-size="15">question</text>
+    <text x="345" y="202" text-anchor="middle" class="lbl" font-size="15">Nothing</text>
+    <text x="345" y="220" text-anchor="middle" class="lbl" font-size="15">to do</text>`),
+
+  // 3 · Four checks, all at once
+  s3: panel(3, "Four checks, all at once", `
+    <g id="s3looks" stroke="#9dbb9c" stroke-width="2.5" stroke-dasharray="2 7" stroke-linecap="round">
+      <path d="M132 92 L168 112 M288 92 L252 112 M132 168 L168 150 M288 168 L252 150"/>
+    </g>
+    ${envelope("s3env")}
+    <path id="s3drop" d="M262 92 q-5 8 0 11 q5 -3 0 -11 Z" fill="#9fd4ea" stroke="#16240f" stroke-width="2"/>
+    <g id="s3c0"><g transform="translate(74 66)" filter="url(#wob)">
+      <path d="M0 26 C-44 0 -34 -34 -14 -30 C-6 -28 0 -20 0 -16 C0 -20 6 -28 14 -30 C34 -34 44 0 0 26 Z" fill="#f3a79a" stroke="#16240f" stroke-width="3" stroke-linejoin="round"/>
+      <use href="#mini-face" transform="translate(0 -8)"/>
+      <g id="s3g0"><use href="#glass" transform="translate(44 18) rotate(-95)"/></g></g>
+      <text x="74" y="118" text-anchor="middle" class="lbl" font-size="13.5">Rules and values</text></g>
+    <g id="s3c1"><g transform="translate(346 64)" filter="url(#wob)">
+      <rect x="-27" y="-27" width="54" height="54" rx="6" fill="#fff" stroke="#16240f" stroke-width="3"/>
+      <path d="M-27 -12 H27 V-21 Q27 -27 21 -27 H-21 Q-27 -27 -27 -21 Z" fill="#4a9d9a" stroke="#16240f" stroke-width="3" stroke-linejoin="round"/>
+      <path d="M-13 -33 V-22 M13 -33 V-22" stroke="#16240f" stroke-width="4" stroke-linecap="round"/>
+      <use href="#mini-face" transform="translate(0 4)"/>
+      <g id="s3g1"><use href="#glass" transform="translate(-44 20)"/></g></g>
+      <text x="346" y="118" text-anchor="middle" class="lbl" font-size="13.5">Calendar</text></g>
+    <g id="s3c2"><g transform="translate(74 172)" filter="url(#wob)">
+      <path d="M-20 12 V34 M20 12 V34" stroke="#16240f" stroke-width="4" stroke-linecap="round"/>
+      <rect x="-19" y="-34" width="38" height="38" rx="7" fill="#f4e3a6" stroke="#16240f" stroke-width="3"/>
+      <rect x="-25" y="2" width="50" height="12" rx="5" fill="#e8b84a" stroke="#16240f" stroke-width="3"/>
+      <use href="#mini-face" transform="translate(0 -17)"/>
+      <g id="s3g2"><use href="#glass" transform="translate(46 -10) rotate(-90)"/></g></g>
+      <text x="80" y="232" text-anchor="middle" class="lbl" font-size="13.5">Room and equipment</text></g>
+    <g id="s3c3"><g transform="translate(346 170)" filter="url(#wob)">
+      <rect x="-22" y="-30" width="50" height="34" rx="4" fill="#fffdf4" stroke="#16240f" stroke-width="2.5" transform="rotate(8)"/>
+      <rect x="-30" y="-22" width="50" height="34" rx="4" fill="#fffdf4" stroke="#16240f" stroke-width="2.5" transform="rotate(-6)"/>
+      <rect x="-27" y="-10" width="54" height="38" rx="4" fill="#fffdf4" stroke="#16240f" stroke-width="3"/>
+      <path d="M-26 -8 L0 8 L26 -8" fill="none" stroke="#16240f" stroke-width="2.5"/>
+      <use href="#mini-face" transform="translate(0 14)"/>
+      <g id="s3g3"><use href="#glass" transform="translate(-46 -12)"/></g></g>
+      <text x="346" y="232" text-anchor="middle" class="lbl" font-size="13.5">Past emails</text></g>
+    <g id="s3t0"><use href="#tick" x="26" y="36"/></g>
+    <g id="s3t1"><use href="#tick" x="394" y="36"/></g>
+    <g id="s3t2"><use href="#tick" x="26" y="146"/></g>
+    <g id="s3t3"><use href="#tick" x="394" y="146"/></g>
+    <text id="s3ok" x="210" y="218" text-anchor="middle" class="hand" font-size="16" style="fill:#365c34">all checked!</text>`),
+
+  // 4 · The assistant writes a draft
+  s4: panel(4, "The assistant writes a draft", `
+    <g filter="url(#wob)">
+      <path d="M34 196 V236 M236 196 V236" stroke="#16240f" stroke-width="4" stroke-linecap="round"/>
+      <rect x="16" y="184" width="240" height="13" rx="4" fill="#e8b84a" stroke="#16240f" stroke-width="3"/>
+    </g>
+    <!-- the assistant: a small owl with a Kulturraum-green scarf, the same
+         one as on the one-pager "The journey of an email" -->
+    <g id="s4bot">
+      <g filter="url(#wob)">
+        <!-- ear tufts, body, light belly with small feathers -->
+        <path d="M34 92 L30 62 L52 78 Z M102 92 L106 62 L84 78 Z" fill="#b98a5e" stroke="#16240f" stroke-width="3" stroke-linejoin="round"/>
+        <path d="M68 70 C104 70 112 104 110 136 C108 164 102 184 68 184 C34 184 28 164 26 136 C24 104 32 70 68 70 Z" fill="#d2a679" stroke="#16240f" stroke-width="3"/>
+        <path d="M68 150 C88 150 94 164 92 184 H44 C42 164 48 150 68 150 Z" fill="#fff4de"/>
+        <path d="M56 164 l4 4 l4 -4 M72 164 l4 4 l4 -4 M64 174 l4 4 l4 -4" stroke="#b98a5e" stroke-width="2.2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+        <!-- the whites of the big round eyes, beak, brows -->
+        <circle cx="52" cy="108" r="17" fill="#fffdf4" stroke="#16240f" stroke-width="3"/>
+        <circle cx="86" cy="108" r="17" fill="#fffdf4" stroke="#16240f" stroke-width="3"/>
+        <path d="M62 122 L69 134 L76 122 Z" fill="#e8892b" stroke="#16240f" stroke-width="2.5" stroke-linejoin="round"/>
+        <path d="M38 86 Q50 80 60 88 M78 88 Q88 80 100 86" stroke="#16240f" stroke-width="2.6" fill="none" stroke-linecap="round"/>
+        <!-- scarf -->
+        <path d="M30 138 Q68 156 108 138 L110 150 Q68 170 28 150 Z" fill="#6c9c2e" stroke="#16240f" stroke-width="3" stroke-linejoin="round"/>
+        <path d="M42 154 L34 184 L50 184 L54 160 Z" fill="#6c9c2e" stroke="#16240f" stroke-width="3" stroke-linejoin="round"/>
+        <path d="M36 176 H50 M48 146 l2 10 M68 150 v11 M88 146 l-2 10" stroke="#365c34" stroke-width="2" stroke-linecap="round"/>
+      </g>
+      <!-- the pupils follow the pencil (s4look); for a blink they give way to the lids -->
+      <g id="s4eyes"><g id="s4look">
+        <circle cx="55" cy="110" r="7" fill="#16240f"/><circle cx="89" cy="110" r="7" fill="#16240f"/>
+        <circle cx="52.5" cy="107" r="2.4" fill="#fff"/><circle cx="86.5" cy="107" r="2.4" fill="#fff"/>
+      </g></g>
+      <path id="s4lids" d="M40 110 Q52 116 64 110 M74 110 Q86 116 98 110" stroke="#16240f" stroke-width="3" fill="none" stroke-linecap="round"/>
+    </g>
+    <g transform="rotate(-4 172 140)">
+      <rect filter="url(#wob)" x="128" y="92" width="88" height="92" rx="3" fill="#fffdf4" stroke="#16240f" stroke-width="3"/>
+      <text x="172" y="112" text-anchor="middle" class="lbl" font-size="12.5">Draft reply</text>
+      <g stroke="#9dbb9c" stroke-width="3" stroke-linecap="round" fill="none">
+        <path id="s4l0" pathLength="1" stroke-dasharray="1" d="M138 124 H206"/>
+        <path id="s4l1" pathLength="1" stroke-dasharray="1" d="M138 136 H200"/>
+        <path id="s4l2" pathLength="1" stroke-dasharray="1" d="M138 148 H206"/>
+        <path id="s4l3" pathLength="1" stroke-dasharray="1" d="M138 160 H176"/>
+      </g>
+      <g id="s4pencil">
+        <rect x="0" y="-4" width="42" height="8" fill="#e8892b" stroke="#16240f" stroke-width="2"/>
+        <path d="M0 -4 L-10 0 L0 4 Z" fill="#fffdf4" stroke="#16240f" stroke-width="2" stroke-linejoin="round"/>
+      </g>
+    </g>
+    <!-- the wing that holds the pencil: a brown line with a dark outline -->
+    <path id="s4arm" d="" stroke="#16240f" stroke-width="13" fill="none" stroke-linecap="round"/>
+    <path id="s4arm2" d="" stroke="#b98a5e" stroke-width="7.5" fill="none" stroke-linecap="round"/>
+    <path id="s4arrow" filter="url(#wob)" d="M226 118 Q246 104 262 108 M262 108 l-10 -5 M262 108 l-8 8" stroke="#4a7a48" stroke-width="3" fill="none" stroke-linecap="round"/>
+    <g id="s4a0"><rect filter="url(#wob)" x="272" y="30" width="138" height="42" rx="8" fill="#c3e4b6" stroke="#16240f" stroke-width="3" transform="rotate(-2 341 51)"/>
+      <text x="341" y="57" text-anchor="middle" class="lbl" font-size="15" transform="rotate(-2 341 51)">✓ Confirm</text></g>
+    <g id="s4a1"><rect filter="url(#wob)" x="272" y="88" width="138" height="42" rx="8" fill="#f4e3a6" stroke="#16240f" stroke-width="3" transform="rotate(1.5 341 109)"/>
+      <text x="341" y="115" text-anchor="middle" class="lbl" font-size="15" transform="rotate(1.5 341 109)">? Ask back</text></g>
+    <g id="s4a2"><rect filter="url(#wob)" x="272" y="146" width="138" height="42" rx="8" fill="#f3cdc5" stroke="#16240f" stroke-width="3" transform="rotate(-1.5 341 167)"/>
+      <text x="341" y="172" text-anchor="middle" class="lbl" font-size="14" transform="rotate(-1.5 341 167)">✗ Politely decline</text></g>
+    <text id="s4one" x="341" y="216" text-anchor="middle" class="hand" font-size="14">one of the three</text>
+    <text id="s4which" x="341" y="216" text-anchor="middle" class="hand" font-size="14" style="fill:#365c34">"Which Saturday?"</text>`),
+
+  // 5 · You decide
+  s5: panel(5, "You decide", `
+    <g filter="url(#wob)">
+      <path d="M22 250 Q24 150 78 146 Q134 150 138 250 Z" fill="#4a7a48" stroke="#16240f" stroke-width="3" stroke-linejoin="round"/>
+      <path d="M66 148 Q78 160 92 148" fill="#f1c9a5" stroke="#16240f" stroke-width="3"/>
+      <circle cx="78" cy="102" r="36" fill="#f1c9a5" stroke="#16240f" stroke-width="3"/>
+      <path d="M42 100 Q38 60 78 60 Q120 60 114 102 Q104 78 82 76 Q58 78 42 100 Z" fill="#7a4a2b" stroke="#16240f" stroke-width="3" stroke-linejoin="round"/>
+      <circle cx="92" cy="54" r="13" fill="#7a4a2b" stroke="#16240f" stroke-width="3"/>
+      <circle cx="66" cy="106" r="9" fill="#fff" fill-opacity="0.5" stroke="#16240f" stroke-width="2.5"/>
+      <circle cx="92" cy="106" r="9" fill="#fff" fill-opacity="0.5" stroke="#16240f" stroke-width="2.5"/>
+      <path d="M75 106 H83" stroke="#16240f" stroke-width="2.5"/>
+    </g>
+    <circle id="s5p0" cx="68" cy="107" r="3" fill="#16240f"/><circle id="s5p1" cx="94" cy="107" r="3" fill="#16240f"/>
+    <path id="s5lids" d="M61 107 H72 M87 107 H98" stroke="#16240f" stroke-width="2.8" stroke-linecap="round"/>
+    <path id="s5smile" d="M70 122 Q80 130 90 122" stroke="#16240f" stroke-width="3" fill="none" stroke-linecap="round"/>
+    <g id="s5paper">
+      <g transform="rotate(7 176 170)" filter="url(#wob)">
+        <rect x="140" y="124" width="74" height="94" rx="3" fill="#fffdf4" stroke="#16240f" stroke-width="3"/>
+        <path d="M150 152 H204 M150 164 H198 M150 176 H204 M150 188 H184" stroke="#9dbb9c" stroke-width="3" stroke-linecap="round"/>
+      </g>
+      <text x="176" y="143" text-anchor="middle" class="lbl" font-size="12" transform="rotate(7 176 170)">Draft</text>
+      <path filter="url(#wob)" d="M120 196 Q136 206 150 196" stroke="#16240f" stroke-width="3" fill="none" stroke-linecap="round"/>
+      <circle cx="150" cy="196" r="7" fill="#f1c9a5" stroke="#16240f" stroke-width="2.5"/>
+    </g>
+    <g id="s5think">
+      <g filter="url(#wob)">
+        <path d="M150 20 H236 Q248 20 248 32 V54 Q248 66 236 66 H150 Q138 66 138 54 V32 Q138 20 150 20 Z" fill="#fff" stroke="#16240f" stroke-width="3"/>
+        <circle cx="132" cy="76" r="5" fill="#fff" stroke="#16240f" stroke-width="2.5"/>
+        <circle cx="122" cy="86" r="3" fill="#fff" stroke="#16240f" stroke-width="2"/>
+      </g>
+      <text x="193" y="49" text-anchor="middle" class="hand" font-size="14.5">Looks good!</text>
+    </g>
+    <g id="s5b0"><g id="s5send"><rect filter="url(#wob)" x="262" y="34" width="148" height="40" rx="7" fill="#6c9c2e" stroke="#16240f" stroke-width="3"/>
+      <text x="336" y="60" text-anchor="middle" class="lbl" font-size="16">Send</text></g></g>
+    <g id="s5b1"><rect filter="url(#wob)" x="262" y="90" width="148" height="40" rx="7" fill="#fff" stroke="#16240f" stroke-width="3"/>
+      <text x="336" y="115" text-anchor="middle" class="lbl" font-size="14.5">Ask for a rewrite</text></g>
+    <g id="s5b2"><rect filter="url(#wob)" x="262" y="146" width="148" height="52" rx="7" fill="#fff" stroke="#16240f" stroke-width="3"/>
+      <text x="336" y="168" text-anchor="middle" class="lbl" font-size="14.5">Reject, I handle</text>
+      <text x="336" y="187" text-anchor="middle" class="lbl" font-size="14.5">it myself</text></g>
+    <g id="s5rays" stroke="#e8892b" stroke-width="3.5" stroke-linecap="round">
+      <path d="M296 27 l-5 -11 M336 25 v-12 M376 27 l5 -11"/>
+    </g>
+    <path id="s5hand" filter="url(#wob)" d="M0 0 L0 22 L6 17 L11 28 L16 26 L11 15 L19 14 Z" fill="#fff" stroke="#16240f" stroke-width="2.5" stroke-linejoin="round"/>
+    ${envelope("s5env")}`),
+
+  // 6 · Into the calendar (first the reply leaves and the answer comes, then the calendar)
+  s6: panel(6, "Into the calendar", `
+    <g id="s6a">
+      ${house}
+      <text id="s6sent" x="150" y="52" text-anchor="middle" class="hand" font-size="16" style="fill:#365c34">The reply is on its way…</text>
+      <g id="s6reply">
+        <path filter="url(#wob)" d="M58 -18 L92 -18 M62 0 L104 0 M58 18 L90 18" stroke="#4a7a48" stroke-width="3" stroke-linecap="round"/>
+        <g filter="url(#wob)"><use href="#env-body"/><use href="#face-happy"/></g>
+        <use href="#tick" x="30" y="-26" transform="scale(0.9)"/>
+      </g>
+      ${bubble("s6bub", "Saturday 23 January,", "12 to 16 h. See you!")}
+      ${envelope("s6env")}
+    </g>
+    <g id="s6b">
+      <g filter="url(#wob)">
+        <rect x="24" y="34" width="226" height="196" rx="6" fill="#fff" stroke="#16240f" stroke-width="3"/>
+        <path d="M24 74 H250 V40 Q250 34 244 34 H30 Q24 34 24 40 Z" fill="#4a7a48" stroke="#16240f" stroke-width="3" stroke-linejoin="round"/>
+        <path d="M70 24 V46 M204 24 V46" stroke="#16240f" stroke-width="5" stroke-linecap="round"/>
+        <g stroke="#16240f" stroke-width="1.6">${calendarDays()}</g>
+        <rect id="s6day" x="188" y="184" width="24" height="24" rx="3" fill="#b9dca9" stroke="#16240f" stroke-width="2.5"/>
+        <path id="s6tick" pathLength="1" stroke-dasharray="1" d="M193 196 L198 203 L208 189" stroke="#365c34" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+        <path id="s6ring" pathLength="1" stroke-dasharray="1" d="M178 198 Q176 176 202 177 Q224 178 222 198 Q220 216 198 215 Q180 214 179 200" stroke="#6c9c2e" stroke-width="3.5" fill="none" stroke-linecap="round"/>
+      </g>
+      <text x="137" y="61" text-anchor="middle" class="lbl" font-size="18" style="fill:#fff">January</text>
+      <g id="s6note" transform="rotate(-4 118 222)">
+        <rect x="62" y="210" width="112" height="25" rx="3" fill="#f4e3a6" stroke="#16240f" stroke-width="2.5"/>
+        <text x="118" y="227.5" text-anchor="middle" class="hand" font-size="13">Repair café ➜</text>
+      </g>
+      <g id="s6confetti" stroke-width="4" stroke-linecap="round">
+        <path d="M276 96 l8 -6" stroke="#e8892b"/><path d="M398 92 l-7 -7" stroke="#6c9c2e"/><path d="M286 60 l2 10" stroke="#4a9d9a"/>
+        <path d="M392 150 l8 4" stroke="#c2503f"/><path d="M270 150 l-7 5" stroke="#6c9c2e"/><path d="M376 66 l8 -3" stroke="#d39a1c"/>
+        <path d="M300 186 l-8 3" stroke="#d39a1c"/><path d="M372 190 l7 5" stroke="#4a9d9a"/>
+      </g>
+      <ellipse id="s6shadow" cx="335" cy="232" rx="40" ry="6" fill="#c8dec8"/>
+      ${envelope("s6envB")}
+      <g id="s6pill">
+        <rect x="264" y="16" width="144" height="30" rx="15" fill="#c3e4b6" stroke="#16240f" stroke-width="2.5"/>
+        <text x="336" y="36.5" text-anchor="middle" class="lbl" font-size="14.5">event confirmed</text>
+      </g>
+    </g>`),
+
+  // 7 · The end card
+  s7: `
+    <image href="../assets/kr_logo.png" x="500" y="50" width="280" height="214" transform="rotate(-2 640 157)"/>
+    <rect x="500" y="50" width="280" height="214" fill="none" stroke="#16240f" stroke-width="5" rx="6" transform="rotate(-2 640 157)"/>
+    <text x="640" y="382" text-anchor="middle" class="lbl" font-size="92" style="font-weight:900">KRCoordinator</text>
+    <text x="640" y="436" text-anchor="middle" class="hand" font-size="30">the Kulturraum's email assistant</text>
+    <g id="s7line">
+      <rect id="s7mark" x="0" y="520" width="0" height="30" fill="#f4e3a6" rx="4"/>
+      <text x="640" y="544" text-anchor="middle" class="hand" font-size="40" font-weight="700">The assistant prepares. <tspan id="s7you">You decide.</tspan></text>
+    </g>
+    <ellipse cx="1130" cy="668" rx="62" ry="8" fill="#c8dec8"/>
+    ${envelope("s7env")}`,
+};
+
+// ---------------------------------------------------------------------------
+// 4. The timetable: when each scene and each caption is shown (seconds)
+// ---------------------------------------------------------------------------
+const TIMES = [
+  ["s0", 0, 3.2], ["s1", 3.2, 9.6], ["s2", 9.6, 15.8], ["s3", 15.8, 22.6],
+  ["s4", 22.6, 28.8], ["s5", 28.8, 36.4], ["s6", 36.4, 45.6], ["s7", 45.6, 50],
+];
+const TOTAL = 50;      // length of the film
+const TURN = 0.7;      // how long the slide from one scene to the next takes
+const CAPTIONS = [
+  { from: 3.6, to: 9.3, line1: "An email arrives at the Kulturraum." },
+  { from: 10.0, to: 15.5, line1: "First, it is sorted.", line2: "An event request, a question, or nothing to do?" },
+  { from: 16.2, to: 22.3, line1: "Four checks, all at once.", line2: "Open to everyone? Is the date free? Enough chairs? What did we say before?" },
+  { from: 23.0, to: 28.5, line1: "The assistant writes a draft.", line2: "It confirms, asks back, or politely declines." },
+  { from: 29.2, to: 32.8, line1: "You read it, and you decide.", line2: "Send, ask for a rewrite, or handle it yourself." },
+  { from: 33.0, to: 36.1, line1: "Nothing goes out without you.", marked: true },
+  { from: 36.8, to: 40.9, line1: "The reply goes out. The organiser answers…" },
+  { from: 41.1, to: 45.3, line1: "…and the repair café lands in the calendar!" },
+];
+
+// Put the scenes on the stage (all hidden; render() shows the right ones).
+$("scenes").innerHTML = TIMES.map(([id]) => `<g id="${id}" style="display:none">${SCENES[id]}</g>`).join("");
+
+// ---------------------------------------------------------------------------
+// 5. What moves inside each scene. L = seconds since the scene began.
+// ---------------------------------------------------------------------------
+const MOVES = {
+  s0(L, t) {
+    fade("s0sub", prog(L, 0.5, 0.5));
+    const p = prog(L, 0.3, 0.6);
+    const h = hop(prog(L, 1.0, 1.6), 2, 46);
+    setEnv("s0env", { x: 640, y: 540 - h.up - (1 - backOut(p)) * 300, s: 1.9, sx: h.sx, sy: h.sy,
+      rot: Math.sin(t * 5) * 3, face: blink(t), arms: "wave", legs: h.inAir ? "run" : "stand", opacity: p > 0 ? 1 : 0 });
+    $("s0shadow").setAttribute("rx", 80 - h.up * 0.5);
+    fade("s0shadow", p);
+  },
+
+  s1(L, t) {
+    // The envelope hops in from the left, four hops, then waves and speaks.
+    const way = prog(L, 0.5, 2.8);
+    const h = hop(way, 4, 36);
+    const arrived = way >= 1;
+    setEnv("s1env", { x: lerp(-60, 162, way), y: 172 - h.up, s: 1.12, sx: h.sx, sy: h.sy,
+      rot: arrived ? Math.sin(t * 6) * 3 : -7, face: blink(t), arms: arrived ? "wave" : "down",
+      legs: arrived || !h.inAir ? "stand" : "run" });
+    const speed = $("s1speed");
+    speed.setAttribute("transform", `translate(${lerp(-60, 162, way)} ${172 - h.up})`);
+    fade("s1speed", arrived ? 0 : 0.9);
+    pop("s1bub", prog(L, 3.5, 0.4), 158, 108);
+  },
+
+  s2(L, t) {
+    pop("s2q", prog(L, 0.3, 0.35), 218, 36);
+    // The envelope drops in, wonders, then jumps into the first crate.
+    const drop = backOut(prog(L, 0.2, 0.6));
+    const jump = ease(prog(L, 2.3, 0.8));
+    const landed = L >= 3.1;
+    const wobble = landed ? 0 : Math.sin(t * 4) * 3;
+    setEnv("s2env", {
+      x: lerp(210, 75, jump), y: lerp(-50, 108, drop) + lerp(0, 20, jump) - Math.sin(Math.PI * jump) * 40 + wobble,
+      rot: jump > 0 && jump < 1 ? -14 : 0,
+      face: landed ? blink(t) : "plain", arms: landed ? "up" : "down", legs: landed ? "none" : "run" });
+    fade("s2think", L > 1.0 && L < 2.3 ? prog(L, 1.0, 0.2) : 0);
+    // The crate bounces when the envelope lands.
+    const bounce = Math.sin(prog(L, 3.1, 0.4) * Math.PI) * 0.06;
+    $("s2crate").setAttribute("transform", `translate(75 232) scale(${1 + bounce} ${1 - bounce}) translate(-75 -232)`);
+    fade("s2arrows", prog(L, 3.3, 0.4));
+    // Two other emails peek out of the other crates.
+    const b = backOut(prog(L, 3.6, 0.4)), c = backOut(prog(L, 4.0, 0.4));
+    setEnv("s2envB", { x: 210, y: lerp(190, 130, b), rot: 3, face: "plain", arms: "none", legs: "none", opacity: L > 3.6 ? 1 : 0 });
+    setEnv("s2envC", { x: 345, y: lerp(190, 132, c), rot: -5, face: "sleep", arms: "none", legs: "none", opacity: L > 4.0 ? 1 : 0 });
+    pop("s2qm", prog(L, 4.0, 0.3), 242, 86);
+    fade("s2zz", prog(L, 4.4, 0.4) * (0.6 + 0.4 * Math.sin(t * 3)));
+  },
+
+  s3(L, t) {
+    const done = L >= 4.9; // all four checks are done
+    const h = hop(prog(L, 4.9, 1.2), 2, 16);
+    setEnv("s3env", { x: 210, y: 128 - h.up + (done ? 0 : Math.sin(t * 22) * 0.8), sx: h.sx, sy: h.sy,
+      face: done ? blink(t) : "nervous", arms: done ? "up" : "down", legs: h.inAir ? "run" : "stand" });
+    fade("s3drop", done ? 0 : prog(L, 0.6, 0.3));
+    $("s3drop").setAttribute("transform", `translate(0 ${(t * 14) % 10})`);
+    fade("s3looks", prog(L, 1.6, 0.5) * (done ? 0.4 : 1));
+    const centres = [[74, 70], [346, 68], [74, 176], [346, 174]];
+    const ticks = [[26, 36], [394, 36], [26, 146], [394, 146]];
+    for (let i = 0; i < 4; i++) {
+      pop("s3c" + i, prog(L, 0.4 + i * 0.3, 0.4), ...centres[i]);
+      // the magnifying glasses look closely, each in its own rhythm
+      const swing = done ? 0 : Math.sin(t * 4 + i * 1.7) * 3.5;
+      $("s3g" + i).setAttribute("transform", `translate(${swing} ${Math.cos(t * 4 + i * 1.7) * 2.5})`);
+      pop("s3t" + i, prog(L, 3.3 + i * 0.4, 0.3), ...ticks[i]);
+    }
+    pop("s3ok", prog(L, 5.0, 0.3), 210, 212);
+  },
+
+  s4(L, t) {
+    // The four lines of the draft are written one after the other.
+    const ends = [206, 200, 206, 176];
+    let tipX = 138, tipY = 124;
+    for (let i = 0; i < 4; i++) {
+      const p = prog(L, 0.6 + i * 0.6, 0.55);
+      draw("s4l" + i, p);
+      if (p > 0) { tipX = lerp(138, ends[i], p); tipY = 124 + i * 12; }
+    }
+    const writing = L > 0.6 && L < 3.0;
+    if (writing) tipY += Math.sin(t * 40) * 1.2;      // the small up and down of writing
+    if (L >= 3.0) { tipX = 200; tipY = 172; }          // pencil put down
+    $("s4pencil").setAttribute("transform", `translate(${tipX} ${tipY}) rotate(-52) translate(10 0)`);
+    // The arm reaches from the body to the pencil (the paper is tilted by 4 degrees).
+    const a = (-4 * Math.PI) / 180, dx = tipX + 14 - 172, dy = tipY - 16 - 140;
+    const hx = 172 + dx * Math.cos(a) - dy * Math.sin(a), hy = 140 + dx * Math.sin(a) + dy * Math.cos(a);
+    const wing = `M104 138 Q${(104 + hx) / 2} ${hy + 14} ${hx} ${hy}`;
+    $("s4arm").setAttribute("d", wing); $("s4arm2").setAttribute("d", wing);
+    // Eyes follow the pencil; a blink now and then.
+    const lookX = (tipX - 172) / 34 * 2.5, lookY = (tipY - 124) / 48 * 2 + 1;
+    $("s4look").setAttribute("transform", `translate(${lookX * 1.6} ${lookY})`);
+    const closed = (t % 2.1) < 0.12;
+    $("s4eyes").style.display = closed ? "none" : ""; $("s4lids").style.display = closed ? "" : "none";
+    $("s4bot").setAttribute("transform", `translate(0 ${Math.sin(t * 2.5) * 1.2})`);
+    // The three possible answers; then the one chosen for this email stands out.
+    fade("s4arrow", prog(L, 3.0, 0.3));
+    const chosen = prog(L, 4.5, 0.4);
+    const cy = [51, 109, 167];
+    for (let i = 0; i < 3; i++) {
+      const p = prog(L, 3.2 + i * 0.3, 0.35);
+      pop("s4a" + i, p, 341, cy[i], i === 1 ? `translate(341 109) scale(${1 + 0.12 * ease(chosen)}) translate(-341 -109)` : "");
+      if (p > 0 && i !== 1) $("s4a" + i).setAttribute("opacity", lerp(1, 0.35, chosen));
+    }
+    fade("s4one", prog(L, 4.0, 0.3) * (1 - chosen));
+    fade("s4which", chosen);
+  },
+
+  s5(L, t) {
+    const pressAt = 4.1;
+    const pressed = L >= pressAt;
+    // The volunteer reads (eyes go left and right), then looks up, pleased.
+    const reading = L < 2.6;
+    const look = reading ? Math.sin(L * 5) * 2.5 + 2 : 3;
+    const down = reading ? 2.5 : -1;
+    $("s5p0").setAttribute("cx", 68 + look); $("s5p0").setAttribute("cy", 107 + down);
+    $("s5p1").setAttribute("cx", 94 + look); $("s5p1").setAttribute("cy", 107 + down);
+    const closed = (t % 2.6) < 0.12;
+    $("s5p0").style.display = $("s5p1").style.display = closed ? "none" : "";
+    $("s5lids").style.display = closed ? "" : "none";
+    $("s5smile").setAttribute("d", pressed ? "M68 120 Q80 134 92 120" : "M70 122 Q80 130 90 122");
+    $("s5paper").setAttribute("transform", `translate(0 ${Math.sin(t * 2) * 1.5})`);
+    for (let i = 0; i < 3; i++) pop("s5b" + i, prog(L, 0.9 + i * 0.25, 0.35), 336, [54, 110, 172][i]);
+    pop("s5think", prog(L, 2.7, 0.35), 132, 76);
+    // The pointer travels to "Send" and presses it.
+    const go = ease(prog(L, 3.1, 0.9));
+    const push = Math.sin(prog(L, pressAt, 0.3) * Math.PI);
+    $("s5hand").setAttribute("transform", `translate(${lerp(300, 388, go)} ${lerp(236, 56, go) + push * 3})`);
+    fade("s5hand", prog(L, 2.9, 0.3));
+    $("s5send").setAttribute("transform", `translate(336 54) scale(${1 - 0.08 * push}) translate(-336 -54)`);
+    fade("s5rays", L > pressAt && L < pressAt + 0.7 ? 1 - prog(L, pressAt + 0.3, 0.4) : 0);
+    // The little envelope at their side jumps for joy once "Send" is pressed.
+    const h = hop(prog(L, pressAt + 0.1, 1.6), 3, 22);
+    setEnv("s5env", { x: 238, y: 222 - h.up * 0.5, s: 0.5, sx: h.sx, sy: h.sy, face: pressed ? "wow" : blink(t),
+      arms: pressed ? "up" : "down", legs: h.inAir ? "run" : "stand" });
+  },
+
+  s6(L, t) {
+    const second = prog(L, 4.5, 0.5); // 0 = at the door, 1 = at the calendar
+    fade("s6a", 1 - second); fade("s6b", second);
+    if (second < 1) {
+      // The reply flies out of the door to the left...
+      const fly = prog(L, 0.4, 1.3), e = ease(fly);
+      $("s6reply").setAttribute("transform",
+        `translate(${lerp(345, -90, e)} ${lerp(170, 80, e) - Math.sin(Math.PI * e) * 30}) rotate(${lerp(0, 10, e)}) scale(${lerp(0.5, 0.95, clamp(fly * 4))})`);
+      fade("s6reply", fly > 0 && fly < 1 ? 1 : 0);
+      fade("s6sent", prog(L, 0.6, 0.3) * (1 - prog(L, 2.6, 0.3)));
+      // ...and the organiser's answer hops in.
+      const way = prog(L, 1.9, 1.4), h = hop(way, 3, 34), arrived = way >= 1;
+      setEnv("s6env", { x: lerp(-60, 162, way), y: 172 - h.up, s: 1.12, sx: h.sx, sy: h.sy,
+        rot: arrived ? Math.sin(t * 6) * 3 : -7, face: blink(t), arms: arrived ? "wave" : "down",
+        legs: arrived || !h.inAir ? "stand" : "run", opacity: way > 0 ? 1 : 0 });
+      pop("s6bub", prog(L, 3.4, 0.35), 158, 108);
+    }
+    if (second > 0) {
+      fade("s6day", prog(L, 5.2, 0.2));
+      draw("s6tick", prog(L, 5.3, 0.3));
+      draw("s6ring", prog(L, 5.6, 0.6));
+      pop("s6note", prog(L, 6.5, 0.35), 118, 222, "rotate(-4 118 222)");
+      // Confetti flies out from the middle and sinks slowly.
+      const burst = prog(L, 6.2, 0.5), fall = Math.max(0, L - 6.7) * 5;
+      $("s6confetti").setAttribute("transform", `translate(335 ${130 + fall}) scale(${backOut(burst)}) translate(-335 -130)`);
+      fade("s6confetti", burst > 0 ? 1 - prog(L, 8.0, 1.0) * 0.6 : 0);
+      pop("s6pill", prog(L, 6.3, 0.35), 336, 31);
+      // The envelope jumps again and again.
+      const cheer = L >= 6.2;
+      const h = hop(((L - 5.0) / 1.0) % 1, 1, cheer ? 40 : 12);
+      setEnv("s6envB", { x: 335, y: 176 - h.up, s: 1.12, sx: h.sx, sy: h.sy, rot: cheer ? Math.sin(t * 5) * 8 : 0,
+        face: cheer ? "wow" : blink(t), arms: cheer ? "up" : "down", legs: h.inAir ? "run" : "stand" });
+      $("s6shadow").setAttribute("rx", 40 - h.up * 0.35);
+    }
+  },
+
+  s7(L, t) {
+    pop("s7line", prog(L, 0.8, 0.4), 640, 534);
+    // the yellow marker under "You decide." (measured, so it fits any font)
+    const you = $("s7you"), n = you.getNumberOfChars();
+    const x0 = you.getStartPositionOfChar(0).x, x1 = you.getEndPositionOfChar(n - 1).x;
+    $("s7mark").setAttribute("x", x0 - 6); $("s7mark").setAttribute("width", (x1 - x0 + 12) * ease(prog(L, 1.3, 0.5)));
+    const h = hop(((L + 0.2) / 1.1) % 1, 1, 30);
+    setEnv("s7env", { x: 1130, y: 590 - h.up, s: 1.5, sx: h.sx, sy: h.sy, rot: Math.sin(t * 5) * 4,
+      face: blink(t), arms: "wave", legs: h.inAir ? "run" : "stand" });
+  },
+};
+
+// ---------------------------------------------------------------------------
+// 6. render(t): draw the whole picture for the time t
+// ---------------------------------------------------------------------------
+function render(t) {
+  // The pen lines "breathe": a new wobble four times per second.
+  $("wobNoise").setAttribute("seed", 4 + (Math.floor(t * 4) % 3));
+
+  TIMES.forEach(([id, from, to], index) => {
+    const el = $(id);
+    const first = index === 0, last = index === TIMES.length - 1;
+    const visible = t >= from - TURN / 2 && (last || t < to + TURN / 2);
+    el.style.display = visible ? "" : "none";
+    if (!visible) return;
+    // A scene slides in from the right and leaves to the left, like a
+    // camera moving along a comic strip.
+    const coming = first ? 1 : ease(prog(t, from - TURN / 2, TURN));
+    const going = last ? 0 : ease(prog(t, to - TURN / 2, TURN));
+    const x = (1 - coming) * 1340 - going * 1340;
+    el.setAttribute("transform", `translate(${x} 0) rotate(${(1 - coming) * 2 - going * 2} 640 360)`);
+    MOVES[id](t - from, t);
+  });
+
+  // The caption.
+  const cap = CAPTIONS.find((c) => t >= c.from && t <= c.to);
+  const group = $("caption");
+  if (!cap) { group.style.display = "none"; return; }
+  group.style.display = "";
+  const a = Math.min(prog(t, cap.from, 0.3), 1 - prog(t, cap.to - 0.3, 0.3));
+  group.setAttribute("opacity", a);
+  group.setAttribute("transform", `translate(0 ${(1 - prog(t, cap.from, 0.3)) * 10})`);
+  $("cap1").textContent = cap.line1;
+  $("cap1").setAttribute("y", cap.line2 ? 662 : 678);
+  $("cap2").textContent = cap.line2 || "";
+  const mark = $("capMark");
+  if (cap.marked) {
+    const box = $("cap1").getBBox();
+    mark.setAttribute("x", box.x - 14); mark.setAttribute("y", box.y + 6);
+    mark.setAttribute("width", (box.width + 28) * ease(prog(t, cap.from + 0.2, 0.5))); mark.setAttribute("height", box.height - 6);
+    mark.style.display = "";
+  } else mark.style.display = "none";
+}
+
+// ---------------------------------------------------------------------------
+// 7. Playing: by itself, or frame by frame for the recording
+// ---------------------------------------------------------------------------
+window.TOTAL = TOTAL;
+window.seek = (t) => render(t);
+if (location.hash === "#manual") {
+  render(0);
+} else {
+  let start = performance.now();
+  document.body.addEventListener("click", () => { start = performance.now(); });
+  const loop = (now) => {
+    render(Math.min((now - start) / 1000, TOTAL)); // stops on the end card; click to play again
+    requestAnimationFrame(loop);
+  };
+  requestAnimationFrame(loop);
+}
+</script>
+</body>
+</html>

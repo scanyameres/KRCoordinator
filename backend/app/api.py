@@ -15,15 +15,18 @@ about twice a second to show the progress.
 The interface always uses the id of the selected email. An email that was
 added to an existing case leads to that case (`cases.case_for_email`).
 
-Every address needs a signed-in user, except the few in `auth.PUBLIC_PATHS`.
+Every address needs a signed-in user, except the few in `auth.PUBLIC_PATHS`
+and the help pages at /api/help/ (see the end of this file).
 """
 
 from typing import Literal
 
 from fastapi import Depends, FastAPI, HTTPException, Request, Response
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from app import admin, auth, reports, settings, usage
+from app.config import USER_HELP_DIR
 from app.emails import get_email, load_emails, mark_read
 from app.planning import cases
 from app.planning.diagram import compact_diagram, graph_diagram_detailed, node_descriptions
@@ -429,3 +432,13 @@ def reset_case(email_id: str) -> dict:
 def reset_all_cases() -> dict:
     """Forget every case, so all emails can be started from scratch."""
     return perform(cases.reset_all)
+
+
+# --- The help pages ----------------------------------------------------------
+# The user guide, the one-page overviews and the intro films are plain files in
+# docs/user/. They are served as they are: /api/help/ shows docs/user/index.html.
+# The "Help" button in the header of the interface opens this address.
+# A mounted folder is not one of the functions above, so `auth.require_user`
+# does not run for it: the help can be read without signing in. That is
+# intended. It only contains invented example emails.
+app.mount("/api/help", StaticFiles(directory=USER_HELP_DIR, html=True), name="help")

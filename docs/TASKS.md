@@ -3,11 +3,10 @@
 Status of the core and optional tasks from [135.md](135.md).
 Legend: ✅ done · 🟡 partly done · ⬜ not started
 
-## Where we stand (2026-12-23)
+## Where we stand (2026-12-24)
 
-- Task requirements: four of five are met; the "Missing" lines under them are
-  product work for the Kulturraum, not gaps in the task. Documentation is
-  close: only screenshots are missing.
+- Task requirements: all five are met; the "Missing" lines under them are
+  product work for the Kulturraum, not gaps in the task.
 - Bonus points (at least 2 medium and 1 hard): reached. Medium done: token
   usage and costs, memory (short- and long-term), a tool calling an external
   API (Google Calendar), user authentication, multi-model support, security
@@ -36,7 +35,7 @@ Legend: ✅ done · 🟡 partly done · ⬜ not started
    - Done: the calendar can be a Google calendar (`backend/app/google_calendar.py`, `CALENDAR_SOURCE=google`; one-off copy of the local events with `backend/app/import_calendar.py`); tested on 2026-12-23 on a separate test calendar: import of the 40 local events with their case links, add / move / delete through `calendar_store`, the calendar editor sending only the changed events.
    - Missing (product work, beyond the task): a notification to staff outside the app (e.g. an email), once the real mailbox is connected; starting the graph automatically when an email arrives (postponed on purpose: a volunteer starts each email by hand), really sending email, flyer, connecting the Kulturraum's real Google calendar (only the test calendar is connected). The communications flow (newsletter, newspaper) is future work, not part of the first delivery (`docs/Requirements.md`, "Future work").
 3. ✅ **User Interface**
-   - Done: web interface (`frontend/src/App.jsx`) on top of the API (`backend/app/api.py`): email list with case status (`EmailList.jsx`), conversation and draft review (`CasePanel.jsx`, `DraftReview.jsx`), review of facts from the volunteer's input (`KnowledgeReview.jsx`), suggestion of a related case (`RelatedCase.jsx`), list of temporary information, editable (`TemporaryInfo.jsx`), warning when sources disagree (`CaseInfo.jsx`), kind of request, event details coloured by status, checks (two lines, the rest behind "Expand") and steps (`CaseInfo.jsx`), calendar preview, editable (`CalendarPreview.jsx`), live diagram of the graph (`GraphDiagram.jsx`, drawn by `CompactDrawing.jsx`), bars to drag between the panels and to widen or narrow the side columns (`Layout.jsx`, `SplitColumn` and `ResizableSide`), an admin page with the whole graph and the settings (`AdminPage.jsx`), the Kulturraum documents editable after two warnings, with the old text kept, plus a read-only summary of the search index (`DocumentsSection.jsx`; `planning/knowledge.py`, `save_document`; `planning/past_emails.py`, `index_summary`), "Report a problem" and "Share a suggestion" buttons on both pages that save a snapshot for offline review (`ReportProblem.jsx`; `app/reports.py`, `save_report`), English and German (`strings.js`).
+   - Done: web interface (`frontend/src/App.jsx`) on top of the API (`backend/app/api.py`): email list with case status (`EmailList.jsx`), conversation and draft review (`CasePanel.jsx`, `DraftReview.jsx`), review of facts from the volunteer's input (`KnowledgeReview.jsx`), suggestion of a related case (`RelatedCase.jsx`), list of temporary information, editable (`TemporaryInfo.jsx`), warning when sources disagree (`CaseInfo.jsx`), kind of request, event details coloured by status, checks (two lines, the rest behind "Expand") and steps (`CaseInfo.jsx`), calendar preview, editable (`CalendarPreview.jsx`), live diagram of the graph (`GraphDiagram.jsx`, drawn by `CompactDrawing.jsx`), bars to drag between the panels and to widen or narrow the side columns (`Layout.jsx`, `SplitColumn` and `ResizableSide`), an admin page with the whole graph and the settings (`AdminPage.jsx`), the Kulturraum documents editable after two warnings, with the old text kept, plus a read-only summary of the search index (`DocumentsSection.jsx`; `planning/knowledge.py`, `save_document`; `planning/past_emails.py`, `index_summary`), "Report" and "Suggestion" buttons on both pages that save a snapshot for offline review (`ReportProblem.jsx`; `app/reports.py`, `save_report`), English and German (`strings.js`).
    - Done: Kulturraum look: logo and a green palette defined once as CSS variables (`frontend/src/styles.css`, `:root`; `frontend/design/palette.txt`); the emails column can be made wider by dragging (`Layout.jsx`, `ResizableSide`). In the conversation, the organiser's messages show a round icon with the sender's initials and the Kulturraum's replies the small logo (`CasePanel.jsx`, `initials`).
    - Done: filters above the email list: search over subject and sender, and a status filter (all, to do, unread, waiting for review, done), with a line saying how many emails are hidden (`EmailList.jsx`, `FILTERS`, `matchesSearch`).
    - Done: staff override the assistant without free text, in one place: "Edit details" in the right column (`CaseInfo.jsx`, `EventInfo`) with fields for agreed details and tick boxes for doubts staff accept; backend `planning/nodes.py`, `staff_details_review` (values in `staff_details`, applied in `extract_event_details`; keys in `accepted`); input checked in `planning/cases.py`, `check_review_answer` and `acceptable`; a taken date is red and asks again (`risky_accepts`). Under a confirming draft "Confirm event and send" and "Send without confirming yet" (`DraftReview.jsx`; `nodes.py`, `send_only`, `route_after_sending`). A (?) next to each button explains it (`HelpIcon.jsx`). Acceptances end with the next email. A confirmation sign once every date is read back from Google Calendar, a warning otherwise (`CaseInfo.jsx`; `cases.py`, `calendar_missing`); `add_to_calendar` is safe to retry.
@@ -51,10 +50,11 @@ Legend: ✅ done · 🟡 partly done · ⬜ not started
    - Done: real-world email input from the Hetzner mailbox over IMAP (`backend/app/mailbox.py`, `fetch_inbox`), chosen with `MAIL_SOURCE` and copied into `backend/data/inbox.json` (`backend/app/emails.py`, `load_emails`, `refresh_inbox`; script `backend/app/fetch_mail.py`); read-only check of the server (`backend/app/mail_probe.py`); opening an email or starting a case marks it as read, "Start over" as unread, and the list shows read/unread (`emails.py`, `mark_read`; `api.py`, `read_email`; `planning/cases.py`, `start`, `attach_email`, `reset`; `EmailList.jsx`).
    - Done: the Google calendar through its REST API with a service account; Google's refusals become readable errors, and the admin page shows "not reachable" instead of failing (`google_calendar.py`, `_call`; `admin.py`, `_calendar_row`). Events cached for 30 seconds (`calendar_store.py`).
    - Missing (beyond the task): labels or folders in the webmail, answered flag and copy in "Sent", changes made in the webmail reaching the app, a refresh button; see `docs/Architecture.md`, "Planned".
-5. 🟡 **Documentation**
+5. ✅ **Documentation**
    - Done: how to run all three blocks (`README.md`); components and a short summary of the main technical decisions with their reasons (`docs/Architecture.md`, shortened on 2026-12-23).
    - Done: usage guide with the screen, the everyday workflow, worked examples on all twelve sample emails, checked against real runs on 2026-12-12, the admin page and what to do when something goes wrong (`docs/user/UserGuide.md`).
-   - Missing: screenshots in the guide.
+   - Done: help for users in three levels of detail, opened with the "Help" button of the app (`api.py`, the mount at `/api/help`; `App.jsx`, header): the user guide as a web page with real screenshots (`docs/user/guide/index.html`), four one-page overviews as HTML, PNG and PDF (`docs/user/onepagers/`), two animated intro films (`docs/user/video/`), start page `docs/user/index.html`.
+   - Missing (beyond the task): a German version; a voice for the films; `UserGuide.md` still has no screenshots (the web guide replaces it for users).
 
 ## Optional tasks
 
@@ -76,6 +76,7 @@ Legend: ✅ done · 🟡 partly done · ⬜ not started
 5. ✅ **Interactive help feature**
    - Done: a (?) next to each review button (`frontend/src/components/HelpIcon.jsx`) and next to every setting on the admin page (`AdminPage.jsx`, `SettingField`).
    - Done: the live diagram of the graph shows where a case is and what the assistant did (`GraphDiagram.jsx`, `CompactDrawing.jsx`); on the admin page, a click on a node shows its prompts, settings, documents and tools (`backend/app/admin.py`, `NODES`).
+   - Done: a "Help" button in the header opens the user guide, the one-page overviews and the intro films (`App.jsx`; `docs/user/`). The sign-in page shows the intro film with a "Learn more about the tool" button to the same help (`LockedPage.jsx`, `IntroFilm`).
    - Not built: a chatbot guide; the help is built into the screens instead.
 
 ### Medium
@@ -96,7 +97,7 @@ Legend: ✅ done · 🟡 partly done · ⬜ not started
    - Done, authentication: users with hashed passwords and sessions, checked by the API on every request (`backend/app/auth.py`, `require_user`, `sign_in`, `set_password`; `api.py`, `login`, `logout`, `session`). Until sign-in, a blurred page shows only the diagram and the sign-in form (`frontend/src/components/LockedPage.jsx`; `App.jsx`, `signIn`, `signOut`, `lock`).
    - Missing (improvements): roles (drafter, sender, admin), personal settings.
 5. ⬜ **Feedback loop with response ratings**
-   - Done (a first step): "Report a problem" (comment optional) and "Share a suggestion" (comment required) save a snapshot of the case and the app as a JSON file, to `backend/data/reports` and `backend/data/reports/suggestions` (`app/reports.py`, `save_report`; `ReportProblem.jsx`, `kind`). The admin page counts both (`count_reports`, `count_suggestions`).
+   - Done (a first step): "Report" (a problem, comment optional) and "Suggestion" (comment required) save a snapshot of the case and the app as a JSON file, to `backend/data/reports` and `backend/data/reports/suggestions` (`app/reports.py`, `save_report`; `ReportProblem.jsx`, `kind`). The admin page counts both (`count_reports`, `count_suggestions`).
    - Missing: ratings of single replies, a view of the reports and suggestions in the app, a notification when one arrives.
 6. ⬜ **Five tools, UI to enable/disable them, plugin system**
    - Groundwork: four tools exist (see task 3); the admin page shows which node uses which tool (`backend/app/admin.py`, `NODES`).

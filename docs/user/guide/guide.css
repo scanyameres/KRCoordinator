@@ -1,0 +1,206 @@
+/* The look of the user guide (index.html in this folder) and of the help
+   start page (../index.html). The colours are the Kulturraum palette, the
+   same as in the app (frontend/design/palette.txt). */
+
+:root {
+  --dark: #4a7a48;      /* dark green: numbers, the current chapter */
+  --deep: #365c34;      /* darker green for headings and links */
+  --button: #6c9c2e;
+  --border: #c8dec8;
+  --logo: #dff0dc;      /* the logo's background: the chapter list */
+  --page: #f4faf3;
+  --surface: #ffffff;
+  --text: #16240f;
+  --muted: #55665a;
+  --action: #e8892b;    /* orange: marks, "you" steps, tips */
+  --action-soft: #fde6cf;
+  --error: #c2503f;
+  --error-soft: #f3cdc5;
+  --warn-soft: #f4e3a6;
+  --ok-soft: #c3e4b6;
+  --nav-width: 290px;
+}
+
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; scroll-padding-top: 16px; }
+body {
+  margin: 0;
+  background: var(--page);
+  color: var(--text);
+  font: 17px/1.6 "Segoe UI", system-ui, -apple-system, sans-serif;
+}
+a { color: var(--deep); }
+img { max-width: 100%; }
+
+/* ── The chapter list on the left ─────────────────────────────────────── */
+.chapters {
+  position: fixed; top: 0; left: 0; bottom: 0; width: var(--nav-width);
+  background: var(--logo); padding: 20px 14px 30px; overflow-y: auto;
+}
+.chapters .home img { width: 112px; border-radius: 6px; display: block; }
+.nav-title { margin: 12px 0 6px 8px; font-weight: 700; font-size: 20px; line-height: 1.2; }
+.nav-title span { font-weight: 400; font-size: 15px; color: var(--muted); }
+.chapters h2 {
+  margin: 20px 0 4px 8px; font-size: 12.5px; letter-spacing: 0.09em;
+  text-transform: uppercase; color: var(--deep);
+}
+.chapters a:not(.home) {
+  display: block; padding: 5px 8px; border-radius: 6px; font-size: 15px; line-height: 1.35;
+  color: var(--text); text-decoration: none;
+}
+.chapters a:not(.home):hover { background: var(--border); }
+.chapters a.here { background: var(--dark); color: #fff; font-weight: 600; }
+.menu-button { display: none; }
+
+/* ── The text ─────────────────────────────────────────────────────────── */
+main { margin-left: var(--nav-width); padding: 34px 48px 60px; max-width: 1180px; }
+section { padding-top: 26px; margin-bottom: 26px; border-top: 1px solid var(--border); }
+h1 { font-size: 46px; line-height: 1.05; margin: 0 0 8px; }
+h2 { font-size: 29px; line-height: 1.2; margin: 0 0 10px; }
+h3 { font-size: 20px; margin: 22px 0 6px; }
+p, ul, ol { margin: 0 0 12px; max-width: 78ch; }
+li { margin-bottom: 4px; }
+.kicker {
+  margin: 0 0 4px; font-size: 13px; font-weight: 700; letter-spacing: 0.1em;
+  text-transform: uppercase; color: var(--action);
+}
+.lead { font-size: 20px; color: var(--deep); }
+.note, .caption, figcaption { font-size: 14.5px; color: var(--muted); }
+.hero { padding-bottom: 6px; }
+kbd {
+  font: inherit; font-weight: 600; background: var(--surface); border: 1px solid #9dbb9c;
+  border-bottom-width: 2px; border-radius: 6px; padding: 1px 8px; white-space: nowrap;
+}
+
+/* Cards (In short, and the start page) */
+.cards { display: grid; gap: 14px; margin: 14px 0 20px; }
+.cards.three { grid-template-columns: repeat(3, 1fr); }
+.card { background: var(--surface); border-radius: 12px; padding: 14px 18px; box-shadow: 0 1px 4px rgba(22, 36, 15, 0.1); }
+.card h3 { margin: 0 0 4px; }
+.card p { margin: 0; }
+.card.strong { background: var(--dark); color: #fff; }
+
+/* The film */
+.film { display: block; width: 100%; max-width: 860px; border-radius: 12px; background: #16240f;
+        box-shadow: 0 4px 18px rgba(22, 36, 15, 0.2); }
+
+/* ── Pictures ─────────────────────────────────────────────────────────── */
+figure { margin: 14px 0 18px; }
+figure img {
+  display: block; border-radius: 8px; border: 1px solid var(--border);
+  box-shadow: 0 3px 14px rgba(22, 36, 15, 0.14); cursor: zoom-in; background: var(--surface);
+}
+img.shot { width: 100%; }              /* a whole screen */
+img.crop { width: 370px; }             /* a column of the screen, in its real size */
+img.crop.wide { width: 100%; max-width: 800px; }
+figcaption { margin-top: 7px; max-width: 78ch; }
+
+/* Two things side by side */
+.pair { display: grid; grid-template-columns: repeat(2, minmax(0, 370px)); gap: 26px; align-items: start; }
+.pair.uneven { grid-template-columns: minmax(0, 1fr) minmax(0, 370px); }
+.pair figure { margin-top: 4px; }
+
+/* Numbered marks on a screenshot (placed in % of the picture) */
+.marks { position: relative; }
+.marks span {
+  position: absolute; width: 32px; height: 32px; margin: -16px 0 0 -16px; border-radius: 50%;
+  background: var(--action); color: #fff; font-weight: 700; font-size: 17px;
+  display: grid; place-items: center; border: 2px solid #fff; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
+  pointer-events: none;
+}
+ol.legend { list-style: none; padding: 0; counter-reset: mark; display: grid;
+            grid-template-columns: 1fr 1fr; gap: 8px 26px; max-width: none; }
+ol.legend li { counter-increment: mark; position: relative; padding-left: 40px; }
+ol.legend li::before {
+  content: counter(mark); position: absolute; left: 0; top: 1px; width: 28px; height: 28px;
+  border-radius: 50%; background: var(--action); color: #fff; font-weight: 700;
+  display: grid; place-items: center; font-size: 15px;
+}
+
+/* ── Steps of an example ──────────────────────────────────────────────── */
+.example { background: var(--surface); border: 0; border-radius: 16px; padding: 26px 30px 12px;
+           box-shadow: 0 1px 5px rgba(22, 36, 15, 0.1); }
+.step { display: grid; grid-template-columns: 46px minmax(0, 1fr); gap: 14px; margin: 26px 0; }
+.step .n {
+  width: 42px; height: 42px; border-radius: 50%; background: var(--dark); color: #fff;
+  font-weight: 700; font-size: 19px; display: grid; place-items: center;
+}
+.step h3 { margin: 6px 0 4px; }
+
+/* The little flow strip above an example */
+.flow { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; margin: 14px 0 8px; }
+.flow span { background: var(--page); border: 1px solid var(--border); border-radius: 999px;
+             padding: 3px 12px; font-size: 14px; white-space: nowrap; }
+.flow span.you { background: var(--action); border-color: var(--action); color: #fff; font-weight: 600; }
+.flow span.good { background: var(--ok-soft); border-color: var(--ok-soft); font-weight: 600; }
+.flow span.bad { background: var(--error-soft); border-color: var(--error-soft); }
+.flow i { font-style: normal; color: var(--dark); }
+
+/* The five steps */
+ol.five { list-style: none; padding: 0; counter-reset: five; display: grid;
+          grid-template-columns: repeat(5, 1fr); gap: 12px; max-width: none; }
+ol.five li { counter-increment: five; background: var(--surface); border-radius: 12px; padding: 12px 14px;
+             box-shadow: 0 1px 4px rgba(22, 36, 15, 0.1); font-size: 15.5px; line-height: 1.45; }
+ol.five li::before {
+  content: counter(five); display: grid; place-items: center; width: 30px; height: 30px;
+  border-radius: 50%; background: var(--dark); color: #fff; font-weight: 700; margin-bottom: 6px;
+}
+
+/* Tips */
+.tip { background: var(--action-soft); border-left: 5px solid var(--action); border-radius: 8px;
+       padding: 10px 14px; margin: 10px 0 14px; max-width: 78ch; }
+.tip.warn { background: #fae4df; border-left-color: var(--error); }
+
+/* Small copies of the app's labels */
+.pill { display: inline-block; border-radius: 999px; padding: 0 9px; font-size: 13.5px; font-weight: 600;
+        line-height: 1.55; white-space: nowrap; }
+.pill.new { background: var(--action); color: #fff; }
+.pill.wait { background: var(--error); color: #fff; }
+.pill.done { background: var(--ok-soft); }
+.pill.unsure { background: var(--warn-soft); }
+.pill.staff { background: var(--action-soft); border: 1px solid var(--action); }
+.pill.grey { background: #e6eae6; }
+.dot { display: inline-block; width: 13px; height: 13px; border-radius: 50%; margin-right: 6px; }
+.dot.g { background: var(--button); } .dot.o { background: var(--action); }
+.dot.r { background: var(--error); } .dot.x { background: #c9d0ca; }
+
+/* Tables */
+table.say { border-collapse: collapse; width: 100%; max-width: 900px; margin: 10px 0 16px; background: var(--surface);
+            border-radius: 10px; overflow: hidden; box-shadow: 0 1px 4px rgba(22, 36, 15, 0.1); }
+table.say th { text-align: left; background: var(--logo); font-size: 14px; padding: 8px 14px; }
+table.say td { padding: 8px 14px; border-top: 1px solid var(--border); vertical-align: top; }
+table.say td:first-child { white-space: nowrap; }
+
+footer { border-top: 1px solid var(--border); margin-top: 40px; padding-top: 14px; font-size: 14px; color: var(--muted); }
+
+/* ── A picture enlarged (guide.js) ────────────────────────────────────── */
+.zoom { position: fixed; inset: 0; background: rgba(22, 36, 15, 0.82); display: grid; place-items: center;
+        padding: 24px; cursor: zoom-out; z-index: 10; }
+.zoom[hidden] { display: none; }
+.zoom img { max-width: 100%; max-height: 100%; border-radius: 8px; box-shadow: 0 10px 40px rgba(0, 0, 0, 0.5); }
+
+/* ── Narrow screens: the chapter list hides behind a button ───────────── */
+@media (max-width: 980px) {
+  .chapters { transform: translateX(-100%); transition: transform 0.2s ease; z-index: 5;
+              box-shadow: 4px 0 20px rgba(22, 36, 15, 0.25); }
+  .chapters.open { transform: none; }
+  .menu-button { display: block; position: fixed; top: 10px; right: 10px; z-index: 6; font: inherit; font-weight: 600;
+                 background: var(--dark); color: #fff; border: 0; border-radius: 8px; padding: 6px 12px; }
+  main { margin-left: 0; padding: 26px 16px 50px; }
+  h1 { font-size: 36px; }
+  .cards.three, ol.legend, .pair, .pair.uneven { grid-template-columns: 1fr; }
+  ol.five { grid-template-columns: 1fr 1fr; }
+  .example { padding: 18px 14px 6px; }
+  .step { grid-template-columns: 1fr; gap: 4px; }
+  table.say td:first-child { white-space: normal; }
+}
+
+/* ── Printing: no chapter list, steps kept together ───────────────────── */
+@media print {
+  .chapters, .menu-button, .film, .caption { display: none; }
+  main { margin: 0; padding: 0; max-width: none; }
+  body { background: #fff; font-size: 11.5pt; }
+  .step, figure, .card, table.say tr { break-inside: avoid; }
+  .example { box-shadow: none; padding: 0; }
+  @page { margin: 14mm; }
+}

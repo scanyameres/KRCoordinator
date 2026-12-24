@@ -152,7 +152,7 @@ pre {
   z-index: 2;
 }
 
-/* The left part of the header, all on one line: logo, title, demo note. */
+/* The left part of the header, all on one line: logo and title. */
 .header-title {
   display: flex;
   align-items: center;
@@ -166,10 +166,6 @@ pre {
   flex: none;
   height: 42px;
   border-radius: var(--radius);
-}
-
-.demo-note {
-  font-size: 12px;
 }
 
 /* Three columns side by side: left (emails above, temporary information
@@ -1649,6 +1645,7 @@ input[type="number"] {
 .login-panel {
   display: flex;
   flex-direction: column;
+  overflow-y: auto; /* a low window: scroll down to the form */
 }
 
 .login-panel::before {
@@ -1661,13 +1658,46 @@ input[type="number"] {
   flex: 3;
 }
 
+/* The intro film on the left, the form on the right. The film shrinks with
+   the window (400px down to 240px); only below that the form drops under it. */
+.login-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start; /* film and form start at the same height */
+  justify-content: center;
+  gap: 24px 32px;
+}
+
+.login-film {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  flex: 1 1 240px;
+  max-width: 400px;
+}
+
+/* 16 : 9 like the film, so the box has its size before the film has loaded. */
+.login-film video {
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  border: 1px solid var(--green-line);
+  border-radius: var(--radius);
+  background: var(--green-logo);
+}
+
+.login-film p {
+  margin: 0;
+  font-size: 12px;
+  text-align: center;
+}
+
 .login-box {
   display: flex;
   flex-direction: column;
   gap: 12px;
-  width: 320px;
+  flex: 0 0 260px;
   max-width: 100%;
-  margin: 0 auto; /* centred across */
 }
 
 .login-box label {

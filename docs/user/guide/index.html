@@ -1,0 +1,404 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>KRCoordinator user guide</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="guide.css">
+</head>
+<body>
+<!--
+  The user guide of KRCoordinator, as one web page.
+
+  - Text and structure: this file. Look and layout: guide.css. The two small
+    behaviours (click a picture to enlarge it, highlight the current chapter
+    in the list on the left): guide.js.
+  - Every screenshot in img/ was taken from the app with the invented example
+    emails. To renew them, run the app, repeat the steps of a chapter and
+    replace the picture with the same file name.
+  - A picture with class "shot" is a full screen, "crop" is a part of it.
+-->
+
+<button class="menu-button" aria-label="Show the chapters">☰ Chapters</button>
+
+<nav class="chapters">
+  <a class="home" href="../index.html"><img src="../assets/kr_logo.png" alt="Kulturraum"></a>
+  <p class="nav-title">KRCoordinator<br><span>User guide</span></p>
+
+  <h2>Start</h2>
+  <a href="#short">In short</a>
+  <a href="#signin">Signing in</a>
+  <a href="#screen">The screen</a>
+  <a href="#steps">An email in five steps</a>
+
+  <h2>Examples</h2>
+  <a href="#repair">1 · A repair café, from the first email to the calendar</a>
+  <a href="#question">2 · A quick question</a>
+  <a href="#ignore">3 · An email that needs no answer</a>
+
+  <h2>Good to know</h2>
+  <a href="#staff">When the team has to decide</a>
+  <a href="#tell">Things you can simply type</a>
+  <a href="#colours">Colours and labels</a>
+  <a href="#buttons">Which button does what</a>
+  <a href="#help">When something goes wrong</a>
+  <a href="#admin">For the person who looks after the app</a>
+
+  <h2>More</h2>
+  <a href="../index.html">All help material</a>
+  <a href="../onepagers/C_cheatsheet.html">Cheat sheet to print</a>
+</nav>
+
+<main>
+
+<!-- ───────────────────────── Start ───────────────────────── -->
+<header class="hero">
+  <p class="kicker">User guide</p>
+  <h1>KRCoordinator</h1>
+  <p class="lead">The Kulturraum's email assistant. It prepares the answer to every email. You read it and decide.</p>
+  <p class="note">The examples use the invented emails that come with the app, and the Kulturraum calendar for January and February 2027. In the app's header the assistant is called "Kulturraum coordination assistant". The assistant writes every draft anew, so the wording on your screen will differ a little from the pictures.</p>
+</header>
+
+<section id="short">
+  <h2>In short</h2>
+  <div class="cards three">
+    <div class="card"><h3>What it does</h3>
+      <p>For each email it works out what is asked, checks the request against the house rules, the calendar and the room, and writes a polite draft reply.</p></div>
+    <div class="card"><h3>What you do</h3>
+      <p>You read the draft, change it if you like, and press <b>Send</b>. Or you tell the assistant in your own words what to change.</p></div>
+    <div class="card strong"><h3>Who decides</h3>
+      <p>You do. Nothing goes out without a person, except the first short "thank you, we will get back to you".</p></div>
+  </div>
+  <video class="film" controls preload="metadata" poster="../video/intro_explainer_poster.png">
+    <source src="../video/intro_explainer.mp4" type="video/mp4">
+  </video>
+  <p class="caption">The idea in one minute (no sound).</p>
+</section>
+
+<section id="signin">
+  <h2>Signing in</h2>
+  <p>Open the page. Until you sign in, only the diagram of the assistant's steps and the sign-in form can be read; everything else is blurred. Enter your user name and password and press <kbd>Sign in</kbd>.</p>
+  <figure><img class="shot" src="img/01_signin.png" alt="The page before signing in: the diagram, the sign-in form, everything else blurred">
+    <figcaption>Before signing in. The diagram plays a short show of how an email travels through the steps.</figcaption></figure>
+  <ul>
+    <li>You stay signed in on this computer for a week, or until you press <b>Sign out</b> at the top right.</li>
+    <li>Forgot your password? Whoever looks after the app can set a new one.</li>
+  </ul>
+</section>
+
+<section id="screen">
+  <h2>The screen</h2>
+  <p>Everything happens on one screen: the emails on the left, the conversation in the middle, and what is known about the case on the right.</p>
+  <figure class="marked">
+    <div class="marks">
+      <img class="shot" src="img/09_overlap_review.png" alt="The screen while a draft waits for review">
+      <span style="left:19.5%;top:27%">1</span>
+      <span style="left:47%;top:19.5%">2</span>
+      <span style="left:73.5%;top:42%">3</span>
+      <span style="left:43%;top:84.7%">4</span>
+      <span style="left:75.2%;top:24%">5</span>
+      <span style="left:75.2%;top:55%">6</span>
+      <span style="left:53.7%;top:3.2%">7</span>
+      <span style="left:19.5%;top:91%">8</span>
+    </div>
+    <figcaption>The screen while a draft waits for you.</figcaption>
+  </figure>
+  <ol class="legend">
+    <li><b>Emails.</b> <span class="pill new">new</span> still needs someone. <span class="pill wait">waiting for review</span> needs you now. Unread emails are bold. Above the list: a search field and a filter, for example "To do".</li>
+    <li><b>What the assistant is doing.</b> Each small box is a step. It turns amber while it runs and green when it is done. Red means: your turn.</li>
+    <li><b>The conversation and the draft reply.</b> The emails of this case, and below them the reply the assistant suggests.</li>
+    <li><b>Your decision.</b> <b>Send</b>, <b>Reject, I handle it myself</b>, or type what should change and press Enter.</li>
+    <li><b>Staff to decide.</b> An orange box with the points only the team can settle.</li>
+    <li><b>Event details and checks.</b> What the assistant read from the emails, coloured green (confirmed), orange (in discussion) or red (missing, or it doesn't work).</li>
+    <li><b>The header.</b> Help (these pages), report a problem, share a suggestion, the admin page, your name and the language (EN / DE).</li>
+    <li><b>Temporary information.</b> Facts that are true for a while, such as "closed in January". The assistant uses them in every case.</li>
+  </ol>
+
+  <h3>The diagram</h3>
+  <p>The diagram shows where an email is on its way: <b>1 Read</b>, <b>2 Checks</b>, <b>3 Draft answer</b>, <b>4 Human review</b>. Point at a step with the mouse to see what it does and what it found. <b>Hide</b>, <b>Small</b> and <b>Enlarge</b> change its size.</p>
+  <figure><img class="shot" src="img/43a_diagram_tooltip.png" alt="The enlarged diagram with the explanation of the calendar check">
+    <figcaption>The enlarged diagram. The mouse is on "Calendar": the step checks whether the wished date is free.</figcaption></figure>
+</section>
+
+<section id="steps">
+  <h2>An email in five steps</h2>
+  <ol class="five">
+    <li><b>Click</b> an email in the list on the left.</li>
+    <li>Press <b>Let the assistant work on it</b>. If the email continues an open conversation, the assistant suggests <b>Add to this case</b>.</li>
+    <li><b>Watch</b> the diagram. A run takes about half a minute.</li>
+    <li><b>Read</b> the right column and the draft.</li>
+    <li><b>Decide</b>: send it, ask for a rewrite, or handle it yourself.</li>
+  </ol>
+</section>
+
+<!-- ───────────────────────── Example 1 ───────────────────────── -->
+<section id="repair" class="example">
+  <p class="kicker">Example 1</p>
+  <h2>A repair café, from the first email to the calendar</h2>
+  <p class="lead">Tobias and his friends would like to run a repair café at the Kulturraum. It takes three emails from him and three replies from you until the event is in the calendar.</p>
+
+  <div class="flow">
+    <span>Request arrives</span><i>→</i><span>Four checks</span><i>→</i><span class="you">You send questions</span><i>→</i>
+    <span>Organiser proposes a date</span><i>→</i><span class="bad">Date is taken</span><i>→</i><span class="you">You offer free dates</span><i>→</i>
+    <span>Organiser agrees</span><i>→</i><span class="you">You confirm</span><i>→</i><span class="good">In the calendar</span>
+  </div>
+
+  <div class="step"><div class="n">1</div><div>
+    <h3>Open the email</h3>
+    <p>Click <b>Repair café proposal</b> in the list. The email appears in the middle. The right column is still empty, because nothing has been read yet.</p>
+    <figure><img class="shot" src="img/03_new_email.png" alt="The repair café email, with the button Let the assistant work on it">
+      <figcaption>Tobias asks which Saturdays are free and whether there are tables and power sockets.</figcaption></figure>
+  </div></div>
+
+  <div class="step"><div class="n">2</div><div>
+    <h3>Let the assistant work on it</h3>
+    <p>Press <kbd>Let the assistant work on it</kbd>. Now watch the diagram.</p>
+    <ul>
+      <li>The email is sorted as an <b>event request</b>.</li>
+      <li>A <b>First short reply</b> goes out at once ("thank you, we will come back to you soon"), because the real answer needs the team.</li>
+      <li>The four checks run at the same time: rules and values, calendar, room and equipment, and past emails.</li>
+    </ul>
+    <figure><img class="shot" src="img/04_working.png" alt="The assistant is working: steps in the diagram are amber and green">
+      <figcaption>A few seconds later. Amber steps are running, green ones are done. The right column fills in.</figcaption></figure>
+  </div></div>
+
+  <div class="step"><div class="n">3</div><div>
+    <h3>Read what the assistant found</h3>
+    <p>After about half a minute the right column tells you the whole story of the request.</p>
+    <div class="pair">
+      <figure><img class="crop" src="img/05b_about.png" alt="The right column: Staff to decide and the event details">
+        <figcaption>Tobias gave no date and no end time: both are red and "asked in draft". The start time "around midday" is orange, because it is not settled.</figcaption></figure>
+      <figure><img class="crop" src="img/06_calendar.png" alt="The calendar preview in the right column">
+        <figcaption><b>Show calendar</b> at the calendar check opens the month, with the days that are already booked.</figcaption></figure>
+    </div>
+    <div class="tip"><b>Staff to decide.</b> The orange box lists what only the team can settle. Here: Tobias wants a monthly series, and he asks about extension cables, which the Kulturraum does not have. More about this box in <a href="#staff">When the team has to decide</a>.</div>
+  </div></div>
+
+  <div class="step"><div class="n">4</div><div>
+    <h3>Review the draft and send it</h3>
+    <p>The draft answers Tobias's questions, lists the free Saturdays, and asks for what is missing. It is marked <span class="pill unsure">uncertain, please read carefully</span> because points are open for the team.</p>
+    <figure><img class="crop wide" src="img/05a_draft.png" alt="The draft reply with the buttons Send and Reject, and the field to ask for a rewrite">
+      <figcaption>You can change the text directly. Under it you always read what sending will do; here nothing goes into the calendar yet.</figcaption></figure>
+    <p>Happy with it? Press <kbd>Send</kbd>. The email in the list now shows <span class="pill done">reply sent</span>.</p>
+  </div></div>
+
+  <div class="step"><div class="n">5</div><div>
+    <h3>The organiser answers, from another address</h3>
+    <p>A few days later <b>Our dates</b> arrives from "Repair-Team Lindau": a new address and a new subject. Click it. The assistant recognises that it continues the repair café conversation and suggests the case.</p>
+    <figure><img class="shot" src="img/08_followup_suggestion.png" alt="The assistant suggests adding the email to the repair café case">
+      <figcaption>"This looks like a follow-up to an open case", with the reason. You confirm with <b>Add to this case</b>.</figcaption></figure>
+    <p>Press <kbd>Add to this case</kbd>. If the suggestion is wrong, <b>Start as a new case</b> treats the email as a new request.</p>
+  </div></div>
+
+  <div class="step"><div class="n">6</div><div>
+    <h3>A date that is taken</h3>
+    <p>The team wants to start on Saturday 30 January, 12:00 to 16:00, and then every last Saturday of the month. The calendar check finds a clash: another event runs until 13:00 on that day.</p>
+    <div class="pair">
+      <figure><img class="crop" src="img/09b_about.png" alt="The date is red: doesn't work">
+        <figcaption>The date turns red: "doesn't work".</figcaption></figure>
+      <figure><img class="crop" src="img/09c_calendar.png" alt="The calendar preview with the clash on 30 January">
+        <figcaption>The calendar check says <span class="pill wait">problem</span>. The preview shows the requested day and the event that is in the way.</figcaption></figure>
+    </div>
+    <p>The draft says so politely, offers the Saturdays that are free, and asks until when the series should run. Press <kbd>Send</kbd>.</p>
+  </div></div>
+
+  <div class="step"><div class="n">7</div><div>
+    <h3>The organiser agrees on a date</h3>
+    <p>Tobias answers that one repair café on Saturday 23 January is fine for now. In daily use his email simply appears in the list, and you add it to the case as in step 5.</p>
+    <figure><img class="crop wide" src="img/11_simulation.png" alt="The simulation box where the organiser's answer can be typed">
+      <figcaption>For trying things out, the box <b>SIMULATION FOR DEMO PURPOSES</b> under a case lets you type the organiser's answer yourself. Then press <b>Add the answer and run again</b>.</figcaption></figure>
+  </div></div>
+
+  <div class="step"><div class="n">8</div><div>
+    <h3>Tell the assistant something it cannot know</h3>
+    <p>The new draft confirms the event. But you know something the assistant does not: the heating is being repaired. Type it into the field under the draft and press Enter.</p>
+    <figure><img class="crop wide" src="img/13_rewrite_typed.png" alt="A rewrite request typed into the field What should change?">
+      <figcaption>"Shorter please. And mention that the heating is being repaired until 31 January, so they should bring warm clothes."</figcaption></figure>
+    <p>Before it rewrites, the assistant notices that your words contain a fact about the Kulturraum and asks whether to remember it.</p>
+    <figure><img class="crop wide" src="img/14_new_fact.png" alt="The assistant asks whether to keep the new fact">
+      <figcaption><b>Keep</b> stores it until the end date, <b>Edit</b> lets you correct it, <b>Only for this case</b> stores nothing. Then <b>Continue</b>.</figcaption></figure>
+    <div class="pair uneven">
+      <p>Kept facts appear under <b>Temporary information</b> at the bottom left and are used in every case until their end date. You can change or remove them there at any time with <b>Edit</b>.</p>
+      <figure><img class="crop" src="img/15a_temp_info.png" alt="The temporary information list with the new fact"></figure>
+    </div>
+  </div></div>
+
+  <div class="step"><div class="n">9</div><div>
+    <h3>Confirm the event</h3>
+    <p>Every detail is settled and all checks are fine, so the draft confirms the repair café and announces the two documents the organiser has to fill in. Above the buttons you read what will go into the calendar.</p>
+    <figure><img class="crop wide" src="img/15b_confirm_buttons.png" alt="The confirming draft with the button Confirm event and send">
+      <figcaption><b>Confirm event and send</b> sends the reply and enters the date in the calendar. <b>Send without confirming yet</b> sends the text only.</figcaption></figure>
+  </div></div>
+
+  <div class="step"><div class="n">10</div><div>
+    <h3>Done: the event is in the calendar</h3>
+    <p>Press <kbd>Confirm event and send</kbd>. The case shows <span class="pill done">event confirmed</span>, a green sign on the right says that the date is in the calendar, and the last step of the diagram, "Add to calendar", is green.</p>
+    <figure><img class="shot" src="img/16_confirmed.png" alt="The confirmed case">
+      <figcaption>The confirmed case. Both of Tobias's emails in the list belong to it.</figcaption></figure>
+    <div class="pair uneven">
+      <p>The calendar preview now shows the repair café on 23 January. If the organiser later asks to move or cancel the event, the assistant drafts the answer and the button becomes <b>Move event and send</b> or <b>Cancel event and send</b>.</p>
+      <figure><img class="crop" src="img/17_calendar_confirmed.png" alt="The calendar preview with the repair café on 23 January"></figure>
+    </div>
+  </div></div>
+</section>
+
+<!-- ───────────────────────── Example 2 ───────────────────────── -->
+<section id="question" class="example">
+  <p class="kicker">Example 2</p>
+  <h2>A quick question</h2>
+  <p class="lead">Karl uses a wheelchair and asks whether he can get into the room. No event is planned, so the assistant answers from the Kulturraum documents.</p>
+
+  <div class="flow">
+    <span>Question arrives</span><i>→</i><span>Sorted: accessibility</span><i>→</i><span>Reads the documents</span><i>→</i><span class="you">You send the answer</span>
+  </div>
+
+  <div class="step"><div class="n">1</div><div>
+    <h3>Start the assistant</h3>
+    <p>Click <b>Wheelchair access</b> and press <kbd>Let the assistant work on it</kbd>. The event checks are not needed: in the diagram they turn grey, and only "Generic question" runs. There is no first short reply either, because the real answer comes straight away.</p>
+    <figure><img class="shot" src="img/21_question_review.png" alt="The answer to the wheelchair question waits for review">
+      <figcaption>The right column says where the answer comes from: "answered from the documents".</figcaption></figure>
+  </div></div>
+
+  <div class="step"><div class="n">2</div><div>
+    <h3>Check the facts and send</h3>
+    <p>Read the draft as you would read a colleague's: is it true, is it kind? Then press <kbd>Send</kbd>.</p>
+    <div class="tip">If the documents do not settle a question, for example a donation receipt, the draft is marked <span class="pill unsure">uncertain</span> and the right column says "a person should decide". Then check the facts, change the draft, or handle it yourself.</div>
+  </div></div>
+</section>
+
+<!-- ───────────────────────── Example 3 ───────────────────────── -->
+<section id="ignore" class="example">
+  <p class="kicker">Example 3</p>
+  <h2>An email that needs no answer</h2>
+  <p class="lead">A shop tells the Kulturraum that the chairs it ordered have been shipped. Nobody is asking anything.</p>
+
+  <div class="flow">
+    <span>Notice arrives</span><i>→</i><span>Sorted: not relevant</span><i>→</i><span class="good">Ignored, nothing to do</span>
+  </div>
+
+  <figure><img class="shot" src="img/30_ignored.png" alt="The shipping notice is marked ignored">
+    <figcaption>Only the first step, "Sort email", is green. No reply, no draft; the reason is written under the email.</figcaption></figure>
+  <ul>
+    <li>Bills, payment confirmations, newsletters, advertising and spam are treated the same way.</li>
+    <li>The email is marked <span class="pill grey">ignored</span>. If something must be done with it, do that outside the assistant.</li>
+    <li>When the assistant is not sure, it treats an email as a real request. If it got one wrong, <b>Start over</b> next to the subject lets you begin again.</li>
+  </ul>
+</section>
+
+<!-- ───────────────────────── Good to know ───────────────────────── -->
+<section id="staff">
+  <h2>When the team has to decide</h2>
+  <p>The assistant talks to the organiser on its own, but the team approves every event in the end. Points that need a staff decision are listed in the orange box <b>Staff to decide</b>, and the email gets an orange marker in the list. They are flagged, never refused.</p>
+  <div class="pair uneven">
+    <div>
+      <p>Typical points:</p>
+      <ul>
+        <li>a regular series (the team approves the whole series);</li>
+        <li>dates more than six months ahead;</li>
+        <li>more than 40 people standing or 25 seated;</li>
+        <li>equipment the Kulturraum does not have;</li>
+        <li>a date that is already held for another request;</li>
+        <li>an organiser who has been asked back twice already.</li>
+      </ul>
+      <p>You have two ways to settle a point:</p>
+      <ul>
+        <li><b>Say it.</b> Type it into the field under the draft, for example "the series until June is approved" or "35 people is fine".</li>
+        <li><b>Edit details.</b> The button in the right column opens the details. Type in what was agreed outside the emails, for example on the phone, and tick the points that are fine. Then <b>Save details</b>.</li>
+      </ul>
+      <p>Either way you get a new draft. Nothing is sent until you press the send button.</p>
+      <div class="tip warn"><b>A taken date is different.</b> Its tick box is red and saving asks again, because the room could be booked twice. Only accept it if the other booking is cancelled or the times really do not overlap.</div>
+    </div>
+    <figure><img class="crop" src="img/10b_edit_details_low.png" alt="Edit details: fields to type in and points to tick">
+      <figcaption><b>Edit details</b>: the fields above, the points to accept below.</figcaption></figure>
+  </div>
+</section>
+
+<section id="tell">
+  <h2>Things you can simply type</h2>
+  <p>The field <b>What should change?</b> under every draft understands plain sentences. Press Enter to send them to the assistant.</p>
+  <table class="say">
+    <tr><th>You type</th><th>What happens</th></tr>
+    <tr><td>"Shorter."</td><td>The same content in fewer words.</td></tr>
+    <tr><td>"Offer Thursday instead."</td><td>A new draft with your proposal.</td></tr>
+    <tr><td>"35 people is fine."</td><td>Your decision counts. The checks run again and the draft follows.</td></tr>
+    <tr><td>"She agreed on the phone to 21 January."</td><td>The date counts as settled.</td></tr>
+    <tr><td>"This week we only have 10 chairs."</td><td>The assistant asks whether to keep this fact, and until when.</td></tr>
+    <tr><td>"Delete the Sprachcafé on the 21st."</td><td>The assistant shows the calendar change first. You <b>Approve</b> or <b>Reject</b> it.</td></tr>
+  </table>
+  <p><b>Your word counts.</b> What you tell the assistant about a case prevails over the documents. Requests that have nothing to do with the email or the Kulturraum are refused.</p>
+</section>
+
+<section id="colours">
+  <h2>Colours and labels</h2>
+  <table class="say">
+    <tr><th>Colour</th><th>It means</th><th>You see it as</th></tr>
+    <tr><td><i class="dot g"></i> Green</td><td>Settled, done.</td><td><span class="pill done">event confirmed</span> <span class="pill done">reply sent</span> <span class="pill done">ok</span></td></tr>
+    <tr><td><i class="dot o"></i> Orange</td><td>Still open, or new.</td><td><span class="pill new">new</span> <span class="pill staff">Staff to decide</span> <span class="pill unsure">in discussion</span></td></tr>
+    <tr><td><i class="dot r"></i> Red</td><td>Needs attention.</td><td><span class="pill wait">waiting for review</span> <span class="pill wait">problem</span> missing, doesn't work</td></tr>
+    <tr><td><i class="dot x"></i> Grey</td><td>Not needed for this email.</td><td><span class="pill grey">ignored</span> greyed steps in the diagram</td></tr>
+  </table>
+</section>
+
+<section id="buttons">
+  <h2>Which button does what</h2>
+  <table class="say">
+    <tr><th>Button</th><th>What it does</th></tr>
+    <tr><td><b>Let the assistant work on it</b></td><td>Starts the assistant on a new email.</td></tr>
+    <tr><td><b>Add to this case</b></td><td>The email continues an open conversation; the assistant goes on with the whole conversation in view.</td></tr>
+    <tr><td><b>Send</b> / <b>Send my version</b></td><td>Sends the reply as it is, or your changed text. Nothing goes into the calendar.</td></tr>
+    <tr><td><b>Confirm event and send</b></td><td>Sends the confirmation and enters every date of the event in the calendar.</td></tr>
+    <tr><td><b>Send without confirming yet</b></td><td>Sends the text only, for example a last question.</td></tr>
+    <tr><td><b>Move event and send</b></td><td>The organiser asked for another date and it is free: the reply goes out and the calendar entry moves.</td></tr>
+    <tr><td><b>Cancel event and send</b></td><td>Confirms the cancellation and deletes the event from the calendar.</td></tr>
+    <tr><td><b>Ask for a rewrite</b></td><td>The assistant writes a new draft from what you typed. While it rewrites, nothing can be sent.</td></tr>
+    <tr><td><b>Reject, I handle it myself</b></td><td>Nothing is sent. The case is marked as handled by a volunteer.</td></tr>
+    <tr><td><b>Edit details</b></td><td>Type in what was agreed elsewhere and tick the points that are fine.</td></tr>
+    <tr><td><b>Start over</b></td><td>Forgets the assistant's work on this email, so you can begin again. Next to "Emails" it does so for all emails, after asking.</td></tr>
+  </table>
+  <p>Not sure about a button? Point at the small <b>(?)</b> next to it.</p>
+</section>
+
+<section id="help">
+  <h2>When something goes wrong</h2>
+  <table class="say">
+    <tr><th>You see</th><th>What to do</th></tr>
+    <tr><td>"Cannot reach the API"</td><td>The assistant is not running. Ask whoever looks after the app to start it.</td></tr>
+    <tr><td>"The run stopped with an error"</td><td>Press <b>Try again</b>. If it happens again, use <b>Report a problem</b>.</td></tr>
+    <tr><td>"The daily cost limit is reached"</td><td>The assistant pauses until tomorrow, or until the limit is raised on the admin page.</td></tr>
+    <tr><td>The draft is marked "uncertain"</td><td>Read it with extra care: the assistant was not sure, or a person should decide.</td></tr>
+    <tr><td>"Sources disagree"</td><td>Two sources say different things. The warning names them; decide which one is right.</td></tr>
+  </table>
+  <div class="pair uneven">
+    <div>
+      <h3>Report a problem, share a suggestion</h3>
+      <p><b>Report a problem</b> at the top saves a picture of the case for whoever looks after the app. Write one sentence about what went wrong. <b>Share a suggestion</b> works the same way for ideas. Nothing is sent by email.</p>
+    </div>
+    <figure><img class="shot" src="img/50_report_problem.png" alt="The Report a problem window"></figure>
+  </div>
+</section>
+
+<section id="admin">
+  <h2>For the person who looks after the app</h2>
+  <p>The <b>Admin</b> button in the header opens a page you do not need for answering emails.</p>
+  <div class="pair uneven">
+    <ul>
+      <li><b>Settings.</b> Limits and the wording of the assistant's instructions. Every setting can be reset.</li>
+      <li><b>Costs.</b> What the assistant cost today, in the last seven days and in total. At the daily limit it pauses.</li>
+      <li><b>Documents.</b> The Kulturraum documents the assistant reads. Lasting facts belong here, temporary ones in the temporary information.</li>
+      <li><b>The whole graph.</b> Every step of the assistant in detail.</li>
+    </ul>
+    <figure><img class="shot" src="img/51_admin.png" alt="The admin page"></figure>
+  </div>
+</section>
+
+<footer>
+  <p>KRCoordinator user guide · Kulturraum, Neugasse 2, Lindau · Screenshots from the demo with invented emails, December 2026.</p>
+</footer>
+</main>
+
+<!-- The enlarged picture (filled in by guide.js) -->
+<div class="zoom" hidden><img alt=""></div>
+
+<script src="guide.js"></script>
+</body>
+</html>

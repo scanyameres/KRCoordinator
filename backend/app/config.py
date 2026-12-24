@@ -104,6 +104,11 @@ SETTINGS_FILE = REPO_ROOT / "backend" / "data" / "settings.json"
 # Ignored by git.
 DOCUMENT_HISTORY = REPO_ROOT / "backend" / "data" / "document_history"
 
+# The help for users: the user guide (a small website), the one-page
+# overviews and the intro films. Plain files, served as they are by the API
+# at /api/help/ (see the end of `app/api.py`).
+USER_HELP_DIR = REPO_ROOT / "docs" / "user"
+
 # "Report a problem": one JSON file per report, with a snapshot of the case and
 # of the app at that moment, for review later (`app/reports.py`). Ignored by git.
 REPORTS_DIR = REPO_ROOT / "backend" / "data" / "reports"

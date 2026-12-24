@@ -91,7 +91,9 @@ The button always says what happens: "Confirm event and send", "Move event and s
 
 - The app is only usable after signing in with a user name and a password.
   Before that, the page shows the diagram (without its buttons) and, in the
-  centre below it, the sign-in form. Everything else is blurred, holds no
+  centre below it, the sign-in form. To the left of the form is the
+  one-minute intro film, with a "Learn more about the tool" button below it
+  that opens the help pages. Everything else is blurred, holds no
   readable information and cannot be clicked. No email or other content is
   sent to the browser before the sign-in. "Sign out" in the header locks the
   page again. All users have the same rights for now. (Built.)
@@ -268,12 +270,21 @@ The button always says what happens: "Confirm event and send", "Move event and s
   Below, a read-only summary of the search index of past emails (chunks,
   conversations, embedding model, when it was built). The index cannot be
   edited on the admin page.
-- A "Report a problem" button in the header, on both pages, opens a small
+- A "Help" button (book icon) in the header, on both pages, opens the help
+  in a new tab: two short intro films (animated, captions only), four
+  one-page overviews that can be printed (a comic strip, the screen with
+  numbered marks, a cheat sheet, and one page for other organisations) and
+  the user guide, a web page with real screenshots of three examples (a
+  repair café from the first email to the calendar, a quick question, an
+  email to ignore) and a reference. The help is in English, uses no
+  technical terms, shows invented emails only and can be read without
+  signing in. (Built.)
+- A "Report" button in the header, on both pages, opens a small
   window where the volunteer may say what went wrong. It saves a snapshot of
   the selected case and of the app (settings changed, temporary information,
   today's costs, the error on screen) as a file, for the developers to look at
   later. Nothing is sent by email.
-- Next to it, a "Share a suggestion" button (lightbulb icon) works the same
+- Next to it, a "Suggestion" button (lightbulb icon) works the same
   way, but the volunteer must write a comment. Suggestions are saved apart
   from problem reports (`backend/data/reports/suggestions`).
 - On the admin page the models are chosen from lists. Only small, cheap

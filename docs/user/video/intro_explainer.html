@@ -1,0 +1,688 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>KRCoordinator in one minute</title>
+<!--
+  The intro film of KRCoordinator: about one minute, drawn with HTML, CSS and SVG.
+  Open the file in a browser: it plays by itself (click to play again).
+  The MP4 next to it (intro_explainer.mp4) is a recording of this page.
+
+  How it works: nothing here uses CSS animations. One function, render(t),
+  draws the picture for any moment t (in seconds). In the browser a timer calls
+  it again and again; the recording script calls window.seek(t) for every
+  frame instead, which gives a perfectly smooth video.
+
+  To change the film: the texts are in the HTML below, the timing of the scenes
+  is in SCENES and CAPTIONS in the script, and each scene has its own block in
+  render(). One picture is real: screen_review.png, a screenshot of the app.
+-->
+<style>
+  :root {
+    --green-dark: #4a7a48; --green-button: #6c9c2e; --green-border: #c8dec8;
+    --green-bg: #d7e6d6; --green-logo: #dff0dc; --green-page: #f4faf3;
+    --green-soft: #eff7ed; --green-deep: #365c34; --green-line: #9dbb9c;
+    --text: #16240f; --muted: #55665a; --warn: #d39a1c; --warn-soft: #fbf2d3; --warn-bg: #f4e3a6;
+    --action: #e8892b; --action-soft: #fde6cf; --ok-bg: #c3e4b6;
+    --error: #c2503f; --error-soft: #fae4df; --error-bg: #f3cdc5; --info-bg: #c9e4e1;
+  }
+  html, body { margin: 0; background: #223020; }
+  body { font-family: "Segoe UI", system-ui, -apple-system, Arial, sans-serif; color: var(--text); }
+  #stage { position: relative; width: 1280px; height: 720px; margin: 0 auto; overflow: hidden;
+           background: var(--green-page); cursor: pointer; }
+  .scene { position: absolute; inset: 0; opacity: 0; }
+  .abs { position: absolute; }
+  .blob { position: absolute; border-radius: 50%; background: var(--green-logo); }
+  .card { background: #fff; border-radius: 14px; box-shadow: 0 6px 22px rgba(22,36,15,.14); box-sizing: border-box; }
+
+  /* captions: one strong line, sometimes a second lighter one */
+  .caption { position: absolute; left: 0; right: 0; top: 596px; text-align: center;
+             font-size: 40px; font-weight: 700; color: var(--green-deep); opacity: 0; letter-spacing: .2px; }
+  .caption small { display: block; font-size: 30px; font-weight: 500; color: var(--text); margin-top: 2px; }
+  #progress { position: absolute; left: 0; bottom: 0; height: 5px; width: 0; background: var(--green-button); }
+
+  /* scene 1: the inbox */
+  .env { position: absolute; width: 150px; height: 100px; }
+  .chip { position: absolute; padding: 12px 22px; border-radius: 999px; white-space: nowrap;
+          background: #fff; border: 2px solid var(--green-line); font-size: 25px; font-weight: 600;
+          box-shadow: 0 3px 10px rgba(22,36,15,.08); transform: scale(0); }
+  #badge { left: 528px; top: 338px; width: 62px; height: 62px; border-radius: 50%; background: var(--action);
+           color: #fff; font-size: 32px; font-weight: 800; text-align: center; line-height: 62px;
+           box-shadow: 0 3px 8px rgba(22,36,15,.25); z-index: 5; }
+
+  /* scene 2: sorting */
+  .letter { left: 80px; top: 70px; width: 420px; height: 250px; padding: 24px 28px; font-size: 25px; line-height: 1.42; }
+  .letter b { color: var(--green-deep); }
+  #askwhat { left: 700px; top: 34px; width: 480px; text-align: center; font-size: 30px; font-weight: 700; color: var(--green-deep); }
+  .bin { position: absolute; left: 700px; width: 480px; height: 112px; box-sizing: border-box; background: #fff;
+         border-radius: 14px; border: 3px solid var(--green-border); box-shadow: 0 4px 14px rgba(22,36,15,.08);
+         padding: 16px 24px 0 104px; }
+  .bin .dot { position: absolute; left: 22px; top: 22px; width: 62px; height: 62px; border-radius: 50%;
+              display: flex; align-items: center; justify-content: center; }
+  .bin .name { font-size: 29px; font-weight: 700; }
+  .bin .what { font-size: 22px; color: var(--muted); margin-top: 2px; }
+  .bin .tick { position: absolute; right: 20px; top: 30px; width: 48px; height: 48px; transform: scale(0); }
+  #paper { width: 46px; height: 58px; background: #fff; border: 3px solid var(--green-dark); border-radius: 6px;
+           box-sizing: border-box; z-index: 6; opacity: 0; }
+  #paper::before { content: ""; position: absolute; left: 7px; right: 7px; top: 12px; height: 4px; background: var(--green-line);
+                   box-shadow: 0 10px 0 var(--green-line), 0 20px 0 var(--green-line); }
+
+  /* scene 3: the four checks */
+  #summary { left: 90px; top: 120px; width: 400px; height: 240px; padding: 24px 28px; font-size: 25px; line-height: 1.5; }
+  #summary .who { font-size: 21px; color: var(--muted); font-weight: 600; letter-spacing: .5px; }
+  #summary .title { font-size: 34px; font-weight: 800; color: var(--green-deep); margin: 2px 0 8px; }
+  .tile { position: absolute; left: 720px; width: 480px; height: 100px; box-sizing: border-box;
+          background: #fff; border-radius: 14px; border: 3px solid var(--green-border);
+          box-shadow: 0 4px 14px rgba(22,36,15,.08); display: flex; align-items: center; padding: 0 20px; }
+  .tile .icon { width: 56px; height: 56px; border-radius: 50%; background: var(--green-logo); flex: none;
+                display: flex; align-items: center; justify-content: center; }
+  .tile .words { margin-left: 18px; flex: 1; }
+  .tile .label { font-size: 27px; font-weight: 700; line-height: 1.15; }
+  .tile .result { font-size: 21px; color: var(--muted); height: 28px; opacity: 0; }
+  .tile .state { width: 48px; height: 48px; position: relative; flex: none; }
+  .tile .ring, .tile .tick { position: absolute; inset: 0; }
+  #verdict { left: 90px; top: 392px; width: 400px; text-align: center; font-size: 25px; font-weight: 800;
+             color: var(--text); background: var(--warn-bg); border-radius: 999px; padding: 14px 0; }
+
+  /* scene 4: the draft */
+  .draft { overflow: hidden; }
+  .draft .head { height: 58px; background: var(--green-logo); display: flex; align-items: center; padding: 0 28px;
+                 font-size: 23px; font-weight: 800; letter-spacing: 1.5px; color: var(--green-deep); }
+  .draft .head span { margin-left: auto; font-size: 20px; letter-spacing: 0; background: #fff; border-radius: 999px;
+                      padding: 4px 16px; font-weight: 700; }
+  #draft4 { left: 70px; top: 28px; width: 730px; height: 456px; }
+  #typed { padding: 20px 30px; font-size: 24px; line-height: 1.42; white-space: pre-wrap; }
+  .caret { display: inline-block; width: 3px; height: 26px; background: var(--green-dark); vertical-align: -5px; margin-left: 2px; }
+  .kind { position: absolute; left: 860px; width: 340px; height: 80px; box-sizing: border-box; border-radius: 14px;
+          border: 3px solid; font-size: 28px; font-weight: 700; display: flex; align-items: center; padding: 0 22px;
+          transform: scale(0); }
+  .kind i { font-style: normal; width: 44px; height: 44px; border-radius: 50%; margin-right: 16px; color: #fff;
+            display: flex; align-items: center; justify-content: center; font-size: 26px; font-weight: 800; }
+  #kindnote { left: 860px; top: 82px; width: 340px; text-align: center; font-size: 24px; font-weight: 700; color: var(--green-deep); }
+
+  /* scene 5: you decide */
+  #bubble { left: 60px; top: 44px; padding: 12px 24px; background: #fff; border: 3px solid var(--green-line); border-radius: 24px;
+            font-size: 27px; font-weight: 700; transform-origin: 40% 100%; }
+  #bubble::after { content: ""; position: absolute; left: 76px; bottom: -15px; width: 22px; height: 22px; background: #fff;
+                   border-right: 3px solid var(--green-line); border-bottom: 3px solid var(--green-line); transform: rotate(45deg); }
+  #draft5 { left: 372px; top: 70px; width: 410px; height: 420px; }
+  #draft5 .line { height: 12px; border-radius: 6px; background: var(--green-bg); margin: 0 30px 16px; }
+  #buttons { left: 840px; top: 108px; width: 380px; }
+  .btn { display: block; box-sizing: border-box; width: 380px; padding: 18px 0; margin-bottom: 20px; border-radius: 10px;
+         font-size: 27px; font-weight: 700; border: 3px solid var(--green-line); background: #fff; color: var(--green-deep);
+         text-align: center; transform: scale(0); white-space: nowrap; }
+  .btn.main { background: var(--green-button); border-color: var(--green-button); color: var(--text); }
+  #ripple { width: 20px; height: 20px; border-radius: 50%; border: 4px solid var(--green-dark); opacity: 0; }
+  #cursor { width: 44px; height: 54px; z-index: 9; }
+  #flying { width: 110px; height: 74px; z-index: 8; opacity: 0; }
+
+  /* scene 6: the real screen in a laptop */
+  #laptop { left: 222px; top: 22px; width: 836px; height: 536px; background: #2c3a2a; border-radius: 18px 18px 6px 6px;
+            box-shadow: 0 10px 30px rgba(22,36,15,.25); }
+  #screen { left: 240px; top: 40px; width: 800px; height: 500px; overflow: hidden; background: #fff; border-radius: 4px; }
+  #shot { position: absolute; left: 0; top: 0; width: 1600px; height: 1000px; transform-origin: 0 0; }
+  #shot img { display: block; width: 1600px; height: 1000px; }
+  .hl { position: absolute; box-sizing: border-box; border: 7px solid var(--action); border-radius: 14px; opacity: 0;
+        box-shadow: 0 0 0 3000px rgba(22,36,15,.38); }
+  #base { left: 150px; top: 558px; width: 980px; height: 20px; background: #c9d0ca; border-radius: 0 0 22px 22px;
+          box-shadow: 0 6px 14px rgba(22,36,15,.18); }
+  #base::before { content: ""; position: absolute; left: 410px; top: 0; width: 160px; height: 8px; background: #a9b3ab; border-radius: 0 0 8px 8px; }
+  .tag6 { position: absolute; top: 250px; height: 52px; line-height: 52px; padding: 0 22px; border-radius: 999px; background: var(--action);
+          color: #fff; font-size: 26px; font-weight: 800; white-space: nowrap; box-shadow: 0 4px 12px rgba(22,36,15,.3);
+          transform: scale(0); z-index: 5; }
+
+  /* scene 7: the organiser answers, the calendar */
+  .msg { position: absolute; left: 60px; width: 500px; padding: 14px 20px 16px 92px; font-size: 25px; line-height: 1.35; transform: scale(0);
+         transform-origin: 10% 50%; }
+  .msg .av { position: absolute; left: 18px; top: 16px; width: 56px; height: 56px; border-radius: 50%; background: var(--green-dark);
+             color: #fff; font-size: 22px; font-weight: 800; display: flex; align-items: center; justify-content: center; }
+  .msg .from { font-size: 19px; font-weight: 700; color: var(--muted); }
+  .note { position: absolute; left: 100px; width: 460px; height: 62px; box-sizing: border-box; border-radius: 12px; padding: 0 18px;
+          display: flex; align-items: center; font-size: 24px; font-weight: 700; transform: scale(0); transform-origin: 10% 50%; }
+  .note i { font-style: normal; width: 36px; height: 36px; border-radius: 50%; color: #fff; margin-right: 14px; flex: none;
+            display: flex; align-items: center; justify-content: center; font-size: 21px; font-weight: 800; }
+  #confirmed { left: 100px; top: 492px; padding: 10px 26px; border-radius: 999px; background: var(--ok-bg); font-size: 26px; font-weight: 800; }
+  #cal { left: 630px; top: 22px; width: 600px; padding: 0 16px 16px; }
+  #cal .month { height: 60px; line-height: 60px; font-size: 30px; font-weight: 800; color: var(--green-deep); padding-left: 6px; }
+  #cal .week, #cal .grid { display: grid; grid-template-columns: repeat(7, 76px); gap: 6px; }
+  #cal .week div { text-align: center; font-size: 18px; font-weight: 700; color: var(--muted); height: 28px; }
+  #cal .day { height: 78px; border-radius: 8px; background: var(--green-soft); font-size: 21px; font-weight: 600;
+              padding: 6px 9px; box-sizing: border-box; position: relative; color: var(--muted); }
+  #cal .day.none { background: transparent; }
+  #cal .day i { position: absolute; left: 9px; right: 9px; bottom: 11px; height: 9px; border-radius: 5px; background: var(--green-line); }
+  #cal .day em { position: absolute; left: 0; right: 0; bottom: 24px; text-align: center; font-style: normal; font-size: 12.5px;
+                 font-weight: 800; color: var(--error-text, #9c3526); opacity: 0; white-space: nowrap; }
+  #eventchip { height: 40px; line-height: 40px; padding: 0 14px; border-radius: 8px; background: var(--green-dark); color: #fff;
+               font-size: 20px; font-weight: 700; white-space: nowrap; box-shadow: 0 5px 14px rgba(22,36,15,.3); z-index: 4; }
+
+  /* scene 8: telling the assistant something new */
+  #field { left: 340px; top: 60px; width: 860px; height: 84px; border: 3px solid var(--green-line); padding: 0 26px;
+           display: flex; align-items: center; font-size: 28px; }
+  #field .ph { color: #8a988c; }
+  #enter { margin-left: auto; padding: 8px 16px; border-radius: 8px; border: 2px solid var(--green-line); border-bottom-width: 5px;
+           font-size: 20px; font-weight: 700; color: var(--green-deep); background: var(--green-soft); white-space: nowrap; }
+  #found { left: 340px; top: 172px; width: 860px; height: 224px; padding: 20px 28px; border-left: 10px solid var(--warn); }
+  #found .h { font-size: 23px; font-weight: 800; color: var(--green-deep); }
+  #found .fact { font-size: 29px; font-weight: 700; margin: 12px 0 16px; }
+  #found .row { display: flex; align-items: center; gap: 14px; font-size: 23px; }
+  .opt { padding: 9px 22px; border-radius: 9px; border: 3px solid var(--green-line); font-weight: 700; color: var(--green-deep); background: #fff; }
+  #until { margin-left: auto; padding: 9px 18px; border-radius: 9px; background: var(--warn-soft); font-weight: 700; }
+  #kept { left: 340px; top: 424px; width: 860px; height: 124px; padding: 16px 28px; background: var(--green-logo); }
+  #kept .h { font-size: 20px; font-weight: 800; letter-spacing: 1.5px; color: var(--green-deep); }
+  #kept .fact { font-size: 26px; margin-top: 8px; }
+  #kept .fact span { color: var(--muted); }
+
+  /* the end */
+  #logo { left: 490px; top: 60px; width: 300px; border-radius: 12px; box-shadow: 0 6px 22px rgba(22,36,15,.14); }
+  #title { left: 0; top: 314px; width: 1280px; text-align: center; font-size: 74px; font-weight: 800; color: var(--green-deep); }
+  #subtitle { left: 0; top: 414px; width: 1280px; text-align: center; font-size: 32px; font-weight: 600; }
+  #tagline { left: 330px; top: 496px; width: 620px; text-align: center; font-size: 31px; font-weight: 800; color: #fff;
+             background: var(--green-dark); border-radius: 999px; padding: 16px 0; }
+</style>
+</head>
+<body>
+<div id="stage" title="Click to play again">
+  <div class="blob" style="left:-140px; top:-160px; width:420px; height:420px;"></div>
+  <div class="blob" style="right:-120px; top:330px; width:380px; height:380px; opacity:.7"></div>
+
+  <!-- Scene 1: the inbox fills up, an evening goes by -->
+  <div class="scene" id="s1">
+    <svg class="abs" style="left:110px; top:380px; z-index:1" width="440" height="160"><path d="M30 0 H410 L440 150 H0 Z" fill="#365c34"/></svg>
+    <div id="envelopes"></div>
+    <svg class="abs" style="left:110px; top:452px; z-index:3" width="440" height="90">
+      <path d="M12 0 H428 L440 78 Q440 90 428 90 H12 Q0 90 0 78 Z" fill="#4a7a48"/>
+      <text x="220" y="58" text-anchor="middle" font-size="30" font-weight="800" fill="#fff" letter-spacing="5">INBOX</text>
+    </svg>
+    <div class="abs" id="badge" style="left:488px">0</div>
+    <div id="chips">
+      <span class="chip" style="left:610px; top:150px">Can we host a reading?</span>
+      <span class="chip" style="left:690px; top:226px">A repair café?</span>
+      <span class="chip" style="left:600px; top:302px">Is Saturday free?</span>
+      <span class="chip" style="left:650px; top:378px">Do you have tables?</span>
+      <span class="chip" style="left:620px; top:454px">A donation receipt?</span>
+    </div>
+    <svg class="abs" id="clock" style="left:1050px; top:36px" width="170" height="170" viewBox="-95 -95 190 190">
+      <circle r="84" fill="#fff" stroke="#4a7a48" stroke-width="9"/>
+      <g stroke="#9dbb9c" stroke-width="5" stroke-linecap="round"><line y1="-70" y2="-60"/><line x1="70" x2="60"/><line y1="70" y2="60"/><line x1="-70" x2="-60"/></g>
+      <line id="hand-h" y2="-38" stroke="#16240f" stroke-width="9" stroke-linecap="round"/>
+      <line id="hand-m" y2="-60" stroke="#16240f" stroke-width="6" stroke-linecap="round"/>
+      <circle r="8" fill="#e8892b"/>
+    </svg>
+    <div class="abs person" data-mood="tired" id="p1" style="left:1010px; top:236px; width:240px"></div>
+  </div>
+
+  <!-- Scene 2: one email is read and sorted -->
+  <div class="scene" id="s2">
+    <svg class="abs" id="bigenv" style="left:180px; top:250px" width="220" height="150" viewBox="0 0 220 150">
+      <rect x="3" y="3" width="214" height="144" rx="12" fill="#fff" stroke="#4a7a48" stroke-width="6"/>
+      <path d="M6 144 L80 78 M214 144 L140 78" stroke="#9dbb9c" stroke-width="5" fill="none"/>
+      <circle cx="88" cy="112" r="6" fill="#16240f"/><circle cx="132" cy="112" r="6" fill="#16240f"/>
+      <path d="M98 124 Q110 136 122 124" fill="none" stroke="#16240f" stroke-width="4" stroke-linecap="round"/>
+      <circle cx="70" cy="124" r="9" fill="#f3b6a8" opacity=".7"/><circle cx="150" cy="124" r="9" fill="#f3b6a8" opacity=".7"/>
+      <path id="flap" d="M6 8 L110 92 L214 8 Z" fill="#dff0dc" stroke="#4a7a48" stroke-width="6" stroke-linejoin="round"/>
+    </svg>
+    <div class="abs card letter" id="letter"><b>From: Tobias Reiner</b><br>We would like to run a <b>repair café</b> once a month, on a Saturday around midday. It is free and everybody is welcome.</div>
+    <div class="abs" id="askwhat">What is this email about?</div>
+    <div id="bins">
+      <div class="bin" style="top:96px"><div class="dot" style="background:#c3e4b6"><svg width="36" height="36" viewBox="0 0 32 32"><rect x="5" y="7" width="22" height="20" rx="3" fill="#fff" stroke="#365c34" stroke-width="2.5"/><rect x="5" y="7" width="22" height="7" fill="#365c34"/><rect x="10" y="18" width="5" height="5" fill="#6c9c2e"/></svg></div>
+        <div class="name">An event request</div><div class="what">gets four checks</div>
+        <svg class="tick" viewBox="0 0 48 48"><circle cx="24" cy="24" r="22" fill="#6c9c2e"/><path d="M13 25 L21 33 L36 16" fill="none" stroke="#fff" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+      <div class="bin" style="top:228px"><div class="dot" style="background:#c9e4e1"><svg width="36" height="36" viewBox="0 0 32 32"><text x="16" y="25" text-anchor="middle" font-size="26" font-weight="800" fill="#365c34">?</text></svg></div>
+        <div class="name">A question</div><div class="what">answered from our documents</div></div>
+      <div class="bin" style="top:360px"><div class="dot" style="background:#e4e8e4"><svg width="36" height="36" viewBox="0 0 32 32"><path d="M8 16 H24" stroke="#55665a" stroke-width="4" stroke-linecap="round"/></svg></div>
+        <div class="name">Nothing to do</div><div class="what">bills and adverts are ignored</div></div>
+    </div>
+    <div class="abs" id="paper"></div>
+  </div>
+
+  <!-- Scene 3: four checks at the same time -->
+  <div class="scene" id="s3">
+    <svg class="abs" style="left:0; top:0" width="1280" height="590">
+      <g id="wires" fill="none" stroke="#9dbb9c" stroke-width="4" stroke-linecap="round"></g>
+      <g id="dots" fill="#e8892b"></g>
+    </svg>
+    <div class="abs card" id="summary"><div class="who">EVENT REQUEST · TOBIAS REINER</div><div class="title">Repair café</div>once a month, on a Saturday<br>free, open to everyone</div>
+    <div class="abs" id="verdict">One point is open: which day?</div>
+    <div id="tiles"></div>
+  </div>
+
+  <!-- Scene 4: the draft reply -->
+  <div class="scene" id="s4">
+    <div class="abs card draft" id="draft4">
+      <div class="head">DRAFT REPLY <span>to Tobias</span></div>
+      <div id="typed"><span id="typedtext"></span><span class="caret" id="caret"></span></div>
+    </div>
+    <div class="abs" id="kindnote">One of three answers</div>
+    <div class="kind" style="top:136px; background:#dff0dc; border-color:#6c9c2e"><i style="background:#6c9c2e">✓</i>Confirm</div>
+    <div class="kind" style="top:236px; background:#fbf2d3; border-color:#d39a1c"><i style="background:#d39a1c">?</i>Ask back</div>
+    <div class="kind" style="top:336px; background:#fae4df; border-color:#c2503f"><i style="background:#c2503f">✕</i>Politely decline</div>
+  </div>
+
+  <!-- Scene 5: the volunteer decides -->
+  <div class="scene" id="s5">
+    <div class="abs person" data-mood="happy" id="p5" style="left:50px; top:150px; width:290px"></div>
+    <div class="abs" id="bubble">Looks good!</div>
+    <div class="abs card draft" id="draft5">
+      <div class="head">DRAFT REPLY <span>to Tobias</span></div>
+      <div style="height:30px"></div>
+      <div class="line" style="width:34%"></div><div style="height:10px"></div>
+      <div class="line"></div><div class="line" style="width:62%"></div><div style="height:10px"></div>
+      <div class="line"></div><div class="line"></div><div class="line" style="width:48%"></div><div style="height:10px"></div>
+      <div class="line" style="width:30%"></div><div class="line" style="width:44%"></div>
+    </div>
+    <div class="abs" id="buttons">
+      <div class="btn main" id="btn-send">Send</div>
+      <div class="btn">Ask for a rewrite</div>
+      <div class="btn">Reject, I handle it myself</div>
+    </div>
+    <svg class="abs" id="flying" viewBox="0 0 150 100"><rect x="3" y="3" width="144" height="94" rx="9" fill="#fff" stroke="#4a7a48" stroke-width="5"/><path d="M6 8 L75 58 L144 8" fill="none" stroke="#4a7a48" stroke-width="5" stroke-linejoin="round"/></svg>
+    <div class="abs" id="ripple"></div>
+    <svg class="abs" id="cursor" viewBox="0 0 44 54"><path d="M5 3 L5 41 L15 32 L22 49 L30 45 L23 29 L37 29 Z" fill="#16240f" stroke="#fff" stroke-width="3" stroke-linejoin="round"/></svg>
+  </div>
+
+  <!-- Scene 6: the real screen -->
+  <div class="scene" id="s6">
+    <div class="abs" id="laptop"></div>
+    <div class="abs" id="screen">
+      <div id="shot">
+        <img src="screen_review.png" alt="The real screen of KRCoordinator">
+        <div class="hl" id="hl1" style="left:10px; top:68px; width:316px; height:728px"></div>
+        <div class="hl" id="hl2" style="left:346px; top:450px; width:828px; height:530px"></div>
+        <div class="hl" id="hl3" style="left:1195px; top:68px; width:396px; height:925px"></div>
+      </div>
+    </div>
+    <div class="abs" id="base"></div>
+    <div class="tag6" id="tag1" style="left:600px">1 · The emails</div>
+    <div class="tag6" id="tag2" style="left:520px; top:60px">2 · The draft reply</div>
+    <div class="tag6" id="tag3" style="left:400px">3 · About the case</div>
+  </div>
+
+  <!-- Scene 7: the organiser answers; a clash is caught; into the calendar -->
+  <div class="scene" id="s7">
+    <div class="msg card" id="m1" style="top:26px"><div class="av">RT</div><div class="from">Repair-Team Lindau</div>“Saturday 30 January,<br>12 to 16 h?”</div>
+    <div class="note" id="n1" style="top:172px; background:#fae4df"><i style="background:#c2503f">✕</i>30 January: taken until 13:00</div>
+    <div class="note" id="n2" style="top:248px; background:#dff0dc"><i style="background:#6c9c2e">✓</i>The draft offers 23 January</div>
+    <div class="msg card" id="m2" style="top:340px"><div class="av">RT</div><div class="from">Repair-Team Lindau</div>“Fine, let's start on the 23rd.”</div>
+    <div class="abs" id="confirmed">event confirmed&nbsp;&nbsp;✓</div>
+    <div class="abs card" id="cal">
+      <div class="month">January 2027</div>
+      <div class="week"><div>Mon</div><div>Tue</div><div>Wed</div><div>Thu</div><div>Fri</div><div>Sat</div><div>Sun</div></div>
+      <div class="grid" id="grid"></div>
+    </div>
+    <div class="abs" id="eventchip">Repair café</div>
+  </div>
+
+  <!-- Scene 8: telling the assistant something new -->
+  <div class="scene" id="s8">
+    <div class="abs person" data-mood="talk" id="p8" style="left:50px; top:170px; width:250px"></div>
+    <div class="abs card" id="field"><span class="ph" id="ph">What should change?</span><span id="said"></span><span class="caret" id="caret8"></span><span id="enter">Enter ↵</span></div>
+    <div class="abs card" id="found">
+      <div class="h">Your input contains information about the Kulturraum</div>
+      <div class="fact">This week there are only 10 chairs.</div>
+      <div class="row"><span class="opt" id="keep">Keep</span><span class="opt">Edit</span><span class="opt">Only for this case</span><span id="until">Valid until: Sunday</span></div>
+    </div>
+    <div class="abs card" id="kept"><div class="h">TEMPORARY INFORMATION</div><div class="fact">• This week there are only 10 chairs. <span>(until Sunday)</span></div></div>
+  </div>
+
+  <!-- The end -->
+  <div class="scene" id="s9">
+    <img class="abs" id="logo" src="../assets/kr_logo.png" alt="Kulturraum">
+    <div class="abs" id="title">KRCoordinator</div>
+    <div class="abs" id="subtitle">the Kulturraum's email assistant</div>
+    <div class="abs" id="tagline">The assistant prepares. You decide.</div>
+    <div class="abs person" data-mood="happy" id="p9" style="left:90px; top:262px; width:220px"></div>
+    <svg class="abs" id="env9" style="left:985px; top:330px" width="200" height="136" viewBox="0 0 220 150">
+      <rect x="3" y="3" width="214" height="144" rx="12" fill="#fff" stroke="#4a7a48" stroke-width="6"/>
+      <path d="M6 8 L110 86 L214 8" fill="#dff0dc" stroke="#4a7a48" stroke-width="6" stroke-linejoin="round"/>
+      <circle cx="88" cy="110" r="6" fill="#16240f"/><circle cx="132" cy="110" r="6" fill="#16240f"/>
+      <path d="M98 122 Q110 134 122 122" fill="none" stroke="#16240f" stroke-width="4" stroke-linecap="round"/>
+      <circle cx="70" cy="122" r="9" fill="#f3b6a8" opacity=".7"/><circle cx="150" cy="122" r="9" fill="#f3b6a8" opacity=".7"/>
+    </svg>
+  </div>
+
+  <div class="caption" id="c1a">Every week, the Kulturraum gets emails.</div>
+  <div class="caption" id="c1b">Answering them takes whole evenings.</div>
+  <div class="caption" id="c2">KRCoordinator reads each email and sorts it.</div>
+  <div class="caption" id="c3">For an event, it runs four checks at once.</div>
+  <div class="caption" id="c4">Then it writes a friendly draft reply.</div>
+  <div class="caption" id="c5a">Now it is your turn.</div>
+  <div class="caption" id="c5b">You decide.<small>Nothing goes out without you.</small></div>
+  <div class="caption" id="c6a">This is the real screen.</div>
+  <div class="caption" id="c6b">This is the real screen.<small>Left: the emails.</small></div>
+  <div class="caption" id="c6c">This is the real screen.<small>Centre: the draft, and your buttons.</small></div>
+  <div class="caption" id="c6d">This is the real screen.<small>Right: everything about the case.</small></div>
+  <div class="caption" id="c7a">The organiser answers.<small>A date clash? It is caught.</small></div>
+  <div class="caption" id="c7b">Agreed? The event goes into the calendar.</div>
+  <div class="caption" id="c8">Tell it something new.<small>It remembers, until the day you set.</small></div>
+  <div id="progress"></div>
+</div>
+
+<script>
+// ---------- small helpers ----------
+const TOTAL = 64.5;                                 // length of the film in seconds
+const $ = (id) => document.getElementById(id);
+const all = (sel) => [...document.querySelectorAll(sel)];
+const clamp = (x) => Math.max(0, Math.min(1, x));
+const span = (t, from, to) => clamp((t - from) / (to - from));   // 0..1 between two moments
+const easeOut = (x) => 1 - Math.pow(1 - x, 3);
+const easeInOut = (x) => (x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2);
+const back = (x) => { const c = 1.70158; return 1 + (c + 1) * Math.pow(x - 1, 3) + c * Math.pow(x - 1, 2); }; // overshoots a little
+const bounce = (x) => { const n = 7.5625, d = 2.75;
+  if (x < 1 / d) return n * x * x;
+  if (x < 2 / d) return n * (x -= 1.5 / d) * x + 0.75;
+  if (x < 2.5 / d) return n * (x -= 2.25 / d) * x + 0.9375;
+  return n * (x -= 2.625 / d) * x + 0.984375; };
+const mix = (a, b, x) => a + (b - a) * x;
+const popScale = (t, at, dur = 0.45) => (t >= at ? back(span(t, at, at + dur)) : 0);
+const pop = (el, t, at, dur = 0.45) => { el.style.transform = `scale(${popScale(t, at, dur)})`; };
+const fade = (el, t, at, dur = 0.4) => { el.style.opacity = easeOut(span(t, at, at + dur)); };
+
+// ---------- when each scene and each caption is on screen ----------
+const SCENES = [["s1", 0, 7], ["s2", 7, 14], ["s3", 14, 21], ["s4", 21, 28.5], ["s5", 28.5, 35.5],
+                ["s6", 35.5, 44.2], ["s7", 44.2, 53.7], ["s8", 53.7, 59.7], ["s9", 59.7, TOTAL + 1]];
+const START = Object.fromEntries(SCENES.map(([id, from]) => [id, from]));   // START.s3 = when scene 3 begins
+// [id, appears, disappears, "swap" = replaces the caption before it without fading]
+const CAPTIONS = [["c1a", 0.3, 3.5], ["c1b", 3.7, 6.8], ["c2", 7.4, 13.8], ["c3", 14.4, 20.8], ["c4", 21.4, 28.3],
+                  ["c5a", 28.9, 31.9], ["c5b", 32.1, 35.3],
+                  ["c6a", 35.9, 37.2], ["c6b", 37.2, 39.4, "swap"], ["c6c", 39.4, 41.6, "swap"], ["c6d", 41.6, 44.0, "swap"],
+                  ["c7a", 44.6, 49.6], ["c7b", 49.8, 53.5], ["c8", 54.1, 59.5]];
+
+// ---------- build the repeated parts once ----------
+// The volunteer: one drawing, three moods.
+function person(mood) {
+  const eyes = mood === "tired"
+    ? `<path d="M72 106 H88 M112 106 H128" stroke="#16240f" stroke-width="4" stroke-linecap="round"/>`
+    : `<circle cx="80" cy="104" r="4.5" fill="#16240f"/><circle cx="120" cy="104" r="4.5" fill="#16240f"/>`;
+  const mouth = mood === "tired" ? `<path d="M86 133 Q100 125 114 133" fill="none" stroke="#16240f" stroke-width="4" stroke-linecap="round"/>`
+    : mood === "talk" ? `<ellipse class="mouth" cx="100" cy="130" rx="9" ry="6" fill="#9c3526"/>`
+    : `<path d="M84 124 Q100 141 116 124" fill="none" stroke="#16240f" stroke-width="4" stroke-linecap="round"/>`;
+  return `<svg viewBox="0 0 200 290" width="100%">
+    <circle cx="100" cy="30" r="22" fill="#6b4226"/>
+    <path d="M14 290 C14 200 56 168 100 168 C144 168 186 200 186 290 Z" fill="#4a7a48"/>
+    <path d="M72 170 Q100 200 128 170" fill="none" stroke="#dff0dc" stroke-width="7" stroke-linecap="round"/>
+    <rect x="87" y="140" width="26" height="34" rx="8" fill="#e9c19c"/>
+    <circle cx="100" cy="100" r="54" fill="#f3d2b0"/>
+    <path d="M45 104 C38 46 78 36 100 36 C124 36 164 48 155 106 C146 82 124 64 98 64 C74 64 54 80 45 104 Z" fill="#6b4226"/>
+    <circle cx="66" cy="122" r="9" fill="#f3a998" opacity=".6"/><circle cx="134" cy="122" r="9" fill="#f3a998" opacity=".6"/>
+    <g fill="none" stroke="#16240f" stroke-width="3.5"><circle cx="80" cy="104" r="15"/><circle cx="120" cy="104" r="15"/><path d="M95 104 H105"/></g>
+    ${eyes}${mouth}</svg>`;
+}
+all(".person").forEach((el) => (el.innerHTML = person(el.dataset.mood)));
+
+// Scene 1: six envelopes and where each comes to rest in the tray.
+const REST = [[145, 402, -8], [355, 408, 7], [250, 392, 3], [175, 352, 10], [330, 348, -11], [252, 312, -4]];
+REST.forEach(() => {
+  $("envelopes").insertAdjacentHTML("beforeend",
+    `<svg class="env" style="z-index:2" viewBox="0 0 150 100"><rect x="3" y="3" width="144" height="94" rx="9" fill="#fff" stroke="#4a7a48" stroke-width="5"/><path d="M6 8 L75 58 L144 8" fill="none" stroke="#4a7a48" stroke-width="5" stroke-linejoin="round"/></svg>`);
+});
+const envs = all(".env"), chips = all(".chip"), bins = all(".bin");
+
+// Scene 3: the four checks, each with the result it finds for the repair café.
+const CHECKS = [
+  ["Rules and values", "open to everyone, free", true, `<path d="M16 27 C4 18 6 7 12 7 C15 7 16 10 16 10 C16 10 17 7 20 7 C26 7 28 18 16 27 Z" fill="#c2503f"/>`],
+  ["Calendar", "which Saturday? no day yet", false, `<rect x="5" y="7" width="22" height="20" rx="3" fill="#fff" stroke="#365c34" stroke-width="2.5"/><rect x="5" y="7" width="22" height="7" fill="#365c34"/><rect x="10" y="18" width="5" height="5" fill="#6c9c2e"/>`],
+  ["Room and equipment", "tables and sockets: yes", true, `<path d="M10 5 V18 H22 V28 M10 18 V28 M10 12 H22 V18" fill="none" stroke="#365c34" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>`],
+  ["Past emails", "similar events went well", true, `<circle cx="14" cy="14" r="8" fill="#fff" stroke="#365c34" stroke-width="3"/><line x1="20" y1="20" x2="27" y2="27" stroke="#365c34" stroke-width="4" stroke-linecap="round"/>`],
+];
+const TILE_Y = [60, 180, 300, 420];
+CHECKS.forEach(([label, result, ok, icon], i) => {
+  const mark = ok
+    ? `<circle cx="24" cy="24" r="22" fill="#6c9c2e"/><path d="M13 25 L21 33 L36 16" fill="none" stroke="#fff" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>`
+    : `<circle cx="24" cy="24" r="22" fill="#d39a1c"/><text x="24" y="35" text-anchor="middle" font-size="32" font-weight="800" fill="#fff">?</text>`;
+  $("tiles").insertAdjacentHTML("beforeend",
+    `<div class="tile" style="top:${TILE_Y[i]}px"><div class="icon"><svg width="36" height="36" viewBox="0 0 32 32">${icon}</svg></div>
+     <div class="words"><div class="label">${label}</div><div class="result">${result}</div></div>
+     <div class="state"><svg class="ring" viewBox="0 0 48 48"><circle cx="24" cy="24" r="18" fill="none" stroke="#f4e3a6" stroke-width="6"/><path d="M24 6 A18 18 0 0 1 42 24" fill="none" stroke="#d39a1c" stroke-width="6" stroke-linecap="round"/></svg>
+     <svg class="tick" viewBox="0 0 48 48">${mark}</svg></div></div>`);
+  const y = TILE_Y[i] + 50;                                     // a wire from the request to this tile
+  $("wires").insertAdjacentHTML("beforeend", `<path d="M490 240 C610 240 600 ${y} 720 ${y}" pathLength="1" stroke-dasharray="1" stroke-dashoffset="1"/>`);
+  $("dots").insertAdjacentHTML("beforeend", `<circle r="10" opacity="0"/>`);
+});
+const tiles = all(".tile"), wires = [...$("wires").children], dots = [...$("dots").children];
+
+// Scene 4: the text that types itself.
+const DRAFT = "Hello Tobias,\n\na repair café is a lovely idea, and it fits the Kulturraum well.\n\nThese Saturdays are free: 2, 9, 16 and 23 January. Which one suits you, and from when to when?\n\nKind regards,\nthe Kulturraum team";
+const kinds = all(".kind"), buttons = all(".btn");
+
+// Scene 7: January 2027 starts on a Friday. Some days already have an event.
+const BUSY = [5, 8, 13, 15, 20, 27, 30];
+for (let i = 0; i < 4; i++) $("grid").insertAdjacentHTML("beforeend", `<div class="day none"></div>`);
+for (let d = 1; d <= 31; d++) $("grid").insertAdjacentHTML("beforeend",
+  `<div class="day" id="day${d}">${d}${d === 30 ? "<em>until 13:00</em>" : ""}${BUSY.includes(d) ? "<i></i>" : ""}</div>`);
+
+// Scene 8
+const SAID = "This week we only have 10 chairs";
+
+// Positions measured once from the page (relative to the stage).
+const stageBox = $("stage").getBoundingClientRect();
+const place = (el) => { const r = el.getBoundingClientRect(); return { x: r.left - stageBox.left, y: r.top - stageBox.top, w: r.width, h: r.height }; };
+let sendBox, day23, keepBox;
+function measure() {
+  // Elements are measured at full size: scenes are only hidden with opacity.
+  buttons.forEach((b) => (b.style.transform = "scale(1)"));
+  sendBox = place($("btn-send"));
+  day23 = place($("day23"));
+}
+
+// Scene 6: how the screenshot is moved and enlarged inside the laptop.
+// [moment, enlargement, centre x, centre y] in pixels of the screenshot.
+const VIEW = { w: 800, h: 500 };
+const CAMERA = [[0, 0.5, 800, 500], [1.5, 0.5, 800, 500], [2.3, 0.9, 380, 330], [3.7, 0.9, 380, 330],
+                [4.5, 0.9, 760, 715], [5.9, 0.9, 760, 715], [6.7, 0.9, 1250, 400], [9, 0.9, 1250, 400]];
+function camera(u) {
+  let k = 0;
+  while (k < CAMERA.length - 2 && u > CAMERA[k + 1][0]) k++;
+  const a = CAMERA[k], b = CAMERA[k + 1], x = easeInOut(span(u, a[0], b[0]));
+  const s = mix(a[1], b[1], x), cx = mix(a[2], b[2], x), cy = mix(a[3], b[3], x);
+  // Keep the picture inside the screen: never show what is beyond its edges.
+  const tx = Math.min(0, Math.max(VIEW.w - 1600 * s, VIEW.w / 2 - cx * s));
+  const ty = Math.min(0, Math.max(VIEW.h - 1000 * s, VIEW.h / 2 - cy * s));
+  return `translate(${tx}px, ${ty}px) scale(${s})`;
+}
+
+// ---------- the film: draw the picture for the moment t ----------
+function render(t) {
+  t = Math.max(0, Math.min(TOTAL, t));
+  $("progress").style.width = (t / TOTAL) * 100 + "%";
+
+  // Scenes fade into each other and rise a little while they come in.
+  SCENES.forEach(([id, from, to], i) => {
+    const comeIn = i === 0 ? 1 : span(t, from - 0.2, from + 0.25);
+    $(id).style.opacity = Math.min(comeIn, 1 - span(t, to - 0.25, to + 0.2));
+    $(id).style.transform = `translateY(${i === 0 ? 0 : (1 - easeOut(span(t, from - 0.2, from + 0.45))) * 24}px)`;
+  });
+  CAPTIONS.forEach(([id, from, to, swap], i) => {
+    const next = CAPTIONS[i + 1];
+    const quickIn = swap ? 0.01 : 0.35, quickOut = next && next[3] ? 0.01 : 0.3;
+    $(id).style.opacity = Math.min(span(t, from, from + quickIn), 1 - span(t, to - quickOut, to));
+  });
+
+  // --- Scene 1: the inbox ---
+  let landed = 0;
+  envs.forEach((el, k) => {
+    const start = 0.25 + k * 0.5, p = span(t, start, start + 0.75);
+    const [x, y, rot] = REST[k];
+    el.style.left = x + "px";
+    el.style.top = mix(-130, y, bounce(p)) + "px";
+    el.style.transform = `rotate(${mix(rot * 4, rot, easeOut(p))}deg)`;
+    if (p > 0.36) landed++;
+  });
+  $("badge").textContent = landed;
+  const since = envs.map((_, k) => t - (0.25 + k * 0.5 + 0.27)).filter((d) => d >= 0);
+  const last = since.length ? Math.min(...since) : 9;
+  $("badge").style.transform = `scale(${landed ? 1 + 0.35 * (1 - span(last, 0, 0.3)) : 0})`;
+  $("hand-m").setAttribute("transform", `rotate(${t * 300})`);
+  $("hand-h").setAttribute("transform", `rotate(${200 + t * 25})`);
+  fade($("clock"), t, 0.2);
+  chips.forEach((el, k) => pop(el, t, 0.9 + k * 0.5));
+  fade($("p1"), t, 0.4, 0.6);
+  $("p1").style.transform = `translateY(${4 * Math.sin(t * 1.6)}px) rotate(${-2 + 1.2 * Math.sin(t * 1.1)}deg)`;
+
+  // --- Scene 2: read and sort --- (u = seconds since the scene began)
+  let u = t - START.s2;
+  const open = easeInOut(span(u, 0.3, 0.9));
+  $("flap").setAttribute("transform", `translate(0 ${16 * open}) scale(1 ${1 - 2 * open})`);
+  const rise = easeOut(span(u, 0.8, 1.6));
+  $("letter").style.opacity = span(u, 0.8, 1.1);
+  $("letter").style.transform = `translateY(${mix(190, 0, rise)}px) scale(${mix(0.45, 1, rise)})`;
+  $("bigenv").style.transform = `translateY(${mix(0, 150, rise)}px) scale(${mix(1, 0.8, rise)})`;
+  fade($("askwhat"), u, 1.7);
+  bins.forEach((el, i) => {
+    const appear = 1.9 + i * 0.18;
+    el.style.opacity = span(u, appear, appear + 0.3);
+    const looking = u >= 2.9 + i * 0.45 && u < 3.35 + i * 0.45;  // the assistant looks at each kind in turn
+    const chosen = i === 0 && u >= 5.1;
+    el.style.borderColor = chosen ? "#6c9c2e" : looking ? "#d39a1c" : "#c8dec8";
+    el.style.background = chosen ? "#eff7ed" : "#fff";
+    el.style.transform = `translateX(${mix(60, 0, easeOut(span(u, appear, appear + 0.5)))}px) scale(${chosen ? 1 + 0.04 * (1 - span(u, 5.1, 5.5)) : 1})`;
+    if (i > 0) el.style.opacity = Math.min(span(u, appear, appear + 0.3), 1 - 0.55 * span(u, 5.1, 5.6));
+  });
+  bins[0].querySelector(".tick").style.transform = `scale(${popScale(u, 5.1)})`;
+  const fly = easeInOut(span(u, 4.3, 5.1));                     // a small copy of the email goes to its kind
+  Object.assign($("paper").style, { left: mix(470, 1090, fly) + "px", top: mix(180, 124, fly) - 70 * Math.sin(Math.PI * fly) + "px",
+    opacity: Math.min(span(u, 4.25, 4.4), 1 - span(u, 5.0, 5.15)), transform: `rotate(${mix(-12, 8, fly)}deg)` });
+
+  // --- Scene 3: the four checks ---
+  u = t - START.s3;
+  fade($("summary"), u, 0.1);
+  tiles.forEach((el, i) => {
+    const appear = 0.5 + i * 0.15;
+    el.style.opacity = span(u, appear, appear + 0.3);
+    el.style.transform = `translateX(${mix(60, 0, easeOut(span(u, appear, appear + 0.5)))}px)`;
+    const travel = span(u, 1.6 + i * 0.12, 2.5 + i * 0.12);     // the request travels along the wire
+    wires[i].setAttribute("stroke-dashoffset", 1 - easeInOut(span(u, 1.0 + i * 0.1, 1.7 + i * 0.1)));
+    const at = wires[i].getPointAtLength(wires[i].getTotalLength() * easeInOut(travel));
+    dots[i].setAttribute("cx", at.x); dots[i].setAttribute("cy", at.y);
+    dots[i].setAttribute("opacity", travel > 0 && travel < 1 ? 1 : 0);
+    const done = [3.5, 4.4, 3.9, 4.1][i];                       // they work at the same time and finish when ready
+    const busy = u >= 2.5 + i * 0.12 && u < done;
+    const ok = CHECKS[i][2];
+    el.querySelector(".ring").style.opacity = busy ? 1 : 0;
+    el.querySelector(".ring").style.transform = `rotate(${u * 420}deg)`;
+    el.querySelector(".tick").style.transform = `scale(${popScale(u, done, 0.4)})`;
+    el.querySelector(".result").style.opacity = span(u, done, done + 0.3);
+    el.style.borderColor = u >= done ? (ok ? "#6c9c2e" : "#d39a1c") : busy ? "#d39a1c" : "#c8dec8";
+    el.style.background = u >= done && !ok ? "#fbf2d3" : "#fff";
+  });
+  pop($("verdict"), u, 5.0);
+
+  // --- Scene 4: the draft ---
+  u = t - START.s4;
+  $("typedtext").textContent = DRAFT.slice(0, Math.floor(DRAFT.length * span(u, 0.5, 3.6)));
+  $("caret").style.opacity = u < 3.6 ? 1 : Math.floor(u * 2.5) % 2 ? 0 : u < 4.8 ? 1 : 0;
+  fade($("kindnote"), u, 3.7);
+  kinds.forEach((el, i) => {
+    const chosen = i === 1, x = span(u, 5.0, 5.4);
+    el.style.transform = `scale(${popScale(u, 3.9 + i * 0.22) * (chosen ? 1 + 0.08 * easeOut(x) : 1)})`;
+    el.style.opacity = chosen ? 1 : 1 - 0.6 * x;
+    el.style.boxShadow = chosen && x > 0 ? `0 0 0 ${6 * easeOut(x)}px rgba(211,154,28,.35)` : "none";
+  });
+
+  // --- Scene 5: you decide ---
+  u = t - START.s5;
+  $("p5").style.transform = `translateY(${3 * Math.sin(u * 1.8)}px)`;
+  fade($("draft5"), u, 0.2);
+  $("bubble").style.transform = `scale(${popScale(u, 1.6)})`;
+  buttons.forEach((el, i) => pop(el, u, 0.9 + i * 0.22));
+  const target = { x: sendBox.x + sendBox.w * 0.6, y: sendBox.y + sendBox.h * 0.5 };
+  const move = easeInOut(span(u, 2.9, 4.0));
+  $("cursor").style.left = mix(1130, target.x, move) + "px";
+  $("cursor").style.top = mix(520, target.y, move) - 40 * Math.sin(Math.PI * move) + "px";
+  const press = span(u, 4.2, 4.35) * (1 - span(u, 4.35, 4.55));  // the click
+  $("cursor").style.transform = `scale(${1 - 0.15 * press})`;
+  if (u >= 1.6) $("btn-send").style.transform = `scale(${1 - 0.06 * press})`;
+  const ring = span(u, 4.3, 4.9);
+  Object.assign($("ripple").style, { left: target.x - 14 + "px", top: target.y - 14 + "px",
+    transform: `scale(${1 + ring * 5})`, opacity: ring > 0 && ring < 1 ? 1 - ring : 0 });
+  // After the click the button itself says what happened; the other two step back.
+  const sent = u >= 4.45;
+  $("btn-send").textContent = sent ? "Sent  ✓" : "Send";
+  $("btn-send").style.background = sent ? "#c3e4b6" : "";
+  $("btn-send").style.borderColor = sent ? "#6c9c2e" : "";
+  buttons.slice(1).forEach((el) => (el.style.opacity = 1 - 0.65 * span(u, 4.45, 4.9)));
+  $("cursor").style.opacity = Math.min(span(u, 2.7, 3.0), 1 - span(u, 4.9, 5.3));
+  const off = easeInOut(span(u, 4.7, 6.0));                     // the reply flies off
+  Object.assign($("flying").style, { left: mix(520, 1320, off) + "px", top: mix(240, -110, off) + "px",
+    opacity: Math.min(span(u, 4.6, 4.8), 1), transform: `rotate(${mix(0, -18, off)}deg) scale(${mix(0.6, 1, off)})` });
+
+  // --- Scene 6: the real screen ---
+  u = t - START.s6;
+  $("shot").style.transform = camera(u);
+  [["hl1", "tag1", 1.7, 3.9], ["hl2", "tag2", 3.9, 6.1], ["hl3", "tag3", 6.1, 9.5]].forEach(([hl, tag, from, to]) => {
+    const on = Math.min(span(u, from + 0.3, from + 0.7), 1 - span(u, to - 0.25, to));
+    $(hl).style.opacity = on;
+    $(tag).style.transform = `scale(${u < to - 0.25 ? popScale(u, from + 0.6, 0.4) : 1 - span(u, to - 0.25, to)})`;
+  });
+
+  // --- Scene 7: the answer, the clash, the calendar ---
+  u = t - START.s7;
+  pop($("m1"), u, 0.4);
+  fade($("cal"), u, 0.2);
+  const checking = u >= 1.4 && u < 2.3, clash = u >= 2.3;
+  const d30 = $("day30");
+  d30.style.boxShadow = checking ? `0 0 0 ${3 + 2 * Math.sin(u * 14)}px #d39a1c` : clash ? "0 0 0 4px #c2503f" : "";
+  d30.style.background = clash ? "#f3cdc5" : "";
+  d30.style.color = clash ? "#16240f" : "";
+  d30.style.transform = `translateX(${clash ? 7 * Math.sin((u - 2.3) * 40) * (1 - span(u, 2.3, 2.8)) : 0}px)`;
+  d30.querySelector("em").style.opacity = span(u, 2.3, 2.6);
+  d30.querySelector("i").style.background = clash ? "#c2503f" : "";
+  pop($("n1"), u, 2.5);
+  const offer = u >= 3.9, d23 = $("day23"), inCal = span(u, 6.9, 7.2);
+  d23.style.boxShadow = offer ? `0 0 0 ${4 + 5 * (1 - span(u, 3.9, 4.6))}px #6c9c2e` : "";
+  d23.style.background = inCal > 0 ? "#c3e4b6" : offer ? "#dff0dc" : "";
+  d23.style.color = offer ? "#16240f" : "";
+  pop($("n2"), u, 4.0);
+  pop($("m2"), u, 5.4);
+  const drop = span(u, 6.5, 7.4);
+  Object.assign($("eventchip").style, { left: day23.x + 2 + "px", top: mix(-70, day23.y + 34, bounce(drop)) + "px",
+    transform: `rotate(${mix(-9, 0, easeOut(drop))}deg)` });
+  pop($("confirmed"), u, 7.6);
+
+  // --- Scene 8: something new ---
+  u = t - START.s8;
+  const typedNow = Math.floor(SAID.length * span(u, 0.6, 2.2));
+  $("said").textContent = SAID.slice(0, typedNow);
+  $("ph").style.display = typedNow ? "none" : "";
+  $("caret8").style.opacity = u < 2.7 ? 1 : 0;
+  const key = span(u, 2.4, 2.55) * (1 - span(u, 2.55, 2.75));
+  $("enter").style.transform = `translateY(${3 * key}px)`;
+  $("enter").style.background = key > 0.3 ? "#c3e4b6" : "";
+  const mouth = $("p8").querySelector(".mouth");
+  mouth.setAttribute("ry", u > 0.6 && u < 2.2 ? 4 + 3 * Math.abs(Math.sin(u * 9)) : 2.5);
+  $("p8").style.transform = `translateY(${3 * Math.sin(u * 1.8)}px)`;
+  pop($("found"), u, 2.8);
+  const kept = u >= 3.9;
+  $("keep").style.background = kept ? "#6c9c2e" : "";
+  $("keep").style.borderColor = kept ? "#6c9c2e" : "";
+  $("keep").style.color = kept ? "#16240f" : "";
+  $("keep").textContent = kept ? "Keep  ✓" : "Keep";
+  pop($("kept"), u, 4.3);
+
+  // --- The end ---
+  u = t - START.s9;
+  fade($("logo"), u, 0.2, 0.6);
+  $("logo").style.transform = `translateY(${mix(20, 0, easeOut(span(u, 0.2, 0.8)))}px)`;
+  fade($("title"), u, 0.7, 0.5); fade($("subtitle"), u, 1.1, 0.5);
+  pop($("tagline"), u, 1.7);
+  fade($("p9"), u, 2.1, 0.5); fade($("env9"), u, 2.3, 0.5);
+  $("p9").style.transform = `translateY(${mix(30, 0, easeOut(span(u, 2.1, 2.7)))}px)`;
+  $("env9").style.transform = `translateY(${mix(30, 0, easeOut(span(u, 2.3, 2.9))) + 5 * Math.sin(u * 3)}px) rotate(${6 + 3 * Math.sin(u * 2.2)}deg)`;
+}
+
+// ---------- playing ----------
+measure();
+window.seek = (t) => render(t);                    // used by the recording script
+let startedAt = null;
+function tick(now) {
+  if (startedAt === null) startedAt = now;
+  const t = (now - startedAt) / 1000;
+  render(t);
+  if (t < TOTAL) requestAnimationFrame(tick);
+}
+function play() { startedAt = null; requestAnimationFrame(tick); }
+render(0);
+// "#manual" in the address: the recording script moves the time itself.
+if (location.hash !== "#manual") { play(); $("stage").addEventListener("click", play); }
+</script>
+</body>
+</html>

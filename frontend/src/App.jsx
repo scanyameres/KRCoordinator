@@ -21,9 +21,10 @@
 // show their content.
 //
 // Before signing in, the LockedPage is shown instead: the same layout with
-// everything blurred except the diagram, and the sign-in form in the middle.
+// everything blurred except the diagram, and the intro film next to the
+// sign-in form in the middle.
 //
-// "Report a problem" and "Share a suggestion" in the header (both
+// "Report" and "Suggestion" in the header (both
 // components/ReportProblem.jsx, with kind="suggestion" for the second) save a
 // snapshot of the selected case and of the app for the developers.
 //
@@ -47,7 +48,7 @@ import { ResizableSide, SplitColumn } from "./components/Layout.jsx";
 import LockedPage from "./components/LockedPage.jsx";
 import AdminPage from "./components/AdminPage.jsx";
 import ReportProblem from "./components/ReportProblem.jsx";
-import { EnvelopeIcon, GearIcon } from "./components/Icons.jsx";
+import { BookIcon, EnvelopeIcon, GearIcon } from "./components/Icons.jsx";
 // The Kulturraum logo. Importing a picture gives its address (a text), which
 // goes into <img src=...>; Vite puts the file into the built site.
 // The source file is frontend/design/kr_logo_bckg.png; this is a copy.
@@ -253,13 +254,18 @@ export default function App() {
   return (
     <div className="page">
       <header className="header">
-        {/* One line: the logo, the title and, smaller, the demo note. */}
+        {/* One line: the logo and the title. */}
         <div className="header-title">
           <img className="logo" src={logo} alt="Kulturraum" />
           <h1>{t("appTitle")}</h1>
-          <span className="muted demo-note">{t("demoNote")}</span>
         </div>
         <div className="header-right">
+          {/* The help (user guide, one-page overviews, films) opens in a new
+              tab. The pages are plain files in docs/user/, served by the API. */}
+          <button className="link icon-button" onClick={() => window.open("/api/help/", "_blank")}>
+            <BookIcon />
+            {t("helpPages")}
+          </button>
           <ReportProblem
             page={view}
             emailId={selectedId}

@@ -3,7 +3,9 @@
 //
 //   - the diagram of the assistant's steps (it never shows an email), without
 //     its buttons;
-//   - the sign-in form, where the conversation will be.
+//   - the intro film with a button to the help pages, and next to it the
+//     sign-in form, where the conversation will be. The film and the help
+//     are files in docs/user/, served by the API without sign-in (/api/help).
 //
 // Everything else is blurred grey bars (`FakeText`). They are not the real
 // panels with a blur on top: that could be switched off in the browser's
@@ -57,7 +59,10 @@ export default function LockedPage({ diagram, checking, apiReachable, onSignIn, 
             <div className="split-part" style={{ flexGrow: 0.65 }}>
               <section className="panel login-panel">
                 {(!checking || !apiReachable) && (
-                  <LoginForm apiReachable={apiReachable} onSignIn={onSignIn} t={t} />
+                  <div className="login-row">
+                    <IntroFilm t={t} />
+                    <LoginForm apiReachable={apiReachable} onSignIn={onSignIn} t={t} />
+                  </div>
                 )}
               </section>
             </div>
@@ -71,6 +76,24 @@ export default function LockedPage({ diagram, checking, apiReachable, onSignIn, 
           </section>
         </div>
       </main>
+    </div>
+  );
+}
+
+// The one-minute film about the assistant and, below it, the way to the help
+// pages (user guide, one-page overviews), which open in a new tab.
+// preload="none": the film is only fetched when someone presses play; until
+// then the browser shows the still picture (`poster`).
+function IntroFilm({ t }) {
+  return (
+    <div className="login-film">
+      <video controls preload="none" poster="/api/help/video/intro_explainer_poster.png">
+        <source src="/api/help/video/intro_explainer.mp4" type="video/mp4" />
+      </video>
+      <p className="muted">{t("loginFilmHint")}</p>
+      <button type="button" onClick={() => window.open("/api/help/", "_blank")}>
+        {t("loginLearnMore")}
+      </button>
     </div>
   );
 }

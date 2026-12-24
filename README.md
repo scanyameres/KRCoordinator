@@ -3,8 +3,8 @@
 Coordination assistant for the Kulturraum, a volunteer-run cultural space in Lindau.
 It helps volunteers answer the emails that arrive, above all event proposals.
 
-- In one page: [docs/user/Pitch.md](docs/user/Pitch.md); a bit more detail: [docs/user/Overview.md](docs/user/Overview.md)
-- How to use it, with examples: [docs/user/UserGuide.md](docs/user/UserGuide.md)
+- Help for users, in three levels of detail (two one-minute films, four one-page overviews, the user guide with screenshots): open [docs/user/index.html](docs/user/index.html) in a browser, or press **Help** in the running app. On GitHub: [docs/user/README.md](docs/user/README.md)
+- The same in plain text: [docs/user/Pitch.md](docs/user/Pitch.md) (one page), [docs/user/Overview.md](docs/user/Overview.md), [docs/user/UserGuide.md](docs/user/UserGuide.md) (all examples)
 - What it should do: [docs/Requirements.md](docs/Requirements.md)
 - What the project is and how it is built: [docs/Architecture.md](docs/Architecture.md)
 - Status of the course tasks: [docs/TASKS.md](docs/TASKS.md)

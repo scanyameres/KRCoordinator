@@ -1,0 +1,497 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>KRCoordinator: the journey of an email</title>
+<!--
+  One-page guide B: "The journey of an email", a comic strip.
+  One file, no scripts: everything is HTML, CSS and drawings (SVG) written by
+  hand below. The colours are the Kulturraum palette (frontend/design/palette.txt).
+  The drawings reuse a few building blocks defined once in the first <svg>
+  (the envelope, its faces, the wobbly-line effect).
+-->
+<style>
+  :root {
+    --ink: #16240f;          /* lines and text: nearly black, slightly green */
+    --green-dark: #4a7a48;
+    --green-button: #6c9c2e;
+    --green-border: #c8dec8;
+    --green-logo: #dff0dc;
+    --green-page: #f4faf3;
+    --ok-bg: #c3e4b6;
+    --warn-bg: #f4e3a6;
+    --warn: #d39a1c;
+    --action: #e8892b;
+    --error-bg: #f3cdc5;
+    --error: #c2503f;
+    --info-bg: #c9e4e1;
+    --paper: #fffdf4;        /* the envelope and sheets of paper */
+    --hand: "Segoe Print", "Bradley Hand", "Comic Sans MS", "Chalkboard SE", cursive;
+    --chunky: "Trebuchet MS", "Segoe UI", Verdana, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--green-page);
+    color: var(--ink);
+    font-family: "Segoe UI", "Trebuchet MS", Verdana, sans-serif;
+  }
+  .sheet { max-width: 1360px; margin: 0 auto; padding: 18px 28px 22px; }
+
+  /* --- Header ------------------------------------------------------------ */
+  header { display: flex; align-items: center; gap: 22px; margin-bottom: 16px; }
+  header img { height: 86px; border: 3px solid var(--ink); border-radius: 6px; transform: rotate(-2deg); }
+  h1 {
+    font-family: var(--chunky); font-weight: 900; font-size: 46px; line-height: 1;
+    margin: 0 0 8px; letter-spacing: -0.5px; transform: rotate(-1.2deg); transform-origin: left;
+  }
+  h1 span { background: linear-gradient(transparent 58%, #b9dca9 58%); padding: 0 6px; }
+  .sub { font-family: var(--hand); font-size: 17px; margin: 0; }
+  .tag {
+    margin-left: auto; align-self: flex-start; font-family: var(--hand); font-size: 14px;
+    background: var(--warn-bg); border: 2.5px solid var(--ink); border-radius: 4px;
+    padding: 6px 12px; transform: rotate(2.5deg); text-align: center; line-height: 1.35;
+  }
+
+  /* --- The six panels ---------------------------------------------------- */
+  .strip { display: grid; grid-template-columns: repeat(3, 1fr); gap: 26px 34px; }
+  .panel {
+    position: relative; background: #fff; border: 3.5px solid var(--ink);
+    border-radius: 5px 9px 6px 10px; box-shadow: 6px 6px 0 var(--green-dark);
+    padding: 20px 0 10px;
+  }
+  .panel:nth-child(odd) { transform: rotate(-0.45deg); }
+  .panel:nth-child(even) { transform: rotate(0.4deg); }
+  /* A hand-drawn arrow to the next panel (not after the last one of a row) */
+  .panel:not(:nth-child(3n))::after {
+    content: "➜"; position: absolute; right: -31px; top: 44%;
+    font-size: 26px; color: var(--green-dark); transform: rotate(-4deg);
+  }
+  .cap {
+    position: absolute; left: -9px; top: -11px; z-index: 2;
+    display: flex; align-items: center; gap: 8px;
+    background: var(--green-logo); border: 3px solid var(--ink); border-radius: 4px;
+    padding: 3px 12px 3px 5px; font-family: var(--chunky); font-weight: 900; font-size: 17px;
+    transform: rotate(-1.5deg);
+  }
+  .num {
+    display: inline-grid; place-items: center; width: 27px; height: 27px; border-radius: 50%;
+    background: var(--ink); color: #fff; font-size: 15px;
+  }
+  .panel svg { display: block; width: 100%; height: auto; }
+  .line { margin: 0 16px; font-size: 15.5px; line-height: 1.35; min-height: 42px; }
+  .line b { font-weight: 700; }
+  .btn-name { font-weight: 700; background: var(--green-logo); border-radius: 4px; padding: 0 5px; white-space: nowrap; }
+  mark { background: var(--warn-bg); padding: 1px 6px; border-radius: 3px; font-weight: 800; }
+
+  /* Text inside the drawings */
+  .hand { font-family: var(--hand); fill: var(--ink); }
+  .lbl { font-family: var(--chunky); font-weight: 800; fill: var(--ink); }
+
+  /* --- Footer ------------------------------------------------------------ */
+  footer {
+    margin-top: 24px; display: flex; align-items: center; gap: 18px; flex-wrap: nowrap; white-space: nowrap;
+    background: #fff; border: 3px solid var(--ink); border-radius: 8px 5px 9px 5px; padding: 10px 18px;
+    font-size: 14.5px;
+  }
+  footer .hand-t { font-family: var(--hand); font-size: 15px; }
+  .dot { display: inline-block; width: 15px; height: 15px; border-radius: 50%; border: 2.5px solid var(--ink); vertical-align: -2px; margin-right: 6px; }
+  .again { margin-left: auto; font-family: var(--hand); font-size: 14px; }
+
+  @media (max-width: 1000px) {
+    .strip { grid-template-columns: 1fr 1fr; }
+    .panel::after { display: none; }
+    footer { flex-wrap: wrap; white-space: normal; }
+    h1 { font-size: 34px; }
+  }
+  /* Printing: one A4 page, landscape. The sheet keeps its screen width and
+     is scaled down as a whole, so nothing wraps differently on paper. */
+  @page { size: A4 landscape; margin: 7mm; }
+  @media print {
+    html, body { background: #fff; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    .sheet { width: 1360px; max-width: none; margin: 0; padding: 14px 16px 8px 14px; zoom: 0.775; }
+  }
+</style>
+</head>
+<body>
+
+<!-- Building blocks, drawn once and reused in the panels with <use>. -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <!-- Makes straight lines slightly wobbly, like drawn with a pen -->
+    <filter id="wob" x="-5%" y="-5%" width="110%" height="110%">
+      <feTurbulence type="fractalNoise" baseFrequency="0.035" numOctaves="2" seed="4" result="n"/>
+      <feDisplacementMap in="SourceGraphic" in2="n" scale="3.2"/>
+    </filter>
+
+    <!-- The envelope, centred on (0,0), 90 wide and 60 high -->
+    <g id="env-body" stroke="#16240f" stroke-width="3" stroke-linejoin="round" stroke-linecap="round">
+      <rect x="-45" y="-30" width="90" height="60" rx="7" fill="#fffdf4"/>
+      <path d="M-43 -26 L0 -3 L43 -26" fill="none"/>
+      <circle cx="-22" cy="16" r="5" fill="#f5b9a6" stroke="none" opacity="0.85"/>
+      <circle cx="22" cy="16" r="5" fill="#f5b9a6" stroke="none" opacity="0.85"/>
+    </g>
+    <g id="env-legs" stroke="#16240f" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" fill="none">
+      <path d="M-14 30 L-17 49 L-26 51"/><path d="M14 30 L18 49 L27 50"/>
+    </g>
+    <g id="env-legs-run" stroke="#16240f" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" fill="none">
+      <path d="M-14 30 L-26 44 L-36 40"/><path d="M14 30 L24 47 L34 46"/>
+    </g>
+    <g id="arms-down" stroke="#16240f" stroke-width="3" stroke-linecap="round" fill="none">
+      <path d="M-45 4 L-57 14"/><path d="M45 4 L57 14"/>
+    </g>
+    <g id="arms-up" stroke="#16240f" stroke-width="3" stroke-linecap="round" fill="none">
+      <path d="M-45 -6 L-59 -24"/><path d="M45 -6 L59 -24"/>
+    </g>
+    <g id="arms-wave" stroke="#16240f" stroke-width="3" stroke-linecap="round" fill="none">
+      <path d="M-45 4 L-57 14"/><path d="M45 -6 L60 -22"/>
+    </g>
+    <g id="face-happy">
+      <circle cx="-12" cy="8" r="4.2" fill="#16240f"/><circle cx="12" cy="8" r="4.2" fill="#16240f"/><circle cx="-13.3" cy="6.6" r="1.4" fill="#fff"/><circle cx="10.7" cy="6.6" r="1.4" fill="#fff"/>
+      <path d="M-9 16 Q0 25 9 16" stroke="#16240f" stroke-width="3" fill="none" stroke-linecap="round"/>
+    </g>
+    <g id="face-wow">
+      <path d="M-16 9 Q-12 3 -8 9" stroke="#16240f" stroke-width="3" fill="none" stroke-linecap="round"/>
+      <path d="M8 9 Q12 3 16 9" stroke="#16240f" stroke-width="3" fill="none" stroke-linecap="round"/>
+      <path d="M-8 15 Q0 29 8 15 Z" fill="#c2503f" stroke="#16240f" stroke-width="2.5" stroke-linejoin="round"/>
+    </g>
+    <g id="face-nervous">
+      <path d="M-18 2 L-8 -2 M18 2 L8 -2" stroke="#16240f" stroke-width="2.4" stroke-linecap="round"/>
+      <circle cx="-12" cy="8" r="4.2" fill="#16240f"/><circle cx="12" cy="8" r="4.2" fill="#16240f"/><circle cx="-13.3" cy="6.6" r="1.4" fill="#fff"/><circle cx="10.7" cy="6.6" r="1.4" fill="#fff"/>
+      <path d="M-9 19 q3 -4 6 0 t6 0 t6 0" stroke="#16240f" stroke-width="2.6" fill="none" stroke-linecap="round"/>
+    </g>
+    <g id="face-plain">
+      <circle cx="-12" cy="8" r="4.2" fill="#16240f"/><circle cx="12" cy="8" r="4.2" fill="#16240f"/><circle cx="-13.3" cy="6.6" r="1.4" fill="#fff"/><circle cx="10.7" cy="6.6" r="1.4" fill="#fff"/>
+      <path d="M-6 19 L6 19" stroke="#16240f" stroke-width="3" stroke-linecap="round"/>
+    </g>
+    <g id="face-sleep">
+      <path d="M-16 8 Q-12 12 -8 8" stroke="#16240f" stroke-width="3" fill="none" stroke-linecap="round"/>
+      <path d="M8 8 Q12 12 16 8" stroke="#16240f" stroke-width="3" fill="none" stroke-linecap="round"/>
+      <circle cx="0" cy="19" r="3" fill="none" stroke="#16240f" stroke-width="2.5"/>
+    </g>
+    <!-- A magnifying glass, handle pointing down-left; turn it with rotate() -->
+    <g id="glass" stroke="#16240f" stroke-linecap="round">
+      <path d="M-8 8 L-20 20" stroke-width="5"/>
+      <circle cx="0" cy="0" r="11" fill="#eaf6fb" stroke-width="3"/>
+      <path d="M-5 -3 Q-2 -7 3 -6" stroke="#fff" stroke-width="2.5" fill="none"/>
+    </g>
+    <!-- A small spanner, held at its lower end (0,0): the repair café -->
+    <g id="spanner" stroke="#16240f" stroke-linejoin="round" stroke-linecap="round">
+      <path d="M-3.2 0 L-3.2 -19 A8.5 8.5 0 1 1 3.2 -19 L3.2 0 Z" fill="#c5d0d3" stroke-width="2.4"/>
+      <path d="M-3.4 -37 L-3.4 -29 L3.4 -29 L3.4 -37" fill="#fff" stroke-width="2.2"/>
+    </g>
+    <!-- Two dots and a small smile, for the four checkers -->
+    <g id="mini-face">
+      <circle cx="-7" cy="0" r="2.8" fill="#16240f"/><circle cx="7" cy="0" r="2.8" fill="#16240f"/>
+      <path d="M-5 6 Q0 11 5 6" stroke="#16240f" stroke-width="2.4" fill="none" stroke-linecap="round"/>
+    </g>
+  </defs>
+</svg>
+
+<div class="sheet">
+  <header>
+    <img src="../assets/kr_logo.png" alt="Kulturraum, Neugasse 2, Lindau">
+    <div>
+      <h1><span>The journey of an email</span></h1>
+      <p class="sub">What KRCoordinator, the Kulturraum's email assistant, does with each email, and where you stay in charge.</p>
+    </div>
+    <div class="tag"><b>KRCoordinator</b><br>in one page</div>
+  </header>
+
+  <main class="strip">
+
+    <!-- 1 · An email arrives -->
+    <section class="panel">
+      <div class="cap"><span class="num">1</span>An email arrives</div>
+      <svg viewBox="0 0 420 250" role="img" aria-label="A small envelope walks to the door of the Kulturraum and says: Hello, we would like to run a repair café at your place.">
+        <g filter="url(#wob)">
+          <path d="M0 229 Q110 223 215 229 T420 227" stroke="#16240f" stroke-width="3" fill="none"/>
+          <!-- the house -->
+          <rect x="286" y="50" width="124" height="178" fill="#dff0dc" stroke="#16240f" stroke-width="3"/>
+          <path d="M278 52 L418 52" stroke="#16240f" stroke-width="5" stroke-linecap="round"/>
+          <rect x="318" y="112" width="60" height="116" rx="4" fill="#6c9c2e" stroke="#16240f" stroke-width="3"/>
+          <rect x="328" y="122" width="40" height="34" rx="3" fill="#dff0dc" stroke="#16240f" stroke-width="2.5"/>
+          <rect x="334" y="170" width="28" height="7" rx="2" fill="#16240f"/>
+          <circle cx="370" cy="196" r="3.4" fill="#16240f"/>
+          <path d="M322 230 H376" stroke="#e8892b" stroke-width="6" stroke-linecap="round"/>
+          <!-- a plant by the door -->
+          <path d="M296 228 L299 208 L313 208 L316 228 Z" fill="#e8892b" stroke="#16240f" stroke-width="2.5" stroke-linejoin="round"/>
+          <path d="M306 208 Q296 190 300 176 M306 208 Q308 188 316 180 M306 208 Q304 192 306 184" stroke="#4a7a48" stroke-width="4" fill="none" stroke-linecap="round"/>
+          <!-- speed lines -->
+          <path d="M40 150 L72 150 M28 168 L66 168 M44 186 L74 186" stroke="#4a7a48" stroke-width="3" stroke-linecap="round"/>
+          <!-- speech bubble -->
+          <path d="M22 14 H250 Q262 14 262 26 V72 Q262 84 250 84 H170 L158 108 L148 84 H22 Q10 84 10 72 V26 Q10 14 22 14 Z" fill="#fff" stroke="#16240f" stroke-width="3" stroke-linejoin="round"/>
+        </g>
+        <rect x="302" y="66" width="94" height="28" fill="#fff" stroke="#16240f" stroke-width="2.5" transform="rotate(-3 349 80)"/>
+        <text x="349" y="85" text-anchor="middle" class="lbl" font-size="15" transform="rotate(-3 349 80)">Kulturraum</text>
+        <text x="24" y="43" class="hand" font-size="15.5">Hello! We'd like to run a</text>
+        <text x="24" y="68" class="hand" font-size="15.5">repair café at your place…</text>
+        <g transform="translate(160 172) rotate(-7) scale(1.12)" filter="url(#wob)">
+          <use href="#env-legs-run"/><use href="#spanner" transform="translate(60 -21) rotate(24)"/><use href="#arms-wave"/><use href="#env-body"/><use href="#face-happy"/>
+        </g>
+      </svg>
+      <p class="line">Pick the email on the left and press <span class="btn-name">Let the assistant work on it</span>.</p>
+    </section>
+
+    <!-- 2 · It is sorted -->
+    <section class="panel">
+      <div class="cap"><span class="num">2</span>It is sorted</div>
+      <svg viewBox="0 0 420 250" role="img" aria-label="Three crates: event request, a question, nothing to do. Our envelope sits in the first one.">
+        <text x="218" y="42" text-anchor="middle" class="hand" font-size="17">What is it about?</text>
+        <g filter="url(#wob)" fill="none" stroke="#4a7a48" stroke-width="3" stroke-linecap="round">
+          <path d="M150 52 Q110 60 92 80 M92 80 l1 -11 M92 80 l11 -2"/>
+          <path d="M215 56 L215 76 M215 76 l-6 -8 M215 76 l6 -8"/>
+          <path d="M285 52 Q325 60 340 80 M340 80 l-10 -3 M340 80 l-1 -11"/>
+        </g>
+        <!-- the envelopes, drawn first so the crates cover their feet -->
+        <g transform="translate(75 128)" filter="url(#wob)"><use href="#arms-up"/><use href="#env-body"/><use href="#face-happy"/></g>
+        <g transform="translate(210 130) rotate(3)" filter="url(#wob)"><use href="#env-body"/><use href="#face-plain"/></g>
+        <g transform="translate(345 132) rotate(-5)" filter="url(#wob)"><use href="#env-body"/><use href="#face-sleep"/></g>
+        <text x="236" y="92" class="lbl" font-size="26" style="fill:#2f7f7c">?</text>
+        <text x="368" y="92" class="hand" font-size="15" style="fill:#55665a">z z z</text>
+        <!-- the three crates -->
+        <g filter="url(#wob)" stroke="#16240f" stroke-width="3" stroke-linejoin="round">
+          <rect x="18" y="158" width="114" height="74" rx="4" fill="#c3e4b6"/>
+          <rect x="153" y="158" width="114" height="74" rx="4" fill="#c9e4e1"/>
+          <rect x="288" y="158" width="114" height="74" rx="4" fill="#e9ece9"/>
+          <path d="M18 176 H132 M153 176 H267 M288 176 H402" stroke-width="2" opacity="0.55"/>
+        </g>
+        <text x="75" y="202" text-anchor="middle" class="lbl" font-size="15">Event</text>
+        <text x="75" y="220" text-anchor="middle" class="lbl" font-size="15">request</text>
+        <text x="210" y="202" text-anchor="middle" class="lbl" font-size="15">A</text>
+        <text x="210" y="220" text-anchor="middle" class="lbl" font-size="15">question</text>
+        <text x="345" y="202" text-anchor="middle" class="lbl" font-size="15">Nothing</text>
+        <text x="345" y="220" text-anchor="middle" class="lbl" font-size="15">to do</text>
+      </svg>
+      <p class="line">Questions get an answer from the Kulturraum documents. Bills and ads are <b>ignored</b>.</p>
+    </section>
+
+    <!-- 3 · Four checks at once -->
+    <section class="panel">
+      <div class="cap"><span class="num">3</span>Four checks, all at once</div>
+      <svg viewBox="0 0 420 250" role="img" aria-label="Four little checkers look at the envelope with magnifying glasses: rules and values, calendar, room and equipment, past emails.">
+        <!-- dotted looks towards the envelope -->
+        <g stroke="#9dbb9c" stroke-width="2.5" stroke-dasharray="2 7" stroke-linecap="round">
+          <path d="M132 92 L168 112 M288 92 L252 112 M132 168 L168 150 M288 168 L252 150"/>
+        </g>
+        <g transform="translate(210 128)" filter="url(#wob)">
+          <use href="#env-legs"/><use href="#arms-down"/><use href="#env-body"/><use href="#face-nervous"/>
+        </g>
+        <path d="M262 92 q-5 8 0 11 q5 -3 0 -11 Z" fill="#9fd4ea" stroke="#16240f" stroke-width="2"/>
+
+        <!-- Rules and values: a heart -->
+        <g transform="translate(74 66)" filter="url(#wob)">
+          <path d="M0 26 C-44 0 -34 -34 -14 -30 C-6 -28 0 -20 0 -16 C0 -20 6 -28 14 -30 C34 -34 44 0 0 26 Z" fill="#f3a79a" stroke="#16240f" stroke-width="3" stroke-linejoin="round"/>
+          <use href="#mini-face" transform="translate(0 -8)"/>
+          <use href="#glass" transform="translate(44 18) rotate(-95)"/>
+        </g>
+        <!-- Calendar: a calendar page -->
+        <g transform="translate(346 64)" filter="url(#wob)">
+          <rect x="-27" y="-27" width="54" height="54" rx="6" fill="#fff" stroke="#16240f" stroke-width="3"/>
+          <path d="M-27 -12 H27 V-21 Q27 -27 21 -27 H-21 Q-27 -27 -27 -21 Z" fill="#4a9d9a" stroke="#16240f" stroke-width="3" stroke-linejoin="round"/>
+          <path d="M-13 -33 V-22 M13 -33 V-22" stroke="#16240f" stroke-width="4" stroke-linecap="round"/>
+          <use href="#mini-face" transform="translate(0 4)"/>
+          <use href="#glass" transform="translate(-44 20) rotate(0)"/>
+        </g>
+        <!-- Room and equipment: a chair -->
+        <g transform="translate(74 172)" filter="url(#wob)">
+          <path d="M-20 12 V34 M20 12 V34" stroke="#16240f" stroke-width="4" stroke-linecap="round"/>
+          <rect x="-19" y="-34" width="38" height="38" rx="7" fill="#f4e3a6" stroke="#16240f" stroke-width="3"/>
+          <rect x="-25" y="2" width="50" height="12" rx="5" fill="#e8b84a" stroke="#16240f" stroke-width="3"/>
+          <use href="#mini-face" transform="translate(0 -17)"/>
+          <use href="#glass" transform="translate(46 -10) rotate(-90)"/>
+        </g>
+        <!-- Past emails: a pile of letters -->
+        <g transform="translate(346 170)" filter="url(#wob)">
+          <rect x="-22" y="-30" width="50" height="34" rx="4" fill="#fffdf4" stroke="#16240f" stroke-width="2.5" transform="rotate(8)"/>
+          <rect x="-30" y="-22" width="50" height="34" rx="4" fill="#fffdf4" stroke="#16240f" stroke-width="2.5" transform="rotate(-6)"/>
+          <rect x="-27" y="-10" width="54" height="38" rx="4" fill="#fffdf4" stroke="#16240f" stroke-width="3"/>
+          <path d="M-26 -8 L0 8 L26 -8" fill="none" stroke="#16240f" stroke-width="2.5"/>
+          <use href="#mini-face" transform="translate(0 14)"/>
+          <use href="#glass" transform="translate(-46 -12) rotate(0)"/>
+        </g>
+        <text x="74" y="118" text-anchor="middle" class="lbl" font-size="13.5">Rules and values</text>
+        <text x="346" y="118" text-anchor="middle" class="lbl" font-size="13.5">Calendar</text>
+        <text x="80" y="232" text-anchor="middle" class="lbl" font-size="13.5">Room and equipment</text>
+        <text x="346" y="232" text-anchor="middle" class="lbl" font-size="13.5">Past emails</text>
+      </svg>
+      <p class="line">Open to everyone and free? Is the date free? Enough chairs? How did we answer before?</p>
+    </section>
+
+    <!-- 4 · The assistant writes a draft -->
+    <section class="panel">
+      <div class="cap"><span class="num">4</span>The assistant writes a draft</div>
+      <svg viewBox="0 0 420 250" role="img" aria-label="The assistant, a small owl with a green scarf, sits at a desk under a lamp and writes a draft reply. It can confirm, ask back or politely decline.">
+        <!-- the light of the lamp, behind everything -->
+        <path d="M146 48 L198 48 L246 184 L98 184 Z" fill="#fbf2d3" opacity="0.75"/>
+        <g filter="url(#wob)">
+          <!-- hanging lamp -->
+          <path d="M172 0 V26" stroke="#16240f" stroke-width="3" stroke-linecap="round"/>
+          <path d="M160 24 H184 L200 48 H144 Z" fill="#6c9c2e" stroke="#16240f" stroke-width="3" stroke-linejoin="round"/>
+          <path d="M163 49 Q172 59 181 49" fill="#f4e3a6" stroke="#16240f" stroke-width="2.5"/>
+          <!-- desk, with a paper basket under it -->
+          <path d="M34 196 V238 M240 196 V238" stroke="#16240f" stroke-width="4" stroke-linecap="round"/>
+          <path d="M112 206 H160 L154 238 H118 Z" fill="#dff0dc" stroke="#16240f" stroke-width="3" stroke-linejoin="round"/>
+          <path d="M122 206 L126 238 M136 206 V238 M150 206 L146 238" stroke="#16240f" stroke-width="1.6" opacity="0.5"/>
+          <circle cx="127" cy="203" r="8" fill="#fffdf4" stroke="#16240f" stroke-width="2.5"/>
+          <circle cx="143" cy="201" r="9" fill="#fffdf4" stroke="#16240f" stroke-width="2.5"/>
+          <path d="M139 198 l5 4 M124 201 l5 3" stroke="#16240f" stroke-width="1.6" stroke-linecap="round"/>
+          <circle cx="180" cy="230" r="7" fill="#fffdf4" stroke="#16240f" stroke-width="2.5"/><path d="M176 228 l5 4 M182 226 l2 4" stroke="#16240f" stroke-width="1.6" stroke-linecap="round"/>
+          <rect x="14" y="184" width="246" height="13" rx="4" fill="#e8b84a" stroke="#16240f" stroke-width="3"/>
+
+          <!-- the assistant: a small owl with a Kulturraum-green scarf -->
+          <path d="M34 92 L30 62 L52 78 Z M102 92 L106 62 L84 78 Z" fill="#b98a5e" stroke="#16240f" stroke-width="3" stroke-linejoin="round"/>
+          <path d="M68 70 C104 70 112 104 110 136 C108 164 102 184 68 184 C34 184 28 164 26 136 C24 104 32 70 68 70 Z" fill="#d2a679" stroke="#16240f" stroke-width="3"/>
+          <path d="M68 150 C88 150 94 164 92 184 H44 C42 164 48 150 68 150 Z" fill="#fff4de" stroke="none"/>
+          <path d="M56 164 l4 4 l4 -4 M72 164 l4 4 l4 -4 M64 174 l4 4 l4 -4" stroke="#b98a5e" stroke-width="2.2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+          <!-- face: big round eyes looking at the paper -->
+          <circle cx="52" cy="108" r="17" fill="#fffdf4" stroke="#16240f" stroke-width="3"/>
+          <circle cx="86" cy="108" r="17" fill="#fffdf4" stroke="#16240f" stroke-width="3"/>
+          <circle cx="58" cy="112" r="7" fill="#16240f"/><circle cx="92" cy="112" r="7" fill="#16240f"/>
+          <circle cx="55.5" cy="109" r="2.4" fill="#fff"/><circle cx="89.5" cy="109" r="2.4" fill="#fff"/>
+          <path d="M62 122 L69 134 L76 122 Z" fill="#e8892b" stroke="#16240f" stroke-width="2.5" stroke-linejoin="round"/>
+          <path d="M38 86 Q50 80 60 88 M78 88 Q88 80 100 86" stroke="#16240f" stroke-width="2.6" fill="none" stroke-linecap="round"/>
+          <!-- scarf -->
+          <path d="M30 138 Q68 156 108 138 L110 150 Q68 170 28 150 Z" fill="#6c9c2e" stroke="#16240f" stroke-width="3" stroke-linejoin="round"/>
+          <path d="M42 154 L34 184 L50 184 L54 160 Z" fill="#6c9c2e" stroke="#16240f" stroke-width="3" stroke-linejoin="round"/>
+          <path d="M36 176 H50 M48 146 l2 10 M68 150 v11 M88 146 l-2 10" stroke="#365c34" stroke-width="2" stroke-linecap="round"/>
+
+          <!-- the sheet of paper -->
+          <g transform="rotate(-4 180 140)">
+            <rect x="136" y="92" width="90" height="92" rx="3" fill="#fffdf4" stroke="#16240f" stroke-width="3"/>
+            <path d="M146 124 H216 M146 136 H210 M146 148 H216" stroke="#9dbb9c" stroke-width="3" stroke-linecap="round"/>
+            <path d="M146 160 H172" stroke="#4a7a48" stroke-width="3" stroke-linecap="round"/>
+          </g>
+          <!-- wing and pencil -->
+          <path d="M100 132 Q132 136 160 160 Q150 172 138 168 Q118 164 104 160 Z" fill="#b98a5e" stroke="#16240f" stroke-width="3" stroke-linejoin="round"/>
+          <g transform="translate(172 166) rotate(-128)">
+            <rect x="0" y="-4.5" width="44" height="9" fill="#e8892b" stroke="#16240f" stroke-width="2.2"/>
+            <rect x="44" y="-4.5" width="8" height="9" rx="2" fill="#f3a79a" stroke="#16240f" stroke-width="2.2"/>
+            <path d="M0 -4.5 L-11 0 L0 4.5 Z" fill="#fffdf4" stroke="#16240f" stroke-width="2.2" stroke-linejoin="round"/>
+            <path d="M-11 0 L-6 -2 L-6 2 Z" fill="#16240f"/>
+          </g>
+          <!-- a mug of tea on the desk -->
+          <path d="M232 160 H254 V180 Q254 184 250 184 H236 Q232 184 232 180 Z" fill="#c9e4e1" stroke="#16240f" stroke-width="2.6" stroke-linejoin="round"/>
+          <path d="M254 166 q9 0 8 7 q-1 6 -8 5" fill="none" stroke="#16240f" stroke-width="2.6"/>
+          <path d="M239 152 q-4 -6 0 -11 M247 153 q4 -6 0 -12" stroke="#9dbb9c" stroke-width="2.4" fill="none" stroke-linecap="round"/>
+
+          <!-- arrow to the three answers -->
+          <path d="M234 112 Q250 98 266 100 M266 100 l-10 -5 M266 100 l-8 8" stroke="#4a7a48" stroke-width="3" fill="none" stroke-linecap="round"/>
+          <!-- the three possible answers -->
+          <rect x="276" y="26" width="136" height="42" rx="8" fill="#c3e4b6" stroke="#16240f" stroke-width="3" transform="rotate(-2 344 47)"/>
+          <rect x="276" y="84" width="136" height="42" rx="8" fill="#f4e3a6" stroke="#16240f" stroke-width="3" transform="rotate(1.5 344 105)"/>
+          <rect x="276" y="142" width="136" height="42" rx="8" fill="#f3cdc5" stroke="#16240f" stroke-width="3" transform="rotate(-1.5 344 163)"/>
+          <!-- a bracket that gathers the three -->
+          <path d="M290 198 Q292 208 304 207 H332 Q342 207 344 216 Q346 207 356 207 H386 Q398 208 400 198" stroke="#4a7a48" stroke-width="2.6" fill="none" stroke-linecap="round"/>
+        </g>
+        <text x="181" y="112" text-anchor="middle" class="lbl" font-size="12.5" transform="rotate(-4 180 140)">Draft reply</text>
+        <text x="344" y="53" text-anchor="middle" class="lbl" font-size="15" transform="rotate(-2 344 47)">✓ Confirm</text>
+        <text x="344" y="111" text-anchor="middle" class="lbl" font-size="15" transform="rotate(1.5 344 105)">? Ask back</text>
+        <text x="344" y="168" text-anchor="middle" class="lbl" font-size="14" transform="rotate(-1.5 344 163)">✗ Politely decline</text>
+        <text x="344" y="236" text-anchor="middle" class="hand" font-size="14">one of the three</text>
+      </svg>
+      <p class="line">Not sure? The draft is marked <b>uncertain</b>, so you read it with extra care.</p>
+    </section>
+
+    <!-- 5 · You decide -->
+    <section class="panel">
+      <div class="cap"><span class="num">5</span>You decide</div>
+      <svg viewBox="0 0 420 250" role="img" aria-label="A volunteer reads the draft. Three buttons: Send, Ask for a rewrite, Reject I handle it myself.">
+        <g filter="url(#wob)">
+          <!-- the volunteer -->
+          <path d="M22 250 Q24 150 78 146 Q134 150 138 250 Z" fill="#4a7a48" stroke="#16240f" stroke-width="3" stroke-linejoin="round"/>
+          <path d="M66 148 Q78 160 92 148" fill="#f1c9a5" stroke="#16240f" stroke-width="3"/>
+          <circle cx="78" cy="102" r="36" fill="#f1c9a5" stroke="#16240f" stroke-width="3"/>
+          <path d="M42 100 Q38 60 78 60 Q120 60 114 102 Q104 78 82 76 Q58 78 42 100 Z" fill="#7a4a2b" stroke="#16240f" stroke-width="3" stroke-linejoin="round"/>
+          <circle cx="92" cy="54" r="13" fill="#7a4a2b" stroke="#16240f" stroke-width="3"/>
+          <circle cx="66" cy="106" r="9" fill="#fff" fill-opacity="0.5" stroke="#16240f" stroke-width="2.5"/>
+          <circle cx="92" cy="106" r="9" fill="#fff" fill-opacity="0.5" stroke="#16240f" stroke-width="2.5"/>
+          <path d="M75 106 H83" stroke="#16240f" stroke-width="2.5"/>
+          <circle cx="68" cy="107" r="3" fill="#16240f"/><circle cx="94" cy="107" r="3" fill="#16240f"/>
+          <path d="M70 122 Q80 130 90 122" stroke="#16240f" stroke-width="3" fill="none" stroke-linecap="round"/>
+          <!-- the draft in their hand -->
+          <g transform="rotate(7 176 170)">
+            <rect x="140" y="124" width="74" height="94" rx="3" fill="#fffdf4" stroke="#16240f" stroke-width="3"/>
+            <path d="M150 152 H204 M150 164 H198 M150 176 H204 M150 188 H184" stroke="#9dbb9c" stroke-width="3" stroke-linecap="round"/>
+          </g>
+          <path d="M120 196 Q136 206 150 196" stroke="#16240f" stroke-width="3" fill="none" stroke-linecap="round"/>
+          <circle cx="150" cy="196" r="7" fill="#f1c9a5" stroke="#16240f" stroke-width="2.5"/>
+          <!-- thought bubble -->
+          <path d="M150 20 H236 Q248 20 248 32 V54 Q248 66 236 66 H150 Q138 66 138 54 V32 Q138 20 150 20 Z" fill="#fff" stroke="#16240f" stroke-width="3"/>
+          <circle cx="132" cy="76" r="5" fill="#fff" stroke="#16240f" stroke-width="2.5"/>
+          <circle cx="122" cy="86" r="3" fill="#fff" stroke="#16240f" stroke-width="2"/>
+          <!-- the three buttons -->
+          <rect x="262" y="34" width="148" height="40" rx="7" fill="#6c9c2e" stroke="#16240f" stroke-width="3"/>
+          <rect x="262" y="90" width="148" height="40" rx="7" fill="#fff" stroke="#16240f" stroke-width="3"/>
+          <rect x="262" y="146" width="148" height="52" rx="7" fill="#fff" stroke="#16240f" stroke-width="3"/>
+          <!-- a pointing hand on "Send" -->
+          <path d="M392 62 L392 84 L398 79 L403 90 L408 88 L403 77 L411 76 Z" fill="#fff" stroke="#16240f" stroke-width="2.5" stroke-linejoin="round"/>
+        </g>
+        <text x="176" y="143" text-anchor="middle" class="lbl" font-size="12" transform="rotate(7 176 170)">Draft</text>
+        <text x="193" y="49" text-anchor="middle" class="hand" font-size="14.5">Looks good!</text>
+        <text x="336" y="60" text-anchor="middle" class="lbl" font-size="16">Send</text>
+        <text x="336" y="115" text-anchor="middle" class="lbl" font-size="14.5">Ask for a rewrite</text>
+        <text x="336" y="168" text-anchor="middle" class="lbl" font-size="14.5">Reject, I handle</text>
+        <text x="336" y="187" text-anchor="middle" class="lbl" font-size="14.5">it myself</text>
+        <text x="336" y="224" text-anchor="middle" class="hand" font-size="13.5">or edit it yourself</text>
+        <g transform="translate(238 222) scale(0.5)" filter="url(#wob)"><use href="#env-legs"/><use href="#arms-down"/><use href="#env-body"/><use href="#face-happy"/></g>
+      </svg>
+      <p class="line"><mark>Nothing goes out without you.</mark> Tell it what to change: "shorter", "offer Thursday".</p>
+    </section>
+
+    <!-- 6 · Into the calendar -->
+    <section class="panel">
+      <div class="cap"><span class="num">6</span>Into the calendar</div>
+      <svg viewBox="0 0 420 250" role="img" aria-label="A wall calendar with one day ticked in green and a note: Repair café. The envelope jumps for joy.">
+        <g filter="url(#wob)">
+          <!-- wall calendar -->
+          <rect x="24" y="34" width="226" height="196" rx="6" fill="#fff" stroke="#16240f" stroke-width="3"/>
+          <path d="M24 74 H250 V40 Q250 34 244 34 H30 Q24 34 24 40 Z" fill="#4a7a48" stroke="#16240f" stroke-width="3" stroke-linejoin="round"/>
+          <path d="M70 24 V46 M204 24 V46" stroke="#16240f" stroke-width="5" stroke-linecap="round"/>
+          <!-- days: grey = empty, blue-green = already booked -->
+          <g stroke="#16240f" stroke-width="1.6" fill="#f2f4f2">
+            <rect x="38" y="88" width="24" height="24" rx="3"/><rect x="68" y="88" width="24" height="24" rx="3" fill="#c9e4e1"/><rect x="98" y="88" width="24" height="24" rx="3"/><rect x="128" y="88" width="24" height="24" rx="3"/><rect x="158" y="88" width="24" height="24" rx="3"/><rect x="188" y="88" width="24" height="24" rx="3" fill="#c9e4e1"/><rect x="218" y="88" width="24" height="24" rx="3"/>
+            <rect x="38" y="120" width="24" height="24" rx="3"/><rect x="68" y="120" width="24" height="24" rx="3"/><rect x="98" y="120" width="24" height="24" rx="3" fill="#c9e4e1"/><rect x="128" y="120" width="24" height="24" rx="3"/><rect x="158" y="120" width="24" height="24" rx="3"/><rect x="188" y="120" width="24" height="24" rx="3"/><rect x="218" y="120" width="24" height="24" rx="3"/>
+            <rect x="38" y="152" width="24" height="24" rx="3"/><rect x="68" y="152" width="24" height="24" rx="3"/><rect x="98" y="152" width="24" height="24" rx="3" fill="#c9e4e1"/><rect x="128" y="152" width="24" height="24" rx="3" fill="#b9dca9" stroke-width="2.5"/><rect x="158" y="152" width="24" height="24" rx="3"/><rect x="188" y="152" width="24" height="24" rx="3"/><rect x="218" y="152" width="24" height="24" rx="3" fill="#c9e4e1"/>
+            <rect x="38" y="184" width="24" height="24" rx="3"/><rect x="68" y="184" width="24" height="24" rx="3"/><rect x="98" y="184" width="24" height="24" rx="3"/><rect x="128" y="184" width="24" height="24" rx="3"/><rect x="158" y="184" width="24" height="24" rx="3" fill="#c9e4e1"/><rect x="188" y="184" width="24" height="24" rx="3"/><rect x="218" y="184" width="24" height="24" rx="3"/>
+          </g>
+          <!-- the new event: tick and a pen circle around it -->
+          <path d="M133 164 L138 171 L148 157" stroke="#365c34" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+          <path d="M118 166 Q116 144 142 145 Q164 146 162 166 Q160 184 138 183 Q120 182 119 168" stroke="#6c9c2e" stroke-width="3.5" fill="none" stroke-linecap="round"/>
+          <!-- confetti -->
+          <g stroke-width="4" stroke-linecap="round">
+            <path d="M276 96 l8 -6" stroke="#e8892b"/><path d="M398 92 l-7 -7" stroke="#6c9c2e"/><path d="M286 60 l2 10" stroke="#4a9d9a"/>
+            <path d="M392 150 l8 4" stroke="#c2503f"/><path d="M270 150 l-7 5" stroke="#6c9c2e"/><path d="M376 70 l8 -3" stroke="#d39a1c"/>
+          </g>
+          <!-- shadow on the floor: the envelope is in the air -->
+          <ellipse cx="335" cy="232" rx="40" ry="6" fill="#c8dec8"/>
+          <path d="M306 204 l-4 10 M364 204 l4 10" stroke="#9dbb9c" stroke-width="3" stroke-linecap="round"/>
+        </g>
+        <text x="137" y="61" text-anchor="middle" class="lbl" font-size="18" style="fill:#fff">January</text>
+        <g transform="translate(335 140) rotate(8) scale(1.12)" filter="url(#wob)">
+          <use href="#env-legs-run"/><use href="#spanner" transform="translate(-59 -23) rotate(-22)"/><use href="#arms-up"/><use href="#env-body"/><use href="#face-wow"/>
+        </g>
+        <!-- a sticky note next to the ticked day -->
+        <g transform="rotate(-5 204 163)" filter="url(#wob)">
+          <rect x="166" y="150" width="80" height="27" rx="2" fill="#f4e3a6" stroke="#16240f" stroke-width="2.5"/>
+        </g>
+        <text x="206" y="168" text-anchor="middle" class="hand" font-size="12.5" font-weight="700" transform="rotate(-5 204 163)">Repair café</text>
+        <!-- the label the app shows on the case -->
+        <rect x="270" y="20" width="132" height="26" rx="13" fill="#c3e4b6" stroke="#16240f" stroke-width="2.5"/>
+        <text x="336" y="38" text-anchor="middle" class="lbl" font-size="13.5">event confirmed</text>
+      </svg>
+      <p class="line">All settled? <span class="btn-name">Confirm event and send</span> puts the event into the calendar.</p>
+    </section>
+  </main>
+
+  <footer>
+    <span class="hand-t">Three colours:</span>
+    <span><i class="dot" style="background:#6c9c2e"></i><b>green</b> confirmed, done</span>
+    <span><i class="dot" style="background:#e8892b"></i><b>orange</b> in discussion, staff to decide</span>
+    <span><i class="dot" style="background:#c2503f"></i><b>red</b> missing, doesn't work, waiting for you</span>
+    <span class="again">The organiser replies? Off we go again ↺</span>
+  </footer>
+</div>
+</body>
+</html>

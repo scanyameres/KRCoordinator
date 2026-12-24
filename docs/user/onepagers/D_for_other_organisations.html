@@ -1,0 +1,240 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>An email assistant for volunteer-run places</title>
+<!--
+  One-pager D: for other organisations.
+  A small poster for people from other volunteer-run venues, clubs or small
+  organisations who might want a similar assistant. It explains the idea, not
+  the Kulturraum's own screen, and makes no measured claims.
+  Everything is in this one file: no scripts, no fonts from the internet.
+  Print it from the browser (Ctrl+P, A4, margins "Default", background graphics
+  on). The page sets its own margin of 8 mm, so the sheet is 194 x 281 mm.
+-->
+<style>
+  /* A calmer, darker relative of the Kulturraum greens, with one warm accent. */
+  :root {
+    --ink: #14241a;        /* the dark top band and headings */
+    --forest: #2f5a3c;     /* strong green */
+    --leaf: #6c9c2e;       /* the Kulturraum button green */
+    --mint: #dff0dc;       /* the Kulturraum logo green */
+    --paper: #f7f6f0;      /* warm off-white */
+    --line: #d5ddd2;
+    --soft: #4d5d52;       /* secondary text */
+    --sun: #e8892b;        /* accent: the person */
+    --sun-soft: #fde6cf;
+  }
+  @page { size: A4 portrait; margin: 8mm; }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0; background: #e6e8e3;
+    -webkit-print-color-adjust: exact; print-color-adjust: exact;
+  }
+  body { font-family: system-ui, -apple-system, "Segoe UI", sans-serif; font-size: 9.6pt; line-height: 1.4; color: var(--ink); }
+  .sheet {
+    width: 194mm; height: 281mm; margin: 8mm auto; background: var(--paper);
+    overflow: hidden; display: flex; flex-direction: column;
+    box-shadow: 0 2px 14px rgba(20, 36, 26, 0.2);
+  }
+  @media print { html, body { background: white; } .sheet { margin: 0; box-shadow: none; } }
+
+  /* ---------- Top band: the idea in one sentence ---------- */
+  .top { background: var(--ink); color: white; padding: 7mm 11mm 6.5mm; position: relative; }
+  .eyebrow { font-size: 8pt; font-weight: 700; letter-spacing: 0.18em; text-transform: uppercase; color: #a9cf8c; }
+  h1 { margin: 2mm 0 2.5mm; font-size: 25pt; line-height: 1.06; font-weight: 800; letter-spacing: -0.02em; max-width: 128mm; }
+  h1 em { font-style: normal; color: #b7dc8f; }
+  .lede { margin: 0; font-size: 10.4pt; line-height: 1.4; color: #dbe7dc; max-width: 126mm; }
+  /* a pile of envelopes, drawn */
+  .pile { position: absolute; right: 10mm; top: 9mm; width: 40mm; }
+
+  .main { flex: 1; padding: 5mm 11mm 0; display: flex; flex-direction: column; gap: 4.4mm; }
+  h2 { margin: 0 0 2mm; font-size: 8.2pt; font-weight: 800; letter-spacing: 0.15em; text-transform: uppercase; color: var(--forest); }
+
+  /* ---------- Before / after ---------- */
+  .swap { display: grid; grid-template-columns: 1fr 9mm 1fr; align-items: stretch; }
+  .side { border-radius: 3mm; padding: 3.2mm 4mm 3mm; }
+  .side.before { background: white; border: 0.3mm solid var(--line); }
+  .side.after { background: var(--mint); border: 0.3mm solid #b9d8b4; }
+  .side .tag { font-size: 7.6pt; font-weight: 800; letter-spacing: 0.14em; text-transform: uppercase; color: var(--soft); }
+  .side.after .tag { color: var(--forest); }
+  .side h3 { margin: 0.5mm 0 1.6mm; font-size: 12.5pt; line-height: 1.15; font-weight: 800; }
+  .side ul { margin: 0; padding: 0; list-style: none; }
+  .side li { position: relative; padding-left: 5mm; margin-bottom: 0.7mm; font-size: 8.8pt; color: var(--soft); }
+  .side li::before { content: ""; position: absolute; left: 0.6mm; top: 1.55mm; width: 2.2mm; height: 2.2mm; border-radius: 50%; background: var(--line); }
+  .side.after li { color: var(--ink); }
+  .side.after li::before { background: var(--leaf); }
+  .arrow { display: flex; align-items: center; justify-content: center; }
+  .arrow svg { width: 7mm; height: 7mm; }
+  .small { margin: 1.4mm 0 0; font-size: 7.8pt; color: var(--soft); font-style: italic; }
+
+  /* ---------- What it does: a line of four stations ---------- */
+  .flow { display: grid; grid-template-columns: repeat(4, 1fr); gap: 3mm; position: relative; }
+  .station { background: white; border: 0.3mm solid var(--line); border-radius: 3mm; padding: 3mm 3.2mm 3mm; position: relative; }
+  .station .n { font-size: 20pt; font-weight: 800; line-height: 1; color: var(--line); position: absolute; right: 3mm; top: 2.4mm; }
+  .station svg { width: 7.5mm; height: 7.5mm; display: block; margin-bottom: 1.2mm; }
+  .station b { display: block; font-size: 10.6pt; line-height: 1.2; margin-bottom: 0.8mm; }
+  .station p { margin: 0; font-size: 8.5pt; line-height: 1.36; color: var(--soft); }
+  .station.you { background: var(--sun-soft); border-color: var(--sun); }
+  .station.you .n { color: #f3c99b; }
+  .checks { display: flex; flex-wrap: wrap; gap: 0.8mm; margin-top: 1.2mm; }
+  .checks span { font-size: 7.2pt; font-weight: 600; background: var(--mint); border-radius: 99mm; padding: 0.1mm 1.6mm; white-space: nowrap; }
+
+  /* ---------- Promise + what you bring ---------- */
+  .two { display: grid; grid-template-columns: 1.02fr 1fr; gap: 5mm; flex: 1; }
+  .promise { background: var(--forest); color: white; border-radius: 3mm; padding: 4mm 4.8mm; display: flex; flex-direction: column; justify-content: center; }
+  .promise h2 { color: #b7dc8f; }
+  .promise .big { font-size: 15pt; line-height: 1.14; font-weight: 800; letter-spacing: -0.01em; margin: 0 0 2.2mm; }
+  .promise ul { margin: 0; padding: 0; list-style: none; }
+  .promise li { padding-left: 6mm; position: relative; margin-bottom: 1.1mm; font-size: 8.8pt; line-height: 1.34; color: #e3efe2; }
+  .promise li::before { content: "✓"; position: absolute; left: 0; top: -0.2mm; font-weight: 800; color: #b7dc8f; }
+  .bring { display: flex; flex-direction: column; }
+  .bring .items { flex: 1; display: flex; flex-direction: column; gap: 1.8mm; }
+  /* each item: its icon on the left, the words on the right */
+  .item { flex: 1; background: white; border: 0.3mm solid var(--line); border-radius: 2.6mm; padding: 1.8mm 3mm;
+          display: grid; grid-template-columns: 7mm 1fr; column-gap: 3mm; align-items: center; align-content: center; }
+  .item svg { width: 7mm; height: 7mm; display: block; grid-row: span 2; }
+  .item b { display: block; font-size: 9.6pt; line-height: 1.2; }
+  .item span { font-size: 8.1pt; line-height: 1.3; color: var(--soft); display: block; }
+
+  /* ---------- Foot ---------- */
+  .foot { margin-top: 4.4mm; border-top: 0.3mm solid var(--line); padding: 3.2mm 11mm 3.4mm; display: flex; align-items: center; gap: 5mm; background: white; }
+  .foot img { height: 13mm; border-radius: 1mm; flex: none; }
+  .foot p { margin: 0; font-size: 9pt; color: var(--soft); }
+  .foot b { color: var(--ink); }
+  .foot .name { margin-left: auto; text-align: right; font-size: 8pt; color: var(--soft); white-space: nowrap; }
+  .foot .name b { display: block; font-size: 12pt; letter-spacing: -0.01em; }
+</style>
+</head>
+<body>
+<div class="sheet">
+
+  <header class="top">
+    <div class="eyebrow">For volunteer-run venues, clubs and small organisations</div>
+    <h1>The same emails every week. <em>Let an assistant prepare the answers.</em></h1>
+    <p class="lede">It reads each email, checks it against your own rules, calendar and rooms, and writes a reply for you to approve. A person always has the last word.</p>
+    <!-- a pile of envelopes -->
+    <svg class="pile" viewBox="0 0 184 150" aria-hidden="true">
+      <g fill="#f7f6f0" stroke="#14241a" stroke-width="3" stroke-linejoin="round">
+        <g transform="rotate(-13 60 100)"><rect x="12" y="74" width="96" height="62" rx="5"/><path d="M12 79 L60 112 L108 79" fill="none"/></g>
+        <g transform="rotate(9 122 96)"><rect x="76" y="66" width="96" height="62" rx="5"/><path d="M76 71 L124 104 L172 71" fill="none"/></g>
+        <g transform="rotate(-3 92 52)"><rect x="44" y="20" width="96" height="62" rx="5" fill="#dff0dc"/><path d="M44 25 L92 58 L140 25" fill="none"/></g>
+      </g>
+      <circle cx="146" cy="24" r="17" fill="#e8892b"/>
+      <text x="146" y="31" text-anchor="middle" font-family="system-ui, 'Segoe UI', sans-serif" font-size="20" font-weight="800" fill="#fff">+7</text>
+    </svg>
+  </header>
+
+  <div class="main">
+
+    <section>
+      <h2>The idea</h2>
+      <div class="swap">
+        <div class="side before">
+          <div class="tag">Today</div>
+          <h3>An evening of emails</h3>
+          <ul>
+            <li>"Is the 18th free?" Open the calendar, look.</li>
+            <li>"Can we host a repair café?" Read the rules.</li>
+            <li>"Do you have enough tables?" Ask around.</li>
+            <li>The same friendly sentences, typed once more.</li>
+          </ul>
+        </div>
+        <div class="arrow" aria-hidden="true">
+          <svg viewBox="0 0 24 24"><path d="M3 12h15M12 5l7 7-7 7" fill="none" stroke="#2f5a3c" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </div>
+        <div class="side after">
+          <div class="tag">With the assistant</div>
+          <h3>Ten minutes to read and decide</h3>
+          <ul>
+            <li>The checking is done when you sit down.</li>
+            <li>A reply is waiting for each email.</li>
+            <li>You read it, change what you like, and send.</li>
+            <li>The agreed event goes into your calendar.</li>
+          </ul>
+        </div>
+      </div>
+      <p class="small">This is the idea, not a measurement: how much time it saves depends on your emails.</p>
+    </section>
+
+    <section>
+      <h2>What it does with each email</h2>
+      <div class="flow">
+        <div class="station">
+          <span class="n">1</span>
+          <svg viewBox="0 0 36 36" aria-hidden="true"><g fill="none" stroke="#2f5a3c" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9h24M10 18h16M14 27h8"/></g></svg>
+          <b>Sorts it</b>
+          <p>An event request, a question, or something that needs no answer at all.</p>
+        </div>
+        <div class="station">
+          <span class="n">2</span>
+          <svg viewBox="0 0 36 36" aria-hidden="true"><g fill="none" stroke="#2f5a3c" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="16" cy="16" r="9"/><path d="M23 23l7 7M12 16l3 3 5-6"/></g></svg>
+          <b>Checks it</b>
+          <p>Against what you know:</p>
+          <div class="checks"><span>your rules</span><span>your calendar</span><span>your room</span><span>past answers</span></div>
+        </div>
+        <div class="station">
+          <span class="n">3</span>
+          <svg viewBox="0 0 36 36" aria-hidden="true"><g fill="none" stroke="#2f5a3c" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M8 5h14l6 6v20H8z"/><path d="M13 16h10M13 21h10M13 26h6"/></g></svg>
+          <b>Writes a draft</b>
+          <p>Polite and complete: what is fine, what is missing, what does not work.</p>
+        </div>
+        <div class="station you">
+          <span class="n">4</span>
+          <svg viewBox="0 0 36 36" aria-hidden="true"><g fill="none" stroke="#b5631a" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="11" r="6"/><path d="M6 32c1-8 6-11 12-11s11 3 12 11"/></g></svg>
+          <b>You decide</b>
+          <p>Send it, ask for a rewrite in your own words, or answer yourself.</p>
+        </div>
+      </div>
+    </section>
+
+    <div class="two">
+      <section class="promise">
+        <h2>The promise</h2>
+        <p class="big">A person approves every reply.</p>
+        <ul>
+          <li><b>Your rules.</b> It only knows what your documents say, and tells you when it is unsure.</li>
+          <li><b>Your words.</b> What you tell it about a case counts more than any document.</li>
+          <li><b>Your decision.</b> Unusual requests are marked for the team, never settled on its own.</li>
+        </ul>
+      </section>
+
+      <section class="bring">
+        <h2>What you would bring</h2>
+        <div class="items">
+          <div class="item">
+            <svg viewBox="0 0 36 36" aria-hidden="true"><g fill="none" stroke="#2f5a3c" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M7 6h16a5 5 0 0 1 5 5v19H12a5 5 0 0 1-5-5z"/><path d="M13 13h9M13 19h9"/></g></svg>
+            <b>Your house rules and documents</b>
+            <span>What is welcome, what the rooms offer.</span>
+          </div>
+          <div class="item">
+            <svg viewBox="0 0 36 36" aria-hidden="true"><g fill="none" stroke="#2f5a3c" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="8" width="26" height="23" rx="3"/><path d="M5 15h26M12 4v7M24 4v7"/></g></svg>
+            <b>Your calendar</b>
+            <span>So it knows which days are free.</span>
+          </div>
+          <div class="item">
+            <svg viewBox="0 0 36 36" aria-hidden="true"><g fill="none" stroke="#2f5a3c" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="8" width="28" height="20" rx="3"/><path d="M4 11l14 10 14-10"/></g></svg>
+            <b>Your mailbox</b>
+            <span>The shared address your team already answers from.</span>
+          </div>
+          <div class="item">
+            <svg viewBox="0 0 36 36" aria-hidden="true"><g fill="none" stroke="#2f5a3c" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8h18v13H13l-7 6z"/><path d="M28 14h3v12h-3l-4 4v-4h-6"/></g></svg>
+            <b>A few past emails</b>
+            <span>So new answers follow what you decided before.</span>
+          </div>
+        </div>
+      </section>
+    </div>
+
+  </div>
+
+  <footer class="foot">
+    <img src="../assets/kr_logo.png" alt="Kulturraum, Neugasse 2, Lindau">
+    <p><b>Built for the Kulturraum in Lindau, a volunteer-run cultural space</b><br>where anyone can host a free, public event. There it prepares the answers to event requests and everyday questions.</p>
+    <div class="name"><b>KRCoordinator</b>the Kulturraum's email assistant</div>
+  </footer>
+
+</div>
+</body>
+</html>

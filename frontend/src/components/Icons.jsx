@@ -39,6 +39,16 @@ export function LightbulbIcon() {
   );
 }
 
+// An open book, for the help pages.
+export function BookIcon() {
+  return (
+    <svg {...ICON_FRAME}>
+      <path d="M12 6 C10 4.5 6 4 3 5 V19 C6 18 10 18.5 12 20 C14 18.5 18 18 21 19 V5 C18 4 14 4.5 12 6 Z" />
+      <path d="M12 6 V20" />
+    </svg>
+  );
+}
+
 // A gear, for the admin page: a ring with a hole and eight teeth.
 export function GearIcon() {
   return (

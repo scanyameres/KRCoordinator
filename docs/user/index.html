@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>KRCoordinator help</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="guide/guide.css">
+<style>
+  /* The start page of the help: three levels of detail. It uses the look of
+     the user guide (guide/guide.css); only what is special here is below. */
+  main.start { margin: 0 auto; max-width: 1120px; padding: 30px 24px 60px; }
+  .top { display: flex; align-items: center; gap: 22px; margin-bottom: 8px; }
+  .top img { width: 120px; border-radius: 8px; }
+  .level { display: flex; align-items: baseline; gap: 12px; }
+  .level b { background: var(--dark); color: #fff; border-radius: 999px; padding: 1px 12px; font-size: 14px; white-space: nowrap; }
+  .films { display: grid; grid-template-columns: 1fr 1fr; gap: 22px; }
+  .films .film { max-width: none; }
+  .sheets { display: grid; grid-template-columns: repeat(4, 1fr); gap: 18px; }
+  .sheet-card { background: var(--surface); border-radius: 12px; overflow: hidden; text-decoration: none; color: var(--text);
+                box-shadow: 0 1px 5px rgba(22, 36, 15, 0.12); display: flex; flex-direction: column; }
+  .sheet-card .thumb { height: 190px; overflow: hidden; border-bottom: 1px solid var(--border); background: var(--logo); }
+  .sheet-card .thumb img { width: 100%; display: block; }
+  .sheet-card div.text { padding: 10px 14px 12px; }
+  .sheet-card h3 { margin: 0 0 2px; font-size: 18px; }
+  .sheet-card p { margin: 0; font-size: 14.5px; color: var(--muted); }
+  .pdf { font-size: 14px; padding: 0 14px 12px; margin-top: auto; }
+  .guide-card { display: grid; grid-template-columns: 1.1fr 1fr; gap: 26px; align-items: center; background: var(--surface);
+                border-radius: 16px; padding: 22px 26px; box-shadow: 0 1px 5px rgba(22, 36, 15, 0.12); }
+  .guide-card img { border-radius: 8px; border: 1px solid var(--border); display: block; }
+  .big-link { display: inline-block; background: var(--button); color: var(--text); font-weight: 700; text-decoration: none;
+              border-radius: 8px; padding: 9px 18px; margin-top: 6px; }
+  @media (max-width: 900px) { .films, .guide-card { grid-template-columns: 1fr; } .sheets { grid-template-columns: 1fr 1fr; } }
+</style>
+</head>
+<body>
+<main class="start">
+  <div class="top">
+    <img src="assets/kr_logo.png" alt="Kulturraum">
+    <div>
+      <p class="kicker">Help</p>
+      <h1>KRCoordinator</h1>
+      <p class="lead">The Kulturraum's email assistant. It prepares the answer to every email. You read it and decide.</p>
+    </div>
+  </div>
+
+  <section>
+    <div class="level"><b>1 minute</b><h2>Watch</h2></div>
+    <p>Two short films without sound. Both tell the same story in a different style.</p>
+    <div class="films">
+      <figure>
+        <video class="film" controls preload="metadata" poster="video/intro_explainer_poster.png">
+          <source src="video/intro_explainer.mp4" type="video/mp4"></video>
+        <figcaption><b>The idea in one minute.</b> What the assistant does, what you decide, and a glimpse of the real screen.</figcaption>
+      </figure>
+      <figure>
+        <video class="film" controls preload="metadata" poster="video/intro_comic_poster.png">
+          <source src="video/intro_comic.mp4" type="video/mp4"></video>
+        <figcaption><b>The journey of an email.</b> A little envelope travels from arrival to the calendar (50 seconds).</figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <section>
+    <div class="level"><b>1 page</b><h2>Read at a glance</h2></div>
+    <p>Four single pages. Each opens as a web page and can be printed; the PDF is ready for the printer.</p>
+    <div class="sheets">
+      <div class="sheet-card">
+        <a class="thumb" href="onepagers/B_journey.html"><img src="onepagers/B_journey.png" alt=""></a>
+        <div class="text"><h3>The journey of an email</h3><p>The idea as a comic strip.</p></div>
+        <div class="pdf"><a href="onepagers/B_journey.html">Open</a> · <a href="onepagers/B_journey.pdf">PDF</a></div>
+      </div>
+      <div class="sheet-card">
+        <a class="thumb" href="onepagers/A_screen_tour.html"><img src="onepagers/A_screen_tour.png" alt=""></a>
+        <div class="text"><h3>The screen in one page</h3><p>The real screen with numbered marks.</p></div>
+        <div class="pdf"><a href="onepagers/A_screen_tour.html">Open</a> · <a href="onepagers/A_screen_tour.pdf">PDF</a></div>
+      </div>
+      <div class="sheet-card">
+        <a class="thumb" href="onepagers/C_cheatsheet.html"><img src="onepagers/C_cheatsheet.png" alt=""></a>
+        <div class="text"><h3>Cheat sheet</h3><p>Steps, colours and buttons, to pin next to the computer.</p></div>
+        <div class="pdf"><a href="onepagers/C_cheatsheet.html">Open</a> · <a href="onepagers/C_cheatsheet.pdf">PDF</a></div>
+      </div>
+      <div class="sheet-card">
+        <a class="thumb" href="onepagers/D_for_other_organisations.html"><img src="onepagers/D_for_other_organisations.png" alt=""></a>
+        <div class="text"><h3>For other organisations</h3><p>What such an assistant could do for your venue or club.</p></div>
+        <div class="pdf"><a href="onepagers/D_for_other_organisations.html">Open</a> · <a href="onepagers/D_for_other_organisations.pdf">PDF</a></div>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="level"><b>15 minutes</b><h2>Learn it step by step</h2></div>
+    <div class="guide-card">
+      <div>
+        <h3 style="margin-top:0">The user guide</h3>
+        <p>The screen explained, and three examples with real screenshots: a repair café from the first email to the calendar, a quick question, and an email that needs no answer. Then the reference: colours, buttons, things you can type, and what to do when something goes wrong.</p>
+        <a class="big-link" href="guide/index.html">Open the user guide</a>
+      </div>
+      <a href="guide/index.html"><img src="guide/img/09_overlap_review.png" alt="The screen of KRCoordinator"></a>
+    </div>
+  </section>
+
+  <footer><p>KRCoordinator · Kulturraum, Neugasse 2, Lindau · All examples use invented emails.</p></footer>
+</main>
+</body>
+</html>
